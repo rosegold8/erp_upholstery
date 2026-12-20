@@ -1,0 +1,6 @@
+-- Datos iniciales. El usuario administrador se crea con: python -m tapiceria.tools.init_db
+INSERT INTO categories (name) VALUES ('Telas'), ('Espumas y rellenos'), ('Herrajes y estructura'), ('Mano de obra');
+INSERT INTO settings (k, v) VALUES
+  ('company_name', 'Tapicería'),
+  ('company_tax_id', ''),
+  ('allow_negative_stock', '0');

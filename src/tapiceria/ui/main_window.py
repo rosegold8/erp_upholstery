@@ -1,0 +1,74 @@
+"""Ventana principal: menú lateral filtrado por rol y área de trabajo."""
+from __future__ import annotations
+
+from PySide6.QtGui import QAction, QKeySequence
+from PySide6.QtWidgets import (QLabel, QListWidget, QListWidgetItem, QMainWindow, QSplitter,
+                               QStackedWidget, QWidget, QVBoxLayout)
+
+from ..core import permissions
+from ..core.models import User
+from ..services.auth import AuthService
+from .login import ChangePasswordDialog
+from .users_view import UsersView
+
+
+def _placeholder(text: str) -> QWidget:
+    w = QWidget()
+    lay = QVBoxLayout(w)
+    lay.addWidget(QLabel(f"Módulo «{text}»: pendiente de desarrollo."))
+    lay.addStretch()
+    return w
+
+
+class MainWindow(QMainWindow):
+    # (título, permiso necesario)
+    SECTIONS = (
+        ("Clientes", "clientes.ver"),
+        ("Proveedores", "proveedores.ver"),
+        ("Productos", "productos.ver"),
+        ("Inventario", "stock.ver"),
+        ("Ventas y facturación", "ventas.ver"),
+        ("Compras", "compras.ver"),
+        ("Contabilidad", "contabilidad.ver"),
+        ("Informes", "informes.ver"),
+        ("Usuarios", "usuarios.gestionar"),
+    )
+
+    def __init__(self, auth: AuthService, user: User):
+        super().__init__()
+        self._auth, self.user = auth, user
+        self.setWindowTitle("Tapicería ERP")
+        self.resize(1100, 700)
+        self.menu = QListWidget()
+        self.menu.setMaximumWidth(220)
+        self.stack = QStackedWidget()
+        for title, perm in self.SECTIONS:
+            if not permissions.can(user.role, perm):
+                continue
+            item = QListWidgetItem(title)
+            self.menu.addItem(item)
+            if title == "Usuarios":
+                self.stack.addWidget(UsersView(auth, user))
+            else:
+                self.stack.addWidget(_placeholder(title))
+        self.menu.currentRowChanged.connect(self.stack.setCurrentIndex)
+        self.menu.setCurrentRow(0)
+        split = QSplitter()
+        split.addWidget(self.menu)
+        split.addWidget(self.stack)
+        split.setStretchFactor(1, 1)
+        self.setCentralWidget(split)
+        self.statusBar().showMessage(
+            f"Usuario: {user.full_name} — Rol: {permissions.ROLE_LABELS[user.role]}")
+
+        m = self.menuBar().addMenu("&Archivo")
+        act_pwd = QAction("Cambiar &contraseña…", self, triggered=self.change_password)
+        act_quit = QAction("&Salir", self, triggered=self.close)
+        act_quit.setShortcut(QKeySequence("Ctrl+Q"))
+        m.addAction(act_pwd)
+        m.addSeparator()
+        m.addAction(act_quit)
+
+    def change_password(self, forced: bool = False) -> bool:
+        dlg = ChangePasswordDialog(self._auth, self.user, forced=forced, parent=self)
+        return bool(dlg.exec())

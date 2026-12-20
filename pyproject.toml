@@ -1,0 +1,10 @@
+[project]
+name = "tapiceria-erp"
+version = "0.1.0"
+description = "ERP de escritorio para tapicería"
+requires-python = ">=3.11"
+
+[tool.pytest.ini_options]
+pythonpath = ["src"]
+testpaths = ["tests"]
+markers = ["integration: requiere MariaDB (variables TAPICERIA_TEST_*)"]

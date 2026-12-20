@@ -1,0 +1,49 @@
+"""Roles y permisos. Formato de permiso: '<modulo>.<accion>'."""
+from __future__ import annotations
+
+from .errors import PermissionDenied
+
+ADMIN = "administrador"
+VENDEDOR = "vendedor"
+ALMACEN = "almacen"
+CONTABILIDAD = "contabilidad"
+
+ROLES = (ADMIN, VENDEDOR, ALMACEN, CONTABILIDAD)
+
+ROLE_LABELS = {
+    ADMIN: "Administrador",
+    VENDEDOR: "Vendedor",
+    ALMACEN: "Almacén",
+    CONTABILIDAD: "Contabilidad",
+}
+
+_PERMISSIONS: dict[str, frozenset[str]] = {
+    ADMIN: frozenset({"*"}),
+    VENDEDOR: frozenset({
+        "clientes.ver", "clientes.editar",
+        "productos.ver", "stock.ver",
+        "ventas.ver", "ventas.editar",
+    }),
+    ALMACEN: frozenset({
+        "productos.ver", "productos.editar",
+        "stock.ver", "stock.editar",
+        "proveedores.ver", "proveedores.editar",
+        "compras.ver", "compras.editar",
+    }),
+    CONTABILIDAD: frozenset({
+        "clientes.ver", "proveedores.ver",
+        "ventas.ver", "compras.ver",
+        "contabilidad.ver", "contabilidad.editar",
+        "informes.ver",
+    }),
+}
+
+
+def can(role: str, permission: str) -> bool:
+    perms = _PERMISSIONS.get(role, frozenset())
+    return "*" in perms or permission in perms
+
+
+def require(role: str, permission: str) -> None:
+    if not can(role, permission):
+        raise PermissionDenied()

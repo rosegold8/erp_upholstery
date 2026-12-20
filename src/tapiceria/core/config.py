@@ -1,0 +1,59 @@
+"""Carga de configuración desde un fichero INI (no se guarda en git)."""
+from __future__ import annotations
+
+import configparser
+import os
+import sys
+from dataclasses import dataclass
+from pathlib import Path
+
+
+@dataclass(frozen=True)
+class DbConfig:
+    host: str = "127.0.0.1"
+    port: int = 3306
+    name: str = "tapiceria"
+    user: str = "tapiceria"
+    password: str = ""
+
+
+@dataclass(frozen=True)
+class AppConfig:
+    db: DbConfig
+    backup_folder: Path = Path("backups")
+    backup_keep: int = 14
+
+
+def base_dir() -> Path:
+    """Carpeta de la aplicación (junto al .exe si está empaquetada)."""
+    if getattr(sys, "frozen", False):
+        return Path(sys.executable).resolve().parent
+    return Path(__file__).resolve().parents[3]
+
+
+def config_path() -> Path:
+    env = os.environ.get("TAPICERIA_CONFIG")
+    return Path(env) if env else base_dir() / "config" / "app.ini"
+
+
+def load_config(path: Path | None = None) -> AppConfig:
+    path = path or config_path()
+    parser = configparser.ConfigParser()
+    if not parser.read(path, encoding="utf-8"):
+        raise FileNotFoundError(
+            f"No se encuentra el fichero de configuración: {path}\n"
+            "Copie config/app.example.ini a config/app.ini y ajuste los datos."
+        )
+    d = parser["database"] if parser.has_section("database") else {}
+    db = DbConfig(
+        host=d.get("host", "127.0.0.1"),
+        port=int(d.get("port", 3306)),
+        name=d.get("name", "tapiceria"),
+        user=d.get("user", "tapiceria"),
+        password=d.get("password", ""),
+    )
+    b = parser["backup"] if parser.has_section("backup") else {}
+    folder = Path(b.get("folder", "backups"))
+    if not folder.is_absolute():
+        folder = base_dir() / folder
+    return AppConfig(db=db, backup_folder=folder, backup_keep=int(b.get("keep", 14)))

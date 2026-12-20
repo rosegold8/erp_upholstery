@@ -1,0 +1,41 @@
+"""Punto de entrada: python -m tapiceria.main"""
+from __future__ import annotations
+
+import sys
+
+from PySide6.QtWidgets import QApplication, QDialog, QMessageBox
+
+from .core.config import load_config
+from .core.db import Database, UnitOfWork
+from .core.errors import AppError
+from .services.auth import AuthService
+from .ui.login import ChangePasswordDialog, LoginDialog
+from .ui.main_window import MainWindow
+
+
+def main() -> int:
+    app = QApplication(sys.argv)
+    app.setApplicationName("Tapicería ERP")
+    try:
+        cfg = load_config()
+        db = Database(cfg.db)
+        auth = AuthService(lambda: UnitOfWork(db))
+        login = LoginDialog(auth)
+        if login.exec() != QDialog.DialogCode.Accepted:
+            return 0
+    except (AppError, FileNotFoundError) as exc:
+        QMessageBox.critical(None, "Tapicería ERP", str(exc))
+        return 1
+
+    user = login.user
+    if user.must_change_password:
+        dlg = ChangePasswordDialog(auth, user, forced=True)
+        if dlg.exec() != QDialog.DialogCode.Accepted:
+            return 0
+    window = MainWindow(auth, user)
+    window.show()
+    return app.exec()
+
+
+if __name__ == "__main__":
+    sys.exit(main())

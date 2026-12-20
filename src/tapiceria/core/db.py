@@ -1,0 +1,61 @@
+"""Conexión a MariaDB y Unit of Work (una transacción atómica por caso de uso)."""
+from __future__ import annotations
+
+import pymysql
+from pymysql.cursors import DictCursor
+
+from .config import DbConfig
+from .errors import AppError
+
+
+class Database:
+    def __init__(self, cfg: DbConfig):
+        self.cfg = cfg
+
+    def connect(self) -> pymysql.connections.Connection:
+        try:
+            return pymysql.connect(
+                host=self.cfg.host,
+                port=self.cfg.port,
+                user=self.cfg.user,
+                password=self.cfg.password,
+                database=self.cfg.name,
+                charset="utf8mb4",
+                cursorclass=DictCursor,
+                autocommit=False,
+                connect_timeout=5,
+            )
+        except pymysql.err.OperationalError as exc:
+            raise AppError(
+                "No se puede conectar con la base de datos. Compruebe que el servidor "
+                f"MariaDB está activo y la configuración es correcta. ({exc.args[-1]})"
+            ) from exc
+
+
+class UnitOfWork:
+    """Uso: `with UnitOfWork(db) as uow: uow.users...`
+    Confirma (commit) al salir sin error y deshace (rollback) si hay excepción."""
+
+    def __init__(self, database: Database):
+        self._database = database
+        self.conn = None
+
+    def __enter__(self) -> "UnitOfWork":
+        # Importación diferida para evitar ciclos entre capas.
+        from ..repositories.audit import AuditRepository
+        from ..repositories.users import UsersRepository
+
+        self.conn = self._database.connect()
+        self.users = UsersRepository(self.conn)
+        self.audit = AuditRepository(self.conn)
+        return self
+
+    def __exit__(self, exc_type, exc, tb) -> bool:
+        try:
+            if exc_type is None:
+                self.conn.commit()
+            else:
+                self.conn.rollback()
+        finally:
+            self.conn.close()
+        return False
