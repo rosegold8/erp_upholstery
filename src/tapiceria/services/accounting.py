@@ -1,0 +1,148 @@
+"""Contabilidad básica: cobros a clientes, pagos a proveedores, saldos y extractos.
+
+- Un cobro/pago puede imputarse a una factura (cliente) o a un pedido recibido (proveedor),
+  o quedar «a cuenta» (anticipo). La imputación nunca puede superar lo pendiente: se bloquea
+  la fila del documento durante la operación para que dos cobros simultáneos no se pisen.
+- Los movimientos no se borran: se anulan con motivo y dejan de contar en los saldos.
+"""
+from __future__ import annotations
+
+from datetime import date
+from decimal import Decimal
+from typing import Callable
+
+from ..core import permissions
+from ..core.errors import ConflictError, NotFoundError, ValidationError
+from ..core.models import User
+from ..domain.accounting import (BalanceRow, OpenItem, Payment, StatementLine, build_statement,
+                                 clean_payment)
+
+
+def _eur(d: Decimal) -> str:
+    return f"{d:,.2f}".replace(",", "X").replace(".", ",").replace("X", ".") + " €"
+
+
+class AccountingService:
+    def __init__(self, uow_factory: Callable, today: Callable[[], date] = date.today):
+        self._uow = uow_factory
+        self._today = today
+
+    # ---------- registro ----------
+    def register_collection(self, actor: User, customer_id: int, amount, method: str,
+                            paid_on: date | None = None, sales_document_id: int | None = None,
+                            notes: str | None = None) -> int:
+        """Cobro a un cliente, imputado a una factura o a cuenta."""
+        permissions.require(actor.role, "contabilidad.editar")
+        pay = clean_payment(Payment("cobro", amount, method, paid_on or self._today(),
+                                    customer_id=customer_id, sales_document_id=sales_document_id,
+                                    notes=notes, user_id=actor.id), self._today())
+        with self._uow() as uow:
+            if uow.customers.get(customer_id) is None:
+                raise ValidationError("El cliente no existe.")
+            if sales_document_id is not None:
+                doc = uow.sales.get(sales_document_id, for_update=True)
+                if doc is None or doc.customer_id != customer_id:
+                    raise ValidationError("La factura no existe o no pertenece a ese cliente.")
+                if doc.doc_type != "factura" or doc.status != "emitido":
+                    raise ConflictError("Solo se pueden imputar cobros a facturas emitidas "
+                                        "y no rectificadas.")
+                if doc.issue_date and pay.paid_on < doc.issue_date:
+                    raise ValidationError(
+                        f"La fecha del cobro es anterior a la de la factura ({doc.issue_date:%d/%m/%Y}).")
+                pending = doc.total - uow.payments.paid_for_document(doc.id)
+                if pay.amount > pending:
+                    raise ConflictError(
+                        f"El cobro ({_eur(pay.amount)}) supera el pendiente de la factura "
+                        f"{doc.full_number} ({_eur(pending)}).")
+            pid = uow.payments.insert(pay)
+            uow.audit.log(actor.id, "cobro", "payments", pid,
+                          f"{_eur(pay.amount)} cliente={customer_id} factura={sales_document_id}")
+        return pid
+
+    def register_payment(self, actor: User, supplier_id: int, amount, method: str,
+                         paid_on: date | None = None, purchase_order_id: int | None = None,
+                         notes: str | None = None) -> int:
+        """Pago a un proveedor, imputado a un pedido recibido o a cuenta."""
+        permissions.require(actor.role, "contabilidad.editar")
+        pay = clean_payment(Payment("pago", amount, method, paid_on or self._today(),
+                                    supplier_id=supplier_id, purchase_order_id=purchase_order_id,
+                                    notes=notes, user_id=actor.id), self._today())
+        with self._uow() as uow:
+            if uow.suppliers.get(supplier_id) is None:
+                raise ValidationError("El proveedor no existe.")
+            if purchase_order_id is not None:
+                order = uow.purchases.get(purchase_order_id, for_update=True)
+                if order is None or order.supplier_id != supplier_id:
+                    raise ValidationError("El pedido no existe o no pertenece a ese proveedor.")
+                if order.status not in ("parcial", "recibido"):
+                    raise ConflictError("El pedido aún no tiene mercancía recibida: "
+                                        "no hay nada que pagar.")
+                pending = order.received_total - uow.payments.paid_for_order(order.id)
+                if pay.amount > pending:
+                    raise ConflictError(
+                        f"El pago ({_eur(pay.amount)}) supera lo pendiente del pedido "
+                        f"{order.number} ({_eur(pending)}).")
+            pid = uow.payments.insert(pay)
+            uow.audit.log(actor.id, "pago", "payments", pid,
+                          f"{_eur(pay.amount)} proveedor={supplier_id} pedido={purchase_order_id}")
+        return pid
+
+    def void_payment(self, actor: User, payment_id: int, reason: str) -> None:
+        permissions.require(actor.role, "contabilidad.editar")
+        reason = (reason or "").strip()
+        if not reason:
+            raise ValidationError("Indique el motivo de la anulación.")
+        if len(reason) > 200:
+            raise ValidationError("El motivo no puede superar los 200 caracteres.")
+        with self._uow() as uow:
+            p = uow.payments.get(payment_id, for_update=True)
+            if p is None:
+                raise NotFoundError("El movimiento no existe.")
+            if p.voided:
+                raise ConflictError("El movimiento ya está anulado.")
+            uow.payments.void(payment_id, reason)
+            uow.audit.log(actor.id, "movimiento_anulado", "payments", payment_id, reason)
+
+    # ---------- consultas ----------
+    def customer_balances(self, actor: User, include_zero: bool = False) -> list[BalanceRow]:
+        permissions.require(actor.role, "contabilidad.ver")
+        with self._uow() as uow:
+            rows = uow.payments.customer_balances()
+        return rows if include_zero else [r for r in rows if r.balance != 0]
+
+    def supplier_balances(self, actor: User, include_zero: bool = False) -> list[BalanceRow]:
+        permissions.require(actor.role, "contabilidad.ver")
+        with self._uow() as uow:
+            rows = uow.payments.supplier_balances()
+        return rows if include_zero else [r for r in rows if r.balance != 0]
+
+    def open_invoices(self, actor: User, customer_id: int | None = None,
+                      overdue_only: bool = False) -> list[OpenItem]:
+        permissions.require(actor.role, "contabilidad.ver")
+        with self._uow() as uow:
+            items = uow.payments.open_invoices(customer_id)
+        return [i for i in items if not overdue_only or i.days_overdue(self._today()) > 0]
+
+    def open_purchases(self, actor: User, supplier_id: int | None = None,
+                       overdue_only: bool = False) -> list[OpenItem]:
+        permissions.require(actor.role, "contabilidad.ver")
+        with self._uow() as uow:
+            items = uow.payments.open_purchases(supplier_id)
+        return [i for i in items if not overdue_only or i.days_overdue(self._today()) > 0]
+
+    def payments(self, actor: User, direction: str | None = None, party_id: int | None = None,
+                 date_from: date | None = None, date_to: date | None = None,
+                 include_voided: bool = False) -> list[Payment]:
+        permissions.require(actor.role, "contabilidad.ver")
+        with self._uow() as uow:
+            return uow.payments.list(direction, party_id, date_from, date_to, include_voided)
+
+    def customer_statement(self, actor: User, customer_id: int) -> list[StatementLine]:
+        permissions.require(actor.role, "contabilidad.ver")
+        with self._uow() as uow:
+            return build_statement(uow.payments.customer_statement_lines(customer_id))
+
+    def supplier_statement(self, actor: User, supplier_id: int) -> list[StatementLine]:
+        permissions.require(actor.role, "contabilidad.ver")
+        with self._uow() as uow:
+            return build_statement(uow.payments.supplier_statement_lines(supplier_id))

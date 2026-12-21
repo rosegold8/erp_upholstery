@@ -22,6 +22,8 @@ class AppConfig:
     db: DbConfig
     backup_folder: Path = Path("backups")
     backup_keep: int = 14
+    backup_auto_hours: int = 24      # 0 = sin copias automáticas en este equipo
+    backup_bin_dir: Path | None = None   # carpeta con mariadb-dump / mariadb (opcional)
 
 
 def base_dir() -> Path:
@@ -38,7 +40,7 @@ def config_path() -> Path:
 
 def load_config(path: Path | None = None) -> AppConfig:
     path = path or config_path()
-    parser = configparser.ConfigParser()
+    parser = configparser.ConfigParser(interpolation=None)   # permite «%» en contraseñas
     if not parser.read(path, encoding="utf-8"):
         raise FileNotFoundError(
             f"No se encuentra el fichero de configuración: {path}\n"
@@ -56,4 +58,7 @@ def load_config(path: Path | None = None) -> AppConfig:
     folder = Path(b.get("folder", "backups"))
     if not folder.is_absolute():
         folder = base_dir() / folder
-    return AppConfig(db=db, backup_folder=folder, backup_keep=int(b.get("keep", 14)))
+    bin_dir = b.get("bin_dir", "").strip()
+    return AppConfig(db=db, backup_folder=folder, backup_keep=max(int(b.get("keep", 14)), 1),
+                     backup_auto_hours=max(int(b.get("auto_hours", 24)), 0),
+                     backup_bin_dir=Path(bin_dir) if bin_dir else None)

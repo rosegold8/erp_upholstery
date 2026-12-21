@@ -2,9 +2,16 @@
 from __future__ import annotations
 
 import copy
-from datetime import datetime
+from datetime import date, datetime
+from decimal import Decimal
 
 from tapiceria.core.models import User
+from tapiceria.domain.accounting import (BalanceRow, OpenItem, Payment, StatementLine)
+from tapiceria.domain.party import Party
+from tapiceria.domain.product import Category, Product
+from tapiceria.domain.purchases import GoodsReceipt
+from tapiceria.domain.sales import DocLine, SalesDocument, format_number
+from tapiceria.domain.stock import StockMovement
 
 
 class FakeUsersRepo:
@@ -57,6 +64,446 @@ class FakeUsersRepo:
         u.failed_attempts, u.locked_until, u.last_login = 0, None, when
 
 
+class FakePartiesRepo:
+    def __init__(self, prefix):
+        self.prefix, self.rows, self._next = prefix, {}, 1
+
+    def get(self, party_id, for_update=False):
+        return copy.copy(self.rows.get(party_id))
+
+    def find_by_tax_id(self, tax_id):
+        return next((copy.copy(p) for p in self.rows.values() if p.tax_id == tax_id), None)
+
+    def find_by_code(self, code):
+        return next((copy.copy(p) for p in self.rows.values() if p.code == code), None)
+
+    def search(self, text="", include_inactive=False):
+        t = text.strip().lower()
+        out = [p for p in self.rows.values()
+               if (include_inactive or p.active)
+               and (not t or any(t in (getattr(p, f) or "").lower()
+                                 for f in ("name", "code", "tax_id", "email", "phone", "city")))]
+        return [copy.copy(p) for p in sorted(out, key=lambda p: p.name)]
+
+    def next_code(self):
+        return f"{self.prefix}-{self._next:04d}"
+
+    def create(self, party):
+        party = copy.copy(party)
+        party.id = self._next
+        self._next += 1
+        self.rows[party.id] = party
+        return party.id
+
+    def update(self, party):
+        self.rows[party.id] = copy.copy(party)
+
+    def set_active(self, party_id, active):
+        self.rows[party_id].active = active
+
+
+class FakeProductsRepo:
+    def __init__(self, categories):
+        self.rows, self._next, self._cats = {}, 1, categories
+
+    def _out(self, p):
+        p = copy.copy(p)
+        cat = self._cats.rows.get(p.category_id)
+        p.category_name = cat.name if cat else None
+        return p
+
+    def get(self, product_id, for_update=False):
+        p = self.rows.get(product_id)
+        return self._out(p) if p else None
+
+    def find_by_reference(self, reference):
+        return next((self._out(p) for p in self.rows.values() if p.reference == reference), None)
+
+    def search(self, text="", category_id=None, include_inactive=False, low_stock_only=False,
+               limit=1000):
+        t = text.strip().lower()
+        out = [p for p in self.rows.values()
+               if (include_inactive or p.active)
+               and (category_id is None or p.category_id == category_id)
+               and (not low_stock_only or p.is_low_stock)
+               and (not t or t in p.reference.lower() or t in p.name.lower())]
+        return [self._out(p) for p in sorted(out, key=lambda p: p.name)][:limit]
+
+    def create(self, p):
+        p = copy.copy(p)
+        p.id, p.stock = self._next, p.stock * 0
+        self._next += 1
+        self.rows[p.id] = p
+        return p.id
+
+    def update(self, p):
+        stock = self.rows[p.id].stock  # el stock no se modifica desde el catálogo
+        self.rows[p.id] = copy.copy(p)
+        self.rows[p.id].stock = stock
+
+    def set_active(self, product_id, active):
+        self.rows[product_id].active = active
+
+    def set_cost(self, product_id, cost):
+        self.rows[product_id].cost_price = cost
+
+
+class FakeCategoriesRepo:
+    def __init__(self):
+        self.rows, self._next = {}, 1
+
+    def get(self, category_id):
+        return copy.copy(self.rows.get(category_id))
+
+    def find_by_name(self, name):
+        return next((copy.copy(c) for c in self.rows.values() if c.name == name), None)
+
+    def list(self, include_inactive=False):
+        return [copy.copy(c) for c in sorted(self.rows.values(), key=lambda c: c.name)
+                if include_inactive or c.active]
+
+    def create(self, name):
+        c = Category(name, self._next)
+        self._next += 1
+        self.rows[c.id] = c
+        return c.id
+
+    def rename(self, category_id, name):
+        self.rows[category_id].name = name
+
+    def set_active(self, category_id, active):
+        self.rows[category_id].active = active
+
+
+class FakeStockRepo:
+    def __init__(self, products, users):
+        self._products, self._users = products, users
+        self.movements: list[StockMovement] = []
+
+    def apply_delta(self, product_id, delta):
+        self._products.rows[product_id].stock += delta
+
+    def add_movement(self, product_id, movement_type, quantity, unit_cost, reason, ref_type,
+                     ref_id, user_id):
+        p = self._products.rows[product_id]
+        u = self._users.rows.get(user_id)
+        m = StockMovement(len(self.movements) + 1, product_id, p.reference, p.name,
+                          movement_type, quantity, unit_cost, reason, ref_type, ref_id,
+                          u.full_name if u else "?", datetime.now())
+        self.movements.append(m)
+        return m.id
+
+    def list_movements(self, product_id=None, movement_type=None, date_from=None, date_to=None,
+                       limit=500):
+        out = [m for m in self.movements
+               if (product_id is None or m.product_id == product_id)
+               and (not movement_type or m.movement_type == movement_type)
+               and (date_from is None or m.created_at.date() >= date_from)
+               and (date_to is None or m.created_at.date() <= date_to)]
+        return list(reversed(out))[:limit]
+
+
+class FakeSettings:
+    def __init__(self):
+        self.values = {}
+
+    def get(self, key, default=None):
+        return self.values.get(key, default)
+
+
+class FakeSeries:
+    def __init__(self):
+        self.last = {}
+
+    def next_number(self, code, year):
+        self.last[(code, year)] = self.last.get((code, year), 0) + 1
+        return self.last[(code, year)]
+
+
+class FakeSalesRepo:
+    def __init__(self, customers):
+        self.rows, self._next, self._customers = {}, 1, customers
+
+    def _out(self, d):
+        d = copy.deepcopy(d)
+        c = self._customers.rows.get(d.customer_id)
+        d.customer_name = c.name if c else None
+        d.customer_tax_id = c.tax_id if c else None
+        return d
+
+    def get(self, doc_id, for_update=False):
+        d = self.rows.get(doc_id)
+        return self._out(d) if d else None
+
+    def search(self, doc_type=None, status=None, customer_id=None, text="", date_from=None,
+               date_to=None, limit=500):
+        out = [d for d in self.rows.values()
+               if (not doc_type or d.doc_type == doc_type) and (not status or d.status == status)
+               and (customer_id is None or d.customer_id == customer_id)
+               and (not text or text.lower() in (d.full_number or "").lower())]
+        return [self._out(d) for d in sorted(out, key=lambda d: -d.id)][:limit]
+
+    def children(self, parent_id):
+        return [self._out(d) for d in self.rows.values() if d.parent_id == parent_id]
+
+    def vat_breakdown(self, date_from, date_to):
+        acc = {}
+        for d in self.rows.values():
+            if (d.doc_type in ("factura", "rectificativa") and d.status in ("emitido", "anulado")
+                    and d.issue_date and date_from <= d.issue_date <= date_to):
+                sign = 1 if d.doc_type == "factura" else -1
+                for ln in d.lines:
+                    b, v = acc.get(ln.vat_rate, (Decimal("0"), Decimal("0")))
+                    acc[ln.vat_rate] = (b + sign * ln.line_subtotal, v + sign * ln.line_vat)
+        return [(r, b, v) for r, (b, v) in sorted(acc.items())]
+
+    def max_issue_date(self, series, year):
+        dates = [d.issue_date for d in self.rows.values()
+                 if d.series == series and d.year == year and d.issue_date]
+        return max(dates) if dates else None
+
+    def insert(self, d):
+        d = copy.deepcopy(d)
+        d.id, self._next = self._next, self._next + 1
+        self.rows[d.id] = d
+        return d.id
+
+    def replace_draft(self, d):
+        cur = self.rows[d.id]
+        assert cur.status == "borrador"
+        for f in ("customer_id", "subtotal", "vat_total", "total", "notes"):
+            setattr(cur, f, getattr(d, f))
+        cur.lines = copy.deepcopy(d.lines)
+
+    def delete_draft(self, doc_id):
+        if self.rows[doc_id].status == "borrador":
+            del self.rows[doc_id]
+
+    def set_status(self, doc_id, status):
+        self.rows[doc_id].status = status
+
+    def set_issued(self, doc_id, status, series, year, number, issue_date, due_date):
+        d = self.rows[doc_id]
+        d.status, d.series, d.year, d.number = status, series, year, number
+        d.full_number = format_number(series, year, number)
+        d.issue_date, d.due_date = issue_date, due_date
+        return d.full_number
+
+
+class FakePurchasesRepo:
+    def __init__(self, suppliers, products, users):
+        self.rows, self._next, self._line = {}, 1, 1
+        self.receipts, self._rid = [], 1
+        self._suppliers, self._products, self._users = suppliers, products, users
+
+    def _out(self, o):
+        o = copy.deepcopy(o)
+        s = self._suppliers.rows.get(o.supplier_id)
+        o.supplier_name = s.name if s else None
+        for ln in o.lines:
+            p = self._products.rows.get(ln.product_id)
+            ln.product_reference, ln.product_name = (p.reference, p.name) if p else ("", "")
+        return o
+
+    def get(self, order_id, for_update=False):
+        o = self.rows.get(order_id)
+        return self._out(o) if o else None
+
+    def search(self, statuses=None, supplier_id=None, text="", date_from=None, date_to=None,
+               limit=500):
+        out = [o for o in self.rows.values()
+               if (not statuses or o.status in statuses)
+               and (supplier_id is None or o.supplier_id == supplier_id)
+               and (not text or text.lower() in (o.number or "").lower())]
+        return [self._out(o) for o in sorted(out, key=lambda o: -o.id)][:limit]
+
+    def _store_lines(self, o):
+        for ln in o.lines:
+            ln.id, self._line = self._line, self._line + 1
+            ln.received_qty = ln.received_qty * 0
+
+    def insert(self, o):
+        o = copy.deepcopy(o)
+        o.id, self._next = self._next, self._next + 1
+        o.status = "borrador"
+        self._store_lines(o)
+        self.rows[o.id] = o
+        return o.id
+
+    def replace_draft(self, o):
+        cur = self.rows[o.id]
+        assert cur.status == "borrador"
+        for f in ("supplier_id", "order_date", "expected_date", "subtotal", "vat_total",
+                  "total", "notes"):
+            setattr(cur, f, getattr(o, f))
+        cur.lines = copy.deepcopy(o.lines)
+        self._store_lines(cur)
+
+    def delete_draft(self, order_id):
+        if self.rows[order_id].status == "borrador":
+            del self.rows[order_id]
+
+    def set_status(self, order_id, status):
+        self.rows[order_id].status = status
+
+    def set_sent(self, order_id, number):
+        self.rows[order_id].status, self.rows[order_id].number = "enviado", number
+
+    def set_supplier_invoice(self, order_id, ref, due):
+        self.rows[order_id].supplier_invoice_ref, self.rows[order_id].due_date = ref, due
+
+    def add_receipt(self, order_id, user_id, notes):
+        u = self._users.rows.get(user_id)
+        r = GoodsReceipt(self._rid, order_id, datetime.now(), u.full_name if u else "?", notes)
+        self._rid += 1
+        self.receipts.append(r)
+        return r.id
+
+    def add_receipt_line(self, receipt_id, order_line_id, quantity):
+        for o in self.rows.values():
+            for ln in o.lines:
+                if ln.id == order_line_id:
+                    ln.received_qty += quantity
+                    rec = next(r for r in self.receipts if r.id == receipt_id)
+                    p = self._products.rows[ln.product_id]
+                    rec.lines.append((p.reference, p.name, quantity))
+
+    def list_receipts(self, order_id):
+        return [copy.deepcopy(r) for r in self.receipts if r.order_id == order_id]
+
+    def set_received(self, order_id, status, received_total, due_date):
+        o = self.rows[order_id]
+        o.status, o.received_total = status, received_total
+        o.due_date = o.due_date or due_date
+
+
+class FakePaymentsRepo:
+    def __init__(self, sales, purchases, customers, suppliers, users):
+        self.rows, self._next = {}, 1
+        self._sales, self._purchases = sales, purchases
+        self._customers, self._suppliers, self._users = customers, suppliers, users
+
+    def insert(self, p):
+        p = copy.deepcopy(p)
+        p.id, self._next = self._next, self._next + 1
+        p.created_at = datetime.now()
+        self.rows[p.id] = p
+        return p.id
+
+    def get(self, payment_id, for_update=False):
+        p = self.rows.get(payment_id)
+        return copy.deepcopy(p) if p else None
+
+    def void(self, payment_id, reason):
+        self.rows[payment_id].voided, self.rows[payment_id].void_reason = True, reason
+
+    def _live(self, **match):
+        return [p for p in self.rows.values() if not p.voided
+                and all(getattr(p, k) == v for k, v in match.items())]
+
+    def paid_for_document(self, doc_id):
+        return sum((p.amount for p in self._live(sales_document_id=doc_id, direction="cobro")),
+                   Decimal("0.00"))
+
+    def paid_for_order(self, order_id):
+        return sum((p.amount for p in self._live(purchase_order_id=order_id, direction="pago")),
+                   Decimal("0.00"))
+
+    def list(self, direction=None, party_id=None, date_from=None, date_to=None,
+             include_voided=False, limit=500):
+        out = []
+        for p in self.rows.values():
+            if direction and p.direction != direction:
+                continue
+            if party_id is not None and party_id not in (p.customer_id, p.supplier_id):
+                continue
+            if p.voided and not include_voided:
+                continue
+            if (date_from and p.paid_on < date_from) or (date_to and p.paid_on > date_to):
+                continue
+            q = copy.deepcopy(p)
+            party = (self._customers if p.customer_id else self._suppliers).rows.get(
+                p.customer_id or p.supplier_id)
+            q.party_name = party.name if party else None
+            out.append(q)
+        return sorted(out, key=lambda p: (p.paid_on, p.id), reverse=True)[:limit]
+
+    def customer_balances(self):
+        out = []
+        for c in sorted(self._customers.rows.values(), key=lambda c: c.name):
+            billed = sum((d.total if d.doc_type == "factura" else -d.total
+                          for d in self._sales.rows.values()
+                          if d.customer_id == c.id and d.doc_type in ("factura", "rectificativa")
+                          and d.status in ("emitido", "anulado")), Decimal("0.00"))
+            paid = sum((p.amount for p in self._live(customer_id=c.id, direction="cobro")),
+                       Decimal("0.00"))
+            out.append(BalanceRow(c.id, c.name, billed, paid))
+        return out
+
+    def supplier_balances(self):
+        out = []
+        for s in sorted(self._suppliers.rows.values(), key=lambda s: s.name):
+            billed = sum((o.received_total for o in self._purchases.rows.values()
+                          if o.supplier_id == s.id), Decimal("0.00"))
+            paid = sum((p.amount for p in self._live(supplier_id=s.id, direction="pago")),
+                       Decimal("0.00"))
+            out.append(BalanceRow(s.id, s.name, billed, paid))
+        return out
+
+    def open_invoices(self, customer_id=None):
+        out = []
+        for d in sorted(self._sales.rows.values(), key=lambda d: (d.due_date or date.max, d.id)):
+            if d.doc_type != "factura" or d.status != "emitido":
+                continue
+            if customer_id is not None and d.customer_id != customer_id:
+                continue
+            paid = self.paid_for_document(d.id)
+            if d.total - paid > 0:
+                c = self._customers.rows[d.customer_id]
+                out.append(OpenItem(d.id, d.full_number, c.id, c.name, d.issue_date, d.due_date,
+                                    d.total, paid))
+        return out
+
+    def open_purchases(self, supplier_id=None):
+        out = []
+        for o in sorted(self._purchases.rows.values(), key=lambda o: o.id):
+            if o.status not in ("parcial", "recibido"):
+                continue
+            if supplier_id is not None and o.supplier_id != supplier_id:
+                continue
+            paid = self.paid_for_order(o.id)
+            if o.received_total - paid > 0:
+                s = self._suppliers.rows[o.supplier_id]
+                out.append(OpenItem(o.id, o.number, s.id, s.name, o.order_date, o.due_date,
+                                    o.received_total, paid))
+        return out
+
+    def customer_statement_lines(self, customer_id):
+        zero, out = Decimal("0.00"), []
+        for d in self._sales.rows.values():
+            if (d.customer_id == customer_id and d.doc_type in ("factura", "rectificativa")
+                    and d.status in ("emitido", "anulado")):
+                fact = d.doc_type == "factura"
+                out.append(StatementLine(d.issue_date, ("Factura " if fact else "Rectificativa ")
+                                         + d.full_number, d.total if fact else zero,
+                                         zero if fact else d.total, created=datetime.now()))
+        for p in self._live(customer_id=customer_id, direction="cobro"):
+            out.append(StatementLine(p.paid_on, f"Cobro ({p.method})", zero, p.amount,
+                                     created=p.created_at))
+        return out
+
+    def supplier_statement_lines(self, supplier_id):
+        zero, out = Decimal("0.00"), []
+        for o in self._purchases.rows.values():
+            if o.supplier_id == supplier_id and o.received_total > 0:
+                out.append(StatementLine(o.order_date, f"Pedido recibido {o.number}",
+                                         o.received_total, zero))
+        for p in self._live(supplier_id=supplier_id, direction="pago"):
+            out.append(StatementLine(p.paid_on, f"Pago ({p.method})", zero, p.amount,
+                                     created=p.created_at))
+        return out
+
+
 class FakeAudit:
     def __init__(self):
         self.entries: list[tuple] = []
@@ -66,17 +513,33 @@ class FakeAudit:
 
 
 class FakeUow:
-    """Un único almacén compartido entre «transacciones» (sin rollback real)."""
+    """Un único almacén compartido entre «transacciones». Si la transacción termina con
+    una excepción se restaura el estado anterior (como un rollback real)."""
 
     def __init__(self):
         self.users = FakeUsersRepo()
         self.audit = FakeAudit()
+        self.customers = FakePartiesRepo("C")
+        self.suppliers = FakePartiesRepo("P")
+        self.categories = FakeCategoriesRepo()
+        self.products = FakeProductsRepo(self.categories)
+        self.stock = FakeStockRepo(self.products, self.users)
+        self.settings = FakeSettings()
+        self.series = FakeSeries()
+        self.sales = FakeSalesRepo(self.customers)
+        self.purchases = FakePurchasesRepo(self.suppliers, self.products, self.users)
+        self.payments = FakePaymentsRepo(self.sales, self.purchases, self.customers,
+                                         self.suppliers, self.users)
 
     def __call__(self):
         return self
 
     def __enter__(self):
+        self._snapshot = copy.deepcopy(self.__dict__)
         return self
 
-    def __exit__(self, *exc):
+    def __exit__(self, exc_type, *rest):
+        snap = self.__dict__.pop("_snapshot")
+        if exc_type is not None:
+            self.__dict__.update(snap)
         return False

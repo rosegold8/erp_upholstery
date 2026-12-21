@@ -1,39 +1,33 @@
 # Tapicería ERP
 
-ERP de escritorio (Python + PySide6 + MariaDB) para una tapicería. Software libre, sin costes de licencia.
+ERP de escritorio para una tapicería (hasta 10 usuarios en red local). Python + PySide6 + MariaDB.
+Todo software libre, sin licencias de pago ni servicios de terceros.
 
-## Instalación (desarrollo)
-1. Instalar MariaDB Server (GPL) en el equipo servidor.
-2. Editar `db/setup_db.sql` (cambiar `CAMBIAR_PASSWORD`) y ejecutarlo como root:
-   `mariadb -u root -p < db/setup_db.sql`
-3. Entorno Python (3.11+):
-   ```
-   python -m venv .venv
-   .venv\Scripts\activate
-   pip install -r requirements.txt
-   ```
-4. `copy config\app.example.ini config\app.ini` y poner la contraseña de la BD.
-5. Crear tablas y primer administrador: `python -m tapiceria.tools.init_db` (con `PYTHONPATH=src`).
-6. Arrancar: `python -m tapiceria.main` (con `PYTHONPATH=src`).
+**Módulos**: autenticación y roles · clientes y proveedores · catálogo · inventario · ventas y facturación
+(numeración correlativa sin huecos) · compras · contabilidad básica · informes PDF/Excel · copias de seguridad.
 
-## Pruebas
+## Documentación
+- [Instalación y puesta en marcha](docs/INSTALACION.md) — servidor, puestos, copias, actualización, atajos
+- [Arquitectura](docs/ARQUITECTURA.md) — capas, estructura de carpetas, esquema de datos, reglas
+- [Dependencias y licencias](docs/LICENCIAS.md)
+
+## Empezar rápido (desarrollo)
+```powershell
+python -m venv .venv ; .\.venv\Scripts\activate
+pip install -r requirements.txt
+copy config\app.example.ini config\app.ini          # y editar la contraseña
+# crear la BD (como root, en cmd):  mariadb -u root -p < db\setup_db.sql
+$env:PYTHONPATH = "src"
+python -m tapiceria.tools.init_db                    # tablas + primer administrador
+python -m tapiceria.main                             # arrancar la aplicación
+pytest                                               # pruebas unitarias
 ```
-pytest                                   # unitarias (sin BD)
-set TAPICERIA_TEST_PASSWORD=...          # + integración contra tapiceria_test (se vacía en cada ejecución)
-pytest
+
+## Generar el ejecutable de Windows
+```powershell
+.\packaging\build.ps1        # → dist\TapiceriaERP\ y dist\TapiceriaERP-<versión>-win64.zip
 ```
 
 ## Trabajo en equipo
-Una rama por módulo (`feature/<modulo>`) y PR hacia `main`. `config/app.ini` no se sube a git.
-
-## Dependencias y licencias
-| Paquete | Licencia |
-|---|---|
-| PySide6-Essentials | LGPL-3.0 |
-| PyMySQL | MIT |
-| argon2-cffi | MIT |
-| ReportLab | BSD |
-| openpyxl | MIT |
-| pytest | MIT |
-| PyInstaller | GPL-2.0 + excepción |
-| MariaDB Server | GPL-2.0 |
+`main` siempre estable. Una rama corta por tarea (`feature/<tema>`) y Pull Request hacia `main` con las pruebas en verde.
+`config/app.ini` no se sube a git (contiene la contraseña de la BD).

@@ -24,6 +24,9 @@ class Database:
                 cursorclass=DictCursor,
                 autocommit=False,
                 connect_timeout=5,
+                # READ COMMITTED: evita errores de «snapshot» (1020) al bloquear filas que otra
+                # transacción ha confirmado después de nuestra primera lectura.
+                init_command="SET SESSION TRANSACTION ISOLATION LEVEL READ COMMITTED",
             )
         except pymysql.err.OperationalError as exc:
             raise AppError(
@@ -43,10 +46,28 @@ class UnitOfWork:
     def __enter__(self) -> "UnitOfWork":
         # Importación diferida para evitar ciclos entre capas.
         from ..repositories.audit import AuditRepository
+        from ..repositories.backups import BackupsRepository
+        from ..repositories.parties import PartiesRepository
+        from ..repositories.payments import PaymentsRepository
+        from ..repositories.products import CategoriesRepository, ProductsRepository
+        from ..repositories.purchases import PurchasesRepository
+        from ..repositories.sales import SalesRepository, SeriesRepository
+        from ..repositories.stock import SettingsRepository, StockRepository
         from ..repositories.users import UsersRepository
 
         self.conn = self._database.connect()
         self.users = UsersRepository(self.conn)
+        self.customers = PartiesRepository(self.conn, "customers")
+        self.suppliers = PartiesRepository(self.conn, "suppliers")
+        self.products = ProductsRepository(self.conn)
+        self.categories = CategoriesRepository(self.conn)
+        self.stock = StockRepository(self.conn)
+        self.settings = SettingsRepository(self.conn)
+        self.sales = SalesRepository(self.conn)
+        self.series = SeriesRepository(self.conn)
+        self.purchases = PurchasesRepository(self.conn)
+        self.payments = PaymentsRepository(self.conn)
+        self.backups = BackupsRepository(self.conn)
         self.audit = AuditRepository(self.conn)
         return self
 
