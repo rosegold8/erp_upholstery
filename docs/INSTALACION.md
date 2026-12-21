@@ -72,6 +72,28 @@ Instalación desatendida: defina `TAPICERIA_ADMIN_USER`, `TAPICERIA_ADMIN_NAME` 
 antes de ejecutar `init-db`.
 
 ## 6. Instalar en los puestos de los usuarios
+
+### Con el instalador (recomendado)
+Ejecute `TapiceriaERP-Setup-<versión>.exe` (pide permisos de administrador; instala en `C:\Program Files\Tapiceria ERP`):
+1. El asistente (en español) pregunta la carpeta y los **datos de conexión a MariaDB**: servidor (IP del servidor), puerto, base de datos, usuario y contraseña.
+2. Marque **«Este PC es el servidor»** solo en el servidor (activa las copias automáticas); en los puestos déjelo sin marcar.
+3. Crea `config\app.ini` con esos datos, los accesos directos (menú Inicio y escritorio) y la entrada en *Aplicaciones instaladas*. En el menú Inicio hay un acceso **«Comprobar la instalación»** que ejecuta `check`.
+4. La carpeta `backups` queda con permiso de escritura para los usuarios del equipo; `config\app.ini` solo lo modifica un administrador.
+
+**Actualizar:** ejecute el instalador nuevo encima; **conserva** `config\app.ini` y `backups` (no vuelve a preguntar la conexión).
+**Desinstalar:** *Aplicaciones instaladas* → Tapicería ERP. Borra el programa pero **conserva** `config\app.ini` y `backups` (sus datos).
+
+**Instalación silenciosa** (varios PCs, sin ventanas; el parámetro `/D=` debe ir el último):
+```
+TapiceriaERP-Setup-1.0.0.exe /S /HOST=192.168.1.10 /PORT=3306 /DBNAME=tapiceria /DBUSER=tapiceria /DBPASS=su_contraseña /D=C:\TapiceriaERP
+TapiceriaERP-Setup-1.0.0.exe /S /HOST=127.0.0.1 /DBPASS=su_contraseña /SERVER=1     (en el servidor)
+```
+Sin `/DBPASS=` en una instalación nueva se cancela con código de salida 3. Desinstalar en silencio: `"C:\Program Files\Tapiceria ERP\uninstall.exe" /S`.
+
+> El instalador no está firmado con certificado de código: Windows SmartScreen puede avisar de «editor desconocido» (*Más información → Ejecutar de todas formas*). Compruebe antes su huella con `Get-FileHash` y el archivo `.sha256` que lo acompaña.
+> El instalador **no** instala MariaDB: el servidor se prepara según los apartados 2 a 5.
+
+### A mano (sin instalador)
 1. Copie la carpeta `TapiceriaERP` a cada PC y cree su `config\app.ini` con `host` = IP del servidor y `auto_hours = 0`.
 2. Cree un acceso directo a `TapiceriaERP.exe`. Compruebe con `TapiceriaERP-Admin.exe check`.
 3. Entre como administrador → **Usuarios** y cree las cuentas. Cada usuario cambiará su contraseña en el primer acceso.
@@ -114,6 +136,16 @@ Resultado en `dist\`: la carpeta `TapiceriaERP\` y `TapiceriaERP-<versión>-win6
 El script instala las dependencias, compila con PyInstaller (modo carpeta, para que las bibliotecas Qt LGPL sigan
 siendo sustituibles), copia `db`, `config`, `docs` y las licencias, y comprueba que los ejecutables arrancan.
 En Linux o macOS: `./packaging/build.sh` (la aplicación es multiplataforma, aunque solo se ha probado el empaquetado en Windows).
+
+### Generar el instalador
+Se hace con **NSIS** (software libre, licencia zlib; no se instala: basta su zip portátil de nsis.sourceforge.io, por ejemplo en `D:\Tools\NSIS`).
+```powershell
+.\packaging\build.ps1                      # 1) la aplicación (dist\TapiceriaERP)
+.\packaging\build_installer.ps1            # 2) dist\TapiceriaERP-Setup-<versión>.exe + .sha256 (≈ 35 MB)
+.\packaging\build_installer.ps1 -Makensis D:\Tools\NSIS\makensis.exe    # si NSIS no está en el PATH
+```
+El script se niega a continuar si `dist\TapiceriaERP\config\app.ini` existe (llevaría una contraseña dentro del instalador).
+`-TestUser` genera una variante sin permisos de administrador solo para pruebas automáticas (no se distribuye).
 
 Desarrollo y pruebas:
 ```powershell

@@ -37,3 +37,11 @@ def test_sin_fichero_mensaje_claro(tmp_path):
                                     (5 * 1024 ** 2, "5,0 MB"), (3 * 1024 ** 3, "3,0 GB")])
 def test_tamano_legible(n, txt):
     assert fmt_size(n) == txt
+
+
+@pytest.mark.parametrize("encoding", ["utf-8", "utf-8-sig", "cp1252"])
+def test_lee_app_ini_en_utf8_con_bom_o_ansi(tmp_path, encoding):
+    """El instalador (NSIS) escribe en ANSI y el Bloc de notas puede añadir BOM."""
+    p = tmp_path / "app.ini"
+    p.write_bytes("[database]\nhost=srv\nuser=u\npassword=contraseña_ñ€1\n".encode(encoding))
+    assert load_config(p).db.password == "contraseña_ñ€1" and load_config(p).db.host == "srv"
