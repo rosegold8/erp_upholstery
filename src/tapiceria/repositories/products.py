@@ -27,7 +27,8 @@ class ProductsRepository:
         return self._one(_SELECT + " WHERE p.reference=%s", (reference,))
 
     def search(self, text: str = "", category_id: int | None = None,
-               include_inactive: bool = False, low_stock_only: bool = False) -> list[Product]:
+               include_inactive: bool = False, low_stock_only: bool = False,
+               limit: int = 1000) -> list[Product]:
         sql, params = _SELECT + " WHERE 1=1", []
         if not include_inactive:
             sql += " AND p.active=1"
@@ -41,7 +42,8 @@ class ProductsRepository:
             like = f"%{text}%"
             sql += " AND (p.reference LIKE %s OR p.name LIKE %s OR p.description LIKE %s)"
             params += [like] * 3
-        sql += " ORDER BY p.name LIMIT 1000"
+        sql += " ORDER BY p.name LIMIT %s"
+        params.append(int(limit))
         with self._conn.cursor() as cur:
             cur.execute(sql, params)
             return [Product.from_row(r) for r in cur.fetchall()]

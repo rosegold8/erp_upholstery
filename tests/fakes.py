@@ -119,14 +119,15 @@ class FakeProductsRepo:
     def find_by_reference(self, reference):
         return next((self._out(p) for p in self.rows.values() if p.reference == reference), None)
 
-    def search(self, text="", category_id=None, include_inactive=False, low_stock_only=False):
+    def search(self, text="", category_id=None, include_inactive=False, low_stock_only=False,
+               limit=1000):
         t = text.strip().lower()
         out = [p for p in self.rows.values()
                if (include_inactive or p.active)
                and (category_id is None or p.category_id == category_id)
                and (not low_stock_only or p.is_low_stock)
                and (not t or t in p.reference.lower() or t in p.name.lower())]
-        return [self._out(p) for p in sorted(out, key=lambda p: p.name)]
+        return [self._out(p) for p in sorted(out, key=lambda p: p.name)][:limit]
 
     def create(self, p):
         p = copy.copy(p)
@@ -244,6 +245,17 @@ class FakeSalesRepo:
 
     def children(self, parent_id):
         return [self._out(d) for d in self.rows.values() if d.parent_id == parent_id]
+
+    def vat_breakdown(self, date_from, date_to):
+        acc = {}
+        for d in self.rows.values():
+            if (d.doc_type in ("factura", "rectificativa") and d.status in ("emitido", "anulado")
+                    and d.issue_date and date_from <= d.issue_date <= date_to):
+                sign = 1 if d.doc_type == "factura" else -1
+                for ln in d.lines:
+                    b, v = acc.get(ln.vat_rate, (Decimal("0"), Decimal("0")))
+                    acc[ln.vat_rate] = (b + sign * ln.line_subtotal, v + sign * ln.line_vat)
+        return [(r, b, v) for r, (b, v) in sorted(acc.items())]
 
     def max_issue_date(self, series, year):
         dates = [d.issue_date for d in self.rows.values()

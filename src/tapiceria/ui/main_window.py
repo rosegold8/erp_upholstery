@@ -12,6 +12,7 @@ from ..services.auth import AuthService
 from ..services.catalog import CatalogService
 from ..services.inventory import InventoryService
 from ..services.purchases import PurchasesService
+from ..services.reports import ReportsService
 from ..services.sales import SalesService
 from ..services.parties import PartiesService
 from .accounting_view import AccountingView
@@ -19,6 +20,7 @@ from .inventory_view import InventoryView
 from .login import ChangePasswordDialog
 from .parties_view import PartiesView
 from .purchases_view import PurchasesView
+from .reports_view import ReportsView
 from .sales_view import SalesView
 from .products_view import ProductsView
 from .users_view import UsersView
@@ -79,6 +81,8 @@ class MainWindow(QMainWindow):
                                                    CatalogService(uow_factory), user))
             elif title == "Contabilidad" and uow_factory:
                 self.stack.addWidget(AccountingView(AccountingService(uow_factory), user))
+            elif title == "Informes" and uow_factory:
+                self.stack.addWidget(ReportsView(ReportsService(uow_factory), user))
             elif title == "Inventario" and uow_factory:
                 self.stack.addWidget(InventoryView(InventoryService(uow_factory), user))
             else:

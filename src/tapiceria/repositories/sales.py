@@ -88,6 +88,20 @@ class SalesRepository:
                         " WHERE series=%s AND year=%s", (series, year))
             return cur.fetchone()["d"]
 
+    def vat_breakdown(self, date_from: date, date_to: date) -> list[tuple]:
+        """(tipo IVA, base, cuota) de facturas y rectificativas emitidas en el periodo.
+        Las rectificativas restan. Incluye facturas anuladas: las compensa su rectificativa."""
+        with self._conn.cursor() as cur:
+            cur.execute(
+                "SELECT l.vat_rate AS rate,"
+                " SUM(CASE WHEN d.doc_type='factura' THEN l.line_subtotal ELSE -l.line_subtotal END) AS base,"
+                " SUM(CASE WHEN d.doc_type='factura' THEN l.line_vat ELSE -l.line_vat END) AS vat"
+                " FROM sales_document_lines l JOIN sales_documents d ON d.id=l.document_id"
+                " WHERE d.doc_type IN ('factura','rectificativa') AND d.status IN ('emitido','anulado')"
+                " AND d.issue_date BETWEEN %s AND %s GROUP BY l.vat_rate ORDER BY l.vat_rate",
+                (date_from, date_to))
+            return [(r["rate"], r["base"], r["vat"]) for r in cur.fetchall()]
+
     # ---------- escritura ----------
     def _insert_lines(self, cur, doc_id: int, lines: list[DocLine]) -> None:
         for ln in lines:
