@@ -47,6 +47,7 @@ class UnitOfWork:
         # Importación diferida para evitar ciclos entre capas.
         from ..repositories.audit import AuditRepository
         from ..repositories.parties import PartiesRepository
+        from ..repositories.payments import PaymentsRepository
         from ..repositories.products import CategoriesRepository, ProductsRepository
         from ..repositories.purchases import PurchasesRepository
         from ..repositories.sales import SalesRepository, SeriesRepository
@@ -64,6 +65,7 @@ class UnitOfWork:
         self.sales = SalesRepository(self.conn)
         self.series = SeriesRepository(self.conn)
         self.purchases = PurchasesRepository(self.conn)
+        self.payments = PaymentsRepository(self.conn)
         self.audit = AuditRepository(self.conn)
         return self
 

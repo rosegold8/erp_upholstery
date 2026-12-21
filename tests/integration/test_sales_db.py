@@ -30,7 +30,7 @@ def env(database):
     conn = database.connect()
     with conn.cursor() as cur:
         cur.execute("SET FOREIGN_KEY_CHECKS=0")
-        for t in ("sales_document_lines", "sales_documents", "number_series", "stock_movements",
+        for t in ("payments", "sales_document_lines", "sales_documents", "number_series", "stock_movements",
                   "products", "categories", "customers", "audit_log", "users"):
             cur.execute(f"TRUNCATE {t}")
         cur.execute("INSERT INTO users (id, username, full_name, password_hash, role)"

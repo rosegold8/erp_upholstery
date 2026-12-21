@@ -213,12 +213,18 @@ CREATE TABLE payments (
   paid_on DATE NOT NULL,
   notes VARCHAR(200) NULL,
   user_id INT NOT NULL,
+  voided TINYINT(1) NOT NULL DEFAULT 0,
+  void_reason VARCHAR(200) NULL,
+  created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
   FOREIGN KEY (customer_id) REFERENCES customers(id),
   FOREIGN KEY (supplier_id) REFERENCES suppliers(id),
   FOREIGN KEY (sales_document_id) REFERENCES sales_documents(id),
   FOREIGN KEY (purchase_order_id) REFERENCES purchase_orders(id),
   FOREIGN KEY (user_id) REFERENCES users(id),
-  CHECK ((customer_id IS NULL) <> (supplier_id IS NULL))
+  INDEX (sales_document_id),
+  INDEX (purchase_order_id),
+  CHECK ((customer_id IS NULL) <> (supplier_id IS NULL)),
+  CHECK ((direction = 'cobro' AND customer_id IS NOT NULL) OR (direction = 'pago' AND supplier_id IS NOT NULL))
 ) ENGINE=InnoDB;
 
 CREATE TABLE settings (
@@ -239,7 +245,7 @@ SELECT c.id AS customer_id, c.name,
   COALESCE((SELECT SUM(CASE WHEN d.doc_type='factura' THEN d.total ELSE -d.total END)
             FROM sales_documents d
             WHERE d.customer_id=c.id AND d.doc_type IN ('factura','rectificativa') AND d.status IN ('emitido','anulado')),0)
-  - COALESCE((SELECT SUM(p.amount) FROM payments p WHERE p.customer_id=c.id AND p.direction='cobro'),0)
+  - COALESCE((SELECT SUM(p.amount) FROM payments p WHERE p.customer_id=c.id AND p.direction='cobro' AND p.voided=0),0)
   AS balance
 FROM customers c;
 
@@ -247,6 +253,6 @@ CREATE VIEW v_supplier_balance AS
 SELECT s.id AS supplier_id, s.name,
   COALESCE((SELECT SUM(o.received_total) FROM purchase_orders o
             WHERE o.supplier_id=s.id),0)
-  - COALESCE((SELECT SUM(p.amount) FROM payments p WHERE p.supplier_id=s.id AND p.direction='pago'),0)
+  - COALESCE((SELECT SUM(p.amount) FROM payments p WHERE p.supplier_id=s.id AND p.direction='pago' AND p.voided=0),0)
   AS balance
 FROM suppliers s;

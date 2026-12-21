@@ -2,9 +2,11 @@
 from __future__ import annotations
 
 import copy
-from datetime import datetime
+from datetime import date, datetime
+from decimal import Decimal
 
 from tapiceria.core.models import User
+from tapiceria.domain.accounting import (BalanceRow, OpenItem, Payment, StatementLine)
 from tapiceria.domain.party import Party
 from tapiceria.domain.product import Category, Product
 from tapiceria.domain.purchases import GoodsReceipt
@@ -363,6 +365,133 @@ class FakePurchasesRepo:
         o.due_date = o.due_date or due_date
 
 
+class FakePaymentsRepo:
+    def __init__(self, sales, purchases, customers, suppliers, users):
+        self.rows, self._next = {}, 1
+        self._sales, self._purchases = sales, purchases
+        self._customers, self._suppliers, self._users = customers, suppliers, users
+
+    def insert(self, p):
+        p = copy.deepcopy(p)
+        p.id, self._next = self._next, self._next + 1
+        p.created_at = datetime.now()
+        self.rows[p.id] = p
+        return p.id
+
+    def get(self, payment_id, for_update=False):
+        p = self.rows.get(payment_id)
+        return copy.deepcopy(p) if p else None
+
+    def void(self, payment_id, reason):
+        self.rows[payment_id].voided, self.rows[payment_id].void_reason = True, reason
+
+    def _live(self, **match):
+        return [p for p in self.rows.values() if not p.voided
+                and all(getattr(p, k) == v for k, v in match.items())]
+
+    def paid_for_document(self, doc_id):
+        return sum((p.amount for p in self._live(sales_document_id=doc_id, direction="cobro")),
+                   Decimal("0.00"))
+
+    def paid_for_order(self, order_id):
+        return sum((p.amount for p in self._live(purchase_order_id=order_id, direction="pago")),
+                   Decimal("0.00"))
+
+    def list(self, direction=None, party_id=None, date_from=None, date_to=None,
+             include_voided=False, limit=500):
+        out = []
+        for p in self.rows.values():
+            if direction and p.direction != direction:
+                continue
+            if party_id is not None and party_id not in (p.customer_id, p.supplier_id):
+                continue
+            if p.voided and not include_voided:
+                continue
+            if (date_from and p.paid_on < date_from) or (date_to and p.paid_on > date_to):
+                continue
+            q = copy.deepcopy(p)
+            party = (self._customers if p.customer_id else self._suppliers).rows.get(
+                p.customer_id or p.supplier_id)
+            q.party_name = party.name if party else None
+            out.append(q)
+        return sorted(out, key=lambda p: (p.paid_on, p.id), reverse=True)[:limit]
+
+    def customer_balances(self):
+        out = []
+        for c in sorted(self._customers.rows.values(), key=lambda c: c.name):
+            billed = sum((d.total if d.doc_type == "factura" else -d.total
+                          for d in self._sales.rows.values()
+                          if d.customer_id == c.id and d.doc_type in ("factura", "rectificativa")
+                          and d.status in ("emitido", "anulado")), Decimal("0.00"))
+            paid = sum((p.amount for p in self._live(customer_id=c.id, direction="cobro")),
+                       Decimal("0.00"))
+            out.append(BalanceRow(c.id, c.name, billed, paid))
+        return out
+
+    def supplier_balances(self):
+        out = []
+        for s in sorted(self._suppliers.rows.values(), key=lambda s: s.name):
+            billed = sum((o.received_total for o in self._purchases.rows.values()
+                          if o.supplier_id == s.id), Decimal("0.00"))
+            paid = sum((p.amount for p in self._live(supplier_id=s.id, direction="pago")),
+                       Decimal("0.00"))
+            out.append(BalanceRow(s.id, s.name, billed, paid))
+        return out
+
+    def open_invoices(self, customer_id=None):
+        out = []
+        for d in sorted(self._sales.rows.values(), key=lambda d: (d.due_date or date.max, d.id)):
+            if d.doc_type != "factura" or d.status != "emitido":
+                continue
+            if customer_id is not None and d.customer_id != customer_id:
+                continue
+            paid = self.paid_for_document(d.id)
+            if d.total - paid > 0:
+                c = self._customers.rows[d.customer_id]
+                out.append(OpenItem(d.id, d.full_number, c.id, c.name, d.issue_date, d.due_date,
+                                    d.total, paid))
+        return out
+
+    def open_purchases(self, supplier_id=None):
+        out = []
+        for o in sorted(self._purchases.rows.values(), key=lambda o: o.id):
+            if o.status not in ("parcial", "recibido"):
+                continue
+            if supplier_id is not None and o.supplier_id != supplier_id:
+                continue
+            paid = self.paid_for_order(o.id)
+            if o.received_total - paid > 0:
+                s = self._suppliers.rows[o.supplier_id]
+                out.append(OpenItem(o.id, o.number, s.id, s.name, o.order_date, o.due_date,
+                                    o.received_total, paid))
+        return out
+
+    def customer_statement_lines(self, customer_id):
+        zero, out = Decimal("0.00"), []
+        for d in self._sales.rows.values():
+            if (d.customer_id == customer_id and d.doc_type in ("factura", "rectificativa")
+                    and d.status in ("emitido", "anulado")):
+                fact = d.doc_type == "factura"
+                out.append(StatementLine(d.issue_date, ("Factura " if fact else "Rectificativa ")
+                                         + d.full_number, d.total if fact else zero,
+                                         zero if fact else d.total, created=datetime.now()))
+        for p in self._live(customer_id=customer_id, direction="cobro"):
+            out.append(StatementLine(p.paid_on, f"Cobro ({p.method})", zero, p.amount,
+                                     created=p.created_at))
+        return out
+
+    def supplier_statement_lines(self, supplier_id):
+        zero, out = Decimal("0.00"), []
+        for o in self._purchases.rows.values():
+            if o.supplier_id == supplier_id and o.received_total > 0:
+                out.append(StatementLine(o.order_date, f"Pedido recibido {o.number}",
+                                         o.received_total, zero))
+        for p in self._live(supplier_id=supplier_id, direction="pago"):
+            out.append(StatementLine(p.paid_on, f"Pago ({p.method})", zero, p.amount,
+                                     created=p.created_at))
+        return out
+
+
 class FakeAudit:
     def __init__(self):
         self.entries: list[tuple] = []
@@ -387,6 +516,8 @@ class FakeUow:
         self.series = FakeSeries()
         self.sales = FakeSalesRepo(self.customers)
         self.purchases = FakePurchasesRepo(self.suppliers, self.products, self.users)
+        self.payments = FakePaymentsRepo(self.sales, self.purchases, self.customers,
+                                         self.suppliers, self.users)
 
     def __call__(self):
         return self

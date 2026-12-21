@@ -7,12 +7,14 @@ from PySide6.QtWidgets import (QLabel, QListWidget, QListWidgetItem, QMainWindow
 
 from ..core import permissions
 from ..core.models import User
+from ..services.accounting import AccountingService
 from ..services.auth import AuthService
 from ..services.catalog import CatalogService
 from ..services.inventory import InventoryService
 from ..services.purchases import PurchasesService
 from ..services.sales import SalesService
 from ..services.parties import PartiesService
+from .accounting_view import AccountingView
 from .inventory_view import InventoryView
 from .login import ChangePasswordDialog
 from .parties_view import PartiesView
@@ -75,6 +77,8 @@ class MainWindow(QMainWindow):
                 self.stack.addWidget(PurchasesView(PurchasesService(uow_factory),
                                                    PartiesService(uow_factory, "supplier"),
                                                    CatalogService(uow_factory), user))
+            elif title == "Contabilidad" and uow_factory:
+                self.stack.addWidget(AccountingView(AccountingService(uow_factory), user))
             elif title == "Inventario" and uow_factory:
                 self.stack.addWidget(InventoryView(InventoryService(uow_factory), user))
             else:
