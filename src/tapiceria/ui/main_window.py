@@ -10,11 +10,13 @@ from ..core.models import User
 from ..services.auth import AuthService
 from ..services.catalog import CatalogService
 from ..services.inventory import InventoryService
+from ..services.purchases import PurchasesService
 from ..services.sales import SalesService
 from ..services.parties import PartiesService
 from .inventory_view import InventoryView
 from .login import ChangePasswordDialog
 from .parties_view import PartiesView
+from .purchases_view import PurchasesView
 from .sales_view import SalesView
 from .products_view import ProductsView
 from .users_view import UsersView
@@ -69,6 +71,10 @@ class MainWindow(QMainWindow):
                 self.stack.addWidget(SalesView(SalesService(uow_factory),
                                                PartiesService(uow_factory, "customer"),
                                                CatalogService(uow_factory), user))
+            elif title == "Compras" and uow_factory:
+                self.stack.addWidget(PurchasesView(PurchasesService(uow_factory),
+                                                   PartiesService(uow_factory, "supplier"),
+                                                   CatalogService(uow_factory), user))
             elif title == "Inventario" and uow_factory:
                 self.stack.addWidget(InventoryView(InventoryService(uow_factory), user))
             else:

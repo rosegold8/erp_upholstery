@@ -48,6 +48,7 @@ class UnitOfWork:
         from ..repositories.audit import AuditRepository
         from ..repositories.parties import PartiesRepository
         from ..repositories.products import CategoriesRepository, ProductsRepository
+        from ..repositories.purchases import PurchasesRepository
         from ..repositories.sales import SalesRepository, SeriesRepository
         from ..repositories.stock import SettingsRepository, StockRepository
         from ..repositories.users import UsersRepository
@@ -62,6 +63,7 @@ class UnitOfWork:
         self.settings = SettingsRepository(self.conn)
         self.sales = SalesRepository(self.conn)
         self.series = SeriesRepository(self.conn)
+        self.purchases = PurchasesRepository(self.conn)
         self.audit = AuditRepository(self.conn)
         return self
 

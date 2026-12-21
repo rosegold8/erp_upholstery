@@ -161,6 +161,8 @@ CREATE TABLE purchase_orders (
   subtotal DECIMAL(12,2) NOT NULL DEFAULT 0,
   vat_total DECIMAL(12,2) NOT NULL DEFAULT 0,
   total DECIMAL(12,2) NOT NULL DEFAULT 0,
+  received_total DECIMAL(12,2) NOT NULL DEFAULT 0,
+  notes TEXT NULL,
   supplier_invoice_ref VARCHAR(40) NULL,
   due_date DATE NULL,
   created_by INT NOT NULL,
@@ -243,8 +245,8 @@ FROM customers c;
 
 CREATE VIEW v_supplier_balance AS
 SELECT s.id AS supplier_id, s.name,
-  COALESCE((SELECT SUM(o.total) FROM purchase_orders o
-            WHERE o.supplier_id=s.id AND o.status IN ('parcial','recibido')),0)
+  COALESCE((SELECT SUM(o.received_total) FROM purchase_orders o
+            WHERE o.supplier_id=s.id),0)
   - COALESCE((SELECT SUM(p.amount) FROM payments p WHERE p.supplier_id=s.id AND p.direction='pago'),0)
   AS balance
 FROM suppliers s;

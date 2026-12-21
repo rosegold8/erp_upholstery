@@ -69,6 +69,10 @@ class ProductsRepository:
         with self._conn.cursor() as cur:
             cur.execute("UPDATE products SET active=%s WHERE id=%s", (int(active), product_id))
 
+    def set_cost(self, product_id: int, cost) -> None:
+        with self._conn.cursor() as cur:
+            cur.execute("UPDATE products SET cost_price=%s WHERE id=%s", (cost, product_id))
+
 
 class CategoriesRepository:
     def __init__(self, conn):

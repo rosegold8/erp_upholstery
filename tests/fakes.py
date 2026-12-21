@@ -7,6 +7,7 @@ from datetime import datetime
 from tapiceria.core.models import User
 from tapiceria.domain.party import Party
 from tapiceria.domain.product import Category, Product
+from tapiceria.domain.purchases import GoodsReceipt
 from tapiceria.domain.sales import DocLine, SalesDocument, format_number
 from tapiceria.domain.stock import StockMovement
 
@@ -140,6 +141,9 @@ class FakeProductsRepo:
     def set_active(self, product_id, active):
         self.rows[product_id].active = active
 
+    def set_cost(self, product_id, cost):
+        self.rows[product_id].cost_price = cost
+
 
 class FakeCategoriesRepo:
     def __init__(self):
@@ -272,6 +276,93 @@ class FakeSalesRepo:
         return d.full_number
 
 
+class FakePurchasesRepo:
+    def __init__(self, suppliers, products, users):
+        self.rows, self._next, self._line = {}, 1, 1
+        self.receipts, self._rid = [], 1
+        self._suppliers, self._products, self._users = suppliers, products, users
+
+    def _out(self, o):
+        o = copy.deepcopy(o)
+        s = self._suppliers.rows.get(o.supplier_id)
+        o.supplier_name = s.name if s else None
+        for ln in o.lines:
+            p = self._products.rows.get(ln.product_id)
+            ln.product_reference, ln.product_name = (p.reference, p.name) if p else ("", "")
+        return o
+
+    def get(self, order_id, for_update=False):
+        o = self.rows.get(order_id)
+        return self._out(o) if o else None
+
+    def search(self, statuses=None, supplier_id=None, text="", date_from=None, date_to=None,
+               limit=500):
+        out = [o for o in self.rows.values()
+               if (not statuses or o.status in statuses)
+               and (supplier_id is None or o.supplier_id == supplier_id)
+               and (not text or text.lower() in (o.number or "").lower())]
+        return [self._out(o) for o in sorted(out, key=lambda o: -o.id)][:limit]
+
+    def _store_lines(self, o):
+        for ln in o.lines:
+            ln.id, self._line = self._line, self._line + 1
+            ln.received_qty = ln.received_qty * 0
+
+    def insert(self, o):
+        o = copy.deepcopy(o)
+        o.id, self._next = self._next, self._next + 1
+        o.status = "borrador"
+        self._store_lines(o)
+        self.rows[o.id] = o
+        return o.id
+
+    def replace_draft(self, o):
+        cur = self.rows[o.id]
+        assert cur.status == "borrador"
+        for f in ("supplier_id", "order_date", "expected_date", "subtotal", "vat_total",
+                  "total", "notes"):
+            setattr(cur, f, getattr(o, f))
+        cur.lines = copy.deepcopy(o.lines)
+        self._store_lines(cur)
+
+    def delete_draft(self, order_id):
+        if self.rows[order_id].status == "borrador":
+            del self.rows[order_id]
+
+    def set_status(self, order_id, status):
+        self.rows[order_id].status = status
+
+    def set_sent(self, order_id, number):
+        self.rows[order_id].status, self.rows[order_id].number = "enviado", number
+
+    def set_supplier_invoice(self, order_id, ref, due):
+        self.rows[order_id].supplier_invoice_ref, self.rows[order_id].due_date = ref, due
+
+    def add_receipt(self, order_id, user_id, notes):
+        u = self._users.rows.get(user_id)
+        r = GoodsReceipt(self._rid, order_id, datetime.now(), u.full_name if u else "?", notes)
+        self._rid += 1
+        self.receipts.append(r)
+        return r.id
+
+    def add_receipt_line(self, receipt_id, order_line_id, quantity):
+        for o in self.rows.values():
+            for ln in o.lines:
+                if ln.id == order_line_id:
+                    ln.received_qty += quantity
+                    rec = next(r for r in self.receipts if r.id == receipt_id)
+                    p = self._products.rows[ln.product_id]
+                    rec.lines.append((p.reference, p.name, quantity))
+
+    def list_receipts(self, order_id):
+        return [copy.deepcopy(r) for r in self.receipts if r.order_id == order_id]
+
+    def set_received(self, order_id, status, received_total, due_date):
+        o = self.rows[order_id]
+        o.status, o.received_total = status, received_total
+        o.due_date = o.due_date or due_date
+
+
 class FakeAudit:
     def __init__(self):
         self.entries: list[tuple] = []
@@ -295,6 +386,7 @@ class FakeUow:
         self.settings = FakeSettings()
         self.series = FakeSeries()
         self.sales = FakeSalesRepo(self.customers)
+        self.purchases = FakePurchasesRepo(self.suppliers, self.products, self.users)
 
     def __call__(self):
         return self
