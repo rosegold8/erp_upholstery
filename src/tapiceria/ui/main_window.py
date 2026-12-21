@@ -6,6 +6,7 @@ from PySide6.QtGui import QAction, QKeySequence
 from PySide6.QtWidgets import (QLabel, QListWidget, QListWidgetItem, QMainWindow, QSplitter,
                                QStackedWidget, QWidget, QVBoxLayout)
 
+from .. import __version__
 from ..core import permissions
 from ..core.models import User
 from ..services.accounting import AccountingService
@@ -59,7 +60,7 @@ class MainWindow(QMainWindow):
         self._skip_exit_backup = False
         self._scheduler = (BackupScheduler(backup_service, backup_hours, self)
                            if backup_service and backup_hours > 0 else None)
-        self.setWindowTitle("Tapicería ERP")
+        self.setWindowTitle(f"Tapicería ERP {__version__}")
         self.resize(1100, 700)
         self.menu = QListWidget()
         self.menu.setMaximumWidth(220)

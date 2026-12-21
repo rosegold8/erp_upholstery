@@ -6,6 +6,7 @@ Requiere haber ejecutado antes db/setup_db.sql y creado config/app.ini.
 from __future__ import annotations
 
 import getpass
+import os
 import sys
 from pathlib import Path
 
@@ -23,6 +24,12 @@ def run_script(conn, path: Path) -> None:
             if stmt.strip():
                 cur.execute(stmt)
     conn.commit()
+
+
+def read_password(prompt: str) -> str:
+    """Contraseña oculta en un terminal; si la entrada está redirigida (instalación por
+    script), se lee de la entrada estándar. getpass leería del teclado y se quedaría esperando."""
+    return getpass.getpass(prompt) if sys.stdin.isatty() else input(prompt)
 
 
 def main() -> int:
@@ -48,18 +55,29 @@ def main() -> int:
     if has_users:
         print("Ya existe al menos un usuario.")
         return 0
-    username = input("Usuario administrador [admin]: ").strip() or "admin"
-    full_name = input("Nombre completo: ").strip() or "Administrador"
+    interactive = sys.stdin.isatty()
+    username = (os.environ.get("TAPICERIA_ADMIN_USER") or
+                input("Usuario administrador [admin]: ").strip() or "admin")
+    full_name = (os.environ.get("TAPICERIA_ADMIN_NAME") or
+                 input("Nombre completo: ").strip() or "Administrador")
     while True:
-        pwd = getpass.getpass("Contraseña (mín. 8, letras y números): ")
-        if pwd != getpass.getpass("Repita la contraseña: "):
-            print("Las contraseñas no coinciden.")
-            continue
+        env_pwd = os.environ.get("TAPICERIA_ADMIN_PASSWORD")
+        if env_pwd:
+            pwd = env_pwd
+        else:
+            pwd = read_password("Contraseña (mín. 8, letras y números): ")
+            if pwd != read_password("Repita la contraseña: "):
+                print("Las contraseñas no coinciden.")
+                if not interactive:
+                    return 1                 # sin terminal no se puede reintentar
+                continue
         try:
             auth.create_first_admin(username, full_name, pwd)
             break
         except AppError as exc:
             print(exc)
+            if not interactive or env_pwd:
+                return 1
     print("Administrador creado. Ya puede ejecutar la aplicación.")
     return 0
 

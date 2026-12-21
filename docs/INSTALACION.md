@@ -1,0 +1,147 @@
+# Tapicería ERP — Instalación y puesta en marcha
+
+Despliegue típico (hasta 10 usuarios en red local):
+
+```
+ PC servidor                         PCs de los usuarios (hasta 10)
+ ┌───────────────────────┐          ┌────────────────────────┐
+ │ MariaDB (puerto 3306) │◄── LAN ──│ TapiceriaERP.exe        │
+ │ + TapiceriaERP.exe    │          │ config\app.ini (host=IP)│
+ │ + carpeta de copias   │          └────────────────────────┘
+ └───────────────────────┘
+```
+
+Todo el software es libre (ver [LICENCIAS.md](LICENCIAS.md)). No hay servicios en la nube ni cuotas.
+
+## 1. Requisitos
+- Windows 10/11 de 64 bits en todos los equipos (el ejecutable lleva Python y Qt incluidos).
+- **MariaDB Server 10.6 o superior** en el equipo servidor (probado con 13.0). Descarga gratuita en mariadb.org.
+- Para generar el ejecutable desde el código (opcional): Python 3.11 o superior.
+
+## 2. Instalar MariaDB en el servidor
+1. Ejecute el instalador de MariaDB, anote la contraseña de `root` y deje el puerto 3306.
+2. Para que los demás PCs se conecten, abra `my.ini` (carpeta `data` de MariaDB), sección `[mysqld]`, y ponga:
+   ```
+   bind-address=0.0.0.0
+   ```
+   Reinicie el servicio *MariaDB*.
+3. Cortafuegos de Windows del servidor: permita **TCP 3306 de entrada solo desde su red local**
+   (por ejemplo `192.168.1.0/24`). No exponga nunca ese puerto a Internet.
+
+> El tráfico entre los PCs y la base de datos va sin cifrar dentro de la LAN. Si la red no es de confianza,
+> configure TLS en MariaDB (documentación oficial de MariaDB, «Securing connections»).
+
+## 3. Crear la base de datos y el usuario
+1. Copie la carpeta `TapiceriaERP` al servidor (por ejemplo `C:\TapiceriaERP`).
+2. Edite `db\setup_db.sql`: cambie `CAMBIAR_PASSWORD` por una contraseña propia y, si quiere, sustituya `'%'` por su
+   red (`'192.168.1.%'`) para limitar desde dónde puede entrar el usuario.
+3. Ejecute (en **símbolo del sistema**; PowerShell no admite `<`):
+   ```
+   cd C:\TapiceriaERP
+   "C:\Program Files\MariaDB 13.0\bin\mariadb.exe" -u root -p < db\setup_db.sql
+   ```
+   o desde PowerShell: `cmd /c '"C:\Program Files\MariaDB 13.0\bin\mariadb.exe" -u root -p < db\setup_db.sql'`
+
+## 4. Configurar la aplicación
+1. Copie `config\app.example.ini` a `config\app.ini` y edítelo:
+   ```ini
+   [database]
+   host = 127.0.0.1        ; en el servidor. En los demás PCs: la IP del servidor
+   port = 3306
+   name = tapiceria
+   user = tapiceria
+   password = su_contraseña
+   [backup]
+   folder = D:\CopiasTapiceria   ; mejor en otro disco o unidad de red
+   keep = 14
+   auto_hours = 24               ; SOLO en el servidor; en los demás PCs ponga 0
+   ```
+2. `app.ini` contiene la contraseña de la base de datos: restrinja su acceso (propiedades → Seguridad) o
+   no lo deje legible por usuarios que no deban verlo.
+
+## 5. Crear las tablas y el administrador
+Abra un símbolo del sistema en la carpeta de la aplicación:
+```
+TapiceriaERP-Admin.exe init-db     (pide usuario, nombre y contraseña del primer administrador)
+TapiceriaERP-Admin.exe check       (comprueba configuración, conexión, herramientas y carpeta de copias)
+```
+Todo debe salir `[ OK ]`. Un `[AVISO]` sobre `mariadb-dump` significa que ese equipo no podrá hacer copias
+(instale MariaDB o indique su carpeta en `[backup] bin_dir`).
+
+Instalación desatendida: defina `TAPICERIA_ADMIN_USER`, `TAPICERIA_ADMIN_NAME` y `TAPICERIA_ADMIN_PASSWORD`
+antes de ejecutar `init-db`.
+
+## 6. Instalar en los puestos de los usuarios
+1. Copie la carpeta `TapiceriaERP` a cada PC y cree su `config\app.ini` con `host` = IP del servidor y `auto_hours = 0`.
+2. Cree un acceso directo a `TapiceriaERP.exe`. Compruebe con `TapiceriaERP-Admin.exe check`.
+3. Entre como administrador → **Usuarios** y cree las cuentas. Cada usuario cambiará su contraseña en el primer acceso.
+
+| Rol | Puede |
+|---|---|
+| Administrador | Todo, incluidos usuarios, rectificar facturas y copias de seguridad |
+| Vendedor | Clientes, catálogo (consulta), existencias (consulta), presupuestos, pedidos y facturas |
+| Almacén | Productos, inventario, proveedores y compras |
+| Contabilidad | Cobros, pagos, saldos, informes; consulta de ventas y compras; rectificar facturas |
+
+## 7. Copias de seguridad y restauración
+- **Automáticas**: el programa copia al arrancar, cada 15 minutos si toca y al cerrar, si `auto_hours > 0`
+  (solo en el servidor). Se conservan las últimas `keep`; las manuales y las 5 previas a una restauración se tratan aparte.
+- **Manual**: *Copias de seguridad → Crear copia ahora* (solo administrador).
+- **Programada sin abrir la aplicación** (Programador de tareas de Windows, a diario a las 23:00):
+  ```
+  schtasks /Create /TN "Copia Tapiceria" /SC DAILY /ST 23:00 /TR "C:\TapiceriaERP\TapiceriaERP-Admin.exe backup"
+  ```
+  (la tarea debe ejecutarse con un usuario que pueda leer `config\app.ini` y escribir en la carpeta de copias).
+- **Cópielas fuera del servidor** (disco externo, NAS, otra oficina). Una copia en el mismo disco no protege de un fallo del disco.
+- **Restaurar**: pida que **todos cierren la aplicación** → *Copias de seguridad → Restaurar la seleccionada…* →
+  escriba `RESTAURAR`. Antes se guarda el estado actual (copia «previa a restauración») y, si algo falla, se recupera solo.
+  Al terminar, la aplicación se cierra y hay que iniciar sesión de nuevo.
+
+## 8. Actualizar a una versión nueva
+1. Que todos cierren la aplicación y haga una copia manual.
+2. Sustituya la carpeta de la aplicación **conservando `config\app.ini`**.
+3. Si la versión cambia el esquema de datos, sus instrucciones y scripts de migración se publicarán en `db\migrations`.
+4. `TapiceriaERP-Admin.exe check`.
+
+## 9. Generar el ejecutable desde el código
+```powershell
+git clone https://github.com/rosegold8/upholstery.git ; cd upholstery
+python -m venv .venv
+.\.venv\Scripts\activate
+.\packaging\build.ps1            # si C: está justo de espacio: .\packaging\build.ps1 -TempDir D:\temp
+```
+Resultado en `dist\`: la carpeta `TapiceriaERP\` y `TapiceriaERP-<versión>-win64.zip` (≈ 55 MB, 119 MB descomprimido).
+El script instala las dependencias, compila con PyInstaller (modo carpeta, para que las bibliotecas Qt LGPL sigan
+siendo sustituibles), copia `db`, `config`, `docs` y las licencias, y comprueba que los ejecutables arrancan.
+En Linux o macOS: `./packaging/build.sh` (la aplicación es multiplataforma, aunque solo se ha probado el empaquetado en Windows).
+
+Desarrollo y pruebas:
+```powershell
+pip install -r requirements.txt
+$env:PYTHONPATH = "src"; python -m tapiceria.main
+pytest                                    # pruebas unitarias (sin base de datos)
+$env:TAPICERIA_TEST_PASSWORD = "..."; pytest   # + integración contra la BD tapiceria_test (¡se vacía!)
+```
+
+## 10. Atajos de teclado
+| Atajo | Acción |
+|---|---|
+| Ctrl+N / Ctrl+E / Supr | Nuevo / editar / dar de baja o eliminar borrador |
+| Ctrl+S | Guardar (en formularios) |
+| Ctrl+F · F5 | Buscar · refrescar |
+| Ctrl+Intro | Emitir (ventas) o enviar (compras) |
+| Ctrl+P · Ctrl+E | PDF · Excel (en Informes; Ctrl+P también en Ventas) |
+| F2 / F3 / F4 | Entrada, salida, ajuste de stock · en Contabilidad, F2 registra cobro/pago |
+| Ctrl+R · Ctrl+G | Recibir mercancía · categorías |
+| F9 · Ins | Generar informe · añadir línea |
+| Ctrl+Q | Salir |
+
+## 11. Problemas frecuentes
+| Síntoma | Causa y solución |
+|---|---|
+| «No se puede conectar con la base de datos» | Servicio MariaDB parado, IP/puerto erróneos, `bind-address` sin cambiar o cortafuegos cerrado |
+| «Access denied» | Usuario/contraseña de `app.ini` distintos de los de `setup_db.sql`, o el usuario no admite el equipo (`@'192.168.1.%'`) |
+| «No se encuentra mariadb-dump» | Instale MariaDB en ese equipo o ponga `bin_dir` en `[backup]` |
+| Las copias no se hacen en un PC | Normal si `auto_hours = 0`; actívelo solo en el servidor |
+| «Ya hay una copia o restauración en curso» | Otra en marcha; si se quedó colgada, espere 30 min (el bloqueo caduca) o borre `.backup.lock` de la carpeta de copias |
+| El instalador/compilador dice «No space left on device» | Libere espacio en `C:` o use `-TempDir` con otra unidad |

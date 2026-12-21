@@ -125,6 +125,13 @@ class BackupService:
             self._apply_retention()
         return info
 
+    def create_unattended(self) -> BackupInfo:
+        """Copia automática inmediata sin usuario (línea de comandos / tarea programada)."""
+        with self._lock():
+            info = self._create("auto", None)
+            self._apply_retention()
+        return info
+
     def run_if_due(self, interval_hours: int) -> BackupInfo | None:
         """Copia automática si la última (automática o manual) es más antigua que el intervalo.
         Pensada para el planificador: no requiere usuario. Devuelve None si no tocaba."""
