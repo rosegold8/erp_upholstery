@@ -1,6 +1,7 @@
 """Ventana principal: menú lateral filtrado por rol y área de trabajo."""
 from __future__ import annotations
 
+from PySide6.QtCore import Qt
 from PySide6.QtGui import QAction, QKeySequence
 from PySide6.QtWidgets import (QLabel, QListWidget, QListWidgetItem, QMainWindow, QSplitter,
                                QStackedWidget, QWidget, QVBoxLayout)
@@ -9,6 +10,7 @@ from ..core import permissions
 from ..core.models import User
 from ..services.accounting import AccountingService
 from ..services.auth import AuthService
+from ..services.backup import BackupService
 from ..services.catalog import CatalogService
 from ..services.inventory import InventoryService
 from ..services.purchases import PurchasesService
@@ -16,6 +18,7 @@ from ..services.reports import ReportsService
 from ..services.sales import SalesService
 from ..services.parties import PartiesService
 from .accounting_view import AccountingView
+from .backup_view import BackupScheduler, BackupsView
 from .inventory_view import InventoryView
 from .login import ChangePasswordDialog
 from .parties_view import PartiesView
@@ -46,11 +49,16 @@ class MainWindow(QMainWindow):
         ("Contabilidad", "contabilidad.ver"),
         ("Informes", "informes.ver"),
         ("Usuarios", "usuarios.gestionar"),
+        ("Copias de seguridad", "copias.gestionar"),
     )
 
-    def __init__(self, auth: AuthService, user: User, uow_factory=None):
+    def __init__(self, auth: AuthService, user: User, uow_factory=None,
+                 backup_service: BackupService | None = None, backup_hours: int = 0):
         super().__init__()
         self._auth, self.user = auth, user
+        self._skip_exit_backup = False
+        self._scheduler = (BackupScheduler(backup_service, backup_hours, self)
+                           if backup_service and backup_hours > 0 else None)
         self.setWindowTitle("Tapicería ERP")
         self.resize(1100, 700)
         self.menu = QListWidget()
@@ -83,6 +91,10 @@ class MainWindow(QMainWindow):
                 self.stack.addWidget(AccountingView(AccountingService(uow_factory), user))
             elif title == "Informes" and uow_factory:
                 self.stack.addWidget(ReportsView(ReportsService(uow_factory), user))
+            elif title == "Copias de seguridad" and backup_service:
+                bv = BackupsView(backup_service, user, backup_hours)
+                bv.restored.connect(self._on_restored)
+                self.stack.addWidget(bv)
             elif title == "Inventario" and uow_factory:
                 self.stack.addWidget(InventoryView(InventoryService(uow_factory), user))
             else:
@@ -104,6 +116,29 @@ class MainWindow(QMainWindow):
         m.addAction(act_pwd)
         m.addSeparator()
         m.addAction(act_quit)
+
+    def _on_restored(self) -> None:
+        """Tras restaurar, los datos de sesión pueden no existir: cerrar y volver a entrar."""
+        self._skip_exit_backup = True
+        self.close()
+
+    def showEvent(self, event) -> None:
+        super().showEvent(event)
+        if self._scheduler and not getattr(self, "_scheduler_started", False):
+            self._scheduler_started = True
+            self._scheduler.message.connect(lambda m: self.statusBar().showMessage(m, 30000))
+            self._scheduler.start()
+
+    def closeEvent(self, event) -> None:
+        if self._scheduler and not self._skip_exit_backup:
+            from PySide6.QtGui import QCursor
+            from PySide6.QtWidgets import QApplication
+            QApplication.setOverrideCursor(QCursor(Qt.CursorShape.WaitCursor))
+            try:
+                self._scheduler.on_exit()
+            finally:
+                QApplication.restoreOverrideCursor()
+        super().closeEvent(event)
 
     def change_password(self, forced: bool = False) -> bool:
         dlg = ChangePasswordDialog(self._auth, self.user, forced=forced, parent=self)

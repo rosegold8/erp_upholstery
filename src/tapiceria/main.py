@@ -9,6 +9,7 @@ from .core.config import load_config
 from .core.db import Database, UnitOfWork
 from .core.errors import AppError
 from .services.auth import AuthService
+from .services.backup import BackupService
 from .ui.login import ChangePasswordDialog, LoginDialog
 from .ui.main_window import MainWindow
 
@@ -33,7 +34,9 @@ def main() -> int:
         dlg = ChangePasswordDialog(auth, user, forced=True)
         if dlg.exec() != QDialog.DialogCode.Accepted:
             return 0
-    window = MainWindow(auth, user, uow_factory)
+    backups = BackupService(cfg.db, cfg.backup_folder, cfg.backup_keep, cfg.backup_bin_dir,
+                            uow_factory)
+    window = MainWindow(auth, user, uow_factory, backups, cfg.backup_auto_hours)
     window.show()
     return app.exec()
 
