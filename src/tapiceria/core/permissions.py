@@ -33,7 +33,7 @@ _PERMISSIONS: dict[str, frozenset[str]] = {
     CONTABILIDAD: frozenset({
         "clientes.ver", "proveedores.ver",
         "ventas.ver", "compras.ver",
-        "contabilidad.ver", "contabilidad.editar",
+        "contabilidad.ver", "contabilidad.editar", "ventas.rectificar",
         "informes.ver",
     }),
 }

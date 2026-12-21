@@ -236,7 +236,7 @@ CREATE VIEW v_customer_balance AS
 SELECT c.id AS customer_id, c.name,
   COALESCE((SELECT SUM(CASE WHEN d.doc_type='factura' THEN d.total ELSE -d.total END)
             FROM sales_documents d
-            WHERE d.customer_id=c.id AND d.doc_type IN ('factura','rectificativa') AND d.status='emitido'),0)
+            WHERE d.customer_id=c.id AND d.doc_type IN ('factura','rectificativa') AND d.status IN ('emitido','anulado')),0)
   - COALESCE((SELECT SUM(p.amount) FROM payments p WHERE p.customer_id=c.id AND p.direction='cobro'),0)
   AS balance
 FROM customers c;

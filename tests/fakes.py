@@ -7,6 +7,7 @@ from datetime import datetime
 from tapiceria.core.models import User
 from tapiceria.domain.party import Party
 from tapiceria.domain.product import Category, Product
+from tapiceria.domain.sales import DocLine, SalesDocument, format_number
 from tapiceria.domain.stock import StockMovement
 
 
@@ -203,6 +204,74 @@ class FakeSettings:
         return self.values.get(key, default)
 
 
+class FakeSeries:
+    def __init__(self):
+        self.last = {}
+
+    def next_number(self, code, year):
+        self.last[(code, year)] = self.last.get((code, year), 0) + 1
+        return self.last[(code, year)]
+
+
+class FakeSalesRepo:
+    def __init__(self, customers):
+        self.rows, self._next, self._customers = {}, 1, customers
+
+    def _out(self, d):
+        d = copy.deepcopy(d)
+        c = self._customers.rows.get(d.customer_id)
+        d.customer_name = c.name if c else None
+        d.customer_tax_id = c.tax_id if c else None
+        return d
+
+    def get(self, doc_id, for_update=False):
+        d = self.rows.get(doc_id)
+        return self._out(d) if d else None
+
+    def search(self, doc_type=None, status=None, customer_id=None, text="", date_from=None,
+               date_to=None, limit=500):
+        out = [d for d in self.rows.values()
+               if (not doc_type or d.doc_type == doc_type) and (not status or d.status == status)
+               and (customer_id is None or d.customer_id == customer_id)
+               and (not text or text.lower() in (d.full_number or "").lower())]
+        return [self._out(d) for d in sorted(out, key=lambda d: -d.id)][:limit]
+
+    def children(self, parent_id):
+        return [self._out(d) for d in self.rows.values() if d.parent_id == parent_id]
+
+    def max_issue_date(self, series, year):
+        dates = [d.issue_date for d in self.rows.values()
+                 if d.series == series and d.year == year and d.issue_date]
+        return max(dates) if dates else None
+
+    def insert(self, d):
+        d = copy.deepcopy(d)
+        d.id, self._next = self._next, self._next + 1
+        self.rows[d.id] = d
+        return d.id
+
+    def replace_draft(self, d):
+        cur = self.rows[d.id]
+        assert cur.status == "borrador"
+        for f in ("customer_id", "subtotal", "vat_total", "total", "notes"):
+            setattr(cur, f, getattr(d, f))
+        cur.lines = copy.deepcopy(d.lines)
+
+    def delete_draft(self, doc_id):
+        if self.rows[doc_id].status == "borrador":
+            del self.rows[doc_id]
+
+    def set_status(self, doc_id, status):
+        self.rows[doc_id].status = status
+
+    def set_issued(self, doc_id, status, series, year, number, issue_date, due_date):
+        d = self.rows[doc_id]
+        d.status, d.series, d.year, d.number = status, series, year, number
+        d.full_number = format_number(series, year, number)
+        d.issue_date, d.due_date = issue_date, due_date
+        return d.full_number
+
+
 class FakeAudit:
     def __init__(self):
         self.entries: list[tuple] = []
@@ -212,7 +281,8 @@ class FakeAudit:
 
 
 class FakeUow:
-    """Un único almacén compartido entre «transacciones» (sin rollback real)."""
+    """Un único almacén compartido entre «transacciones». Si la transacción termina con
+    una excepción se restaura el estado anterior (como un rollback real)."""
 
     def __init__(self):
         self.users = FakeUsersRepo()
@@ -223,12 +293,18 @@ class FakeUow:
         self.products = FakeProductsRepo(self.categories)
         self.stock = FakeStockRepo(self.products, self.users)
         self.settings = FakeSettings()
+        self.series = FakeSeries()
+        self.sales = FakeSalesRepo(self.customers)
 
     def __call__(self):
         return self
 
     def __enter__(self):
+        self._snapshot = copy.deepcopy(self.__dict__)
         return self
 
-    def __exit__(self, *exc):
+    def __exit__(self, exc_type, *rest):
+        snap = self.__dict__.pop("_snapshot")
+        if exc_type is not None:
+            self.__dict__.update(snap)
         return False

@@ -19,7 +19,7 @@ from ..domain.stock import (StockMovement, check_resulting_stock, movement_delta
 
 def apply_movement(uow, user_id: int, product_id: int, movement_type: str, quantity,
                    *, reason: str | None = None, unit_cost=None, ref_type: str | None = None,
-                   ref_id: int | None = None) -> Decimal:
+                   ref_id: int | None = None, allow_inactive: bool = False) -> Decimal:
     """Registra un movimiento y actualiza el stock. Devuelve el stock resultante.
     Debe ejecutarse dentro de una transacción abierta (`with uow`)."""
     product = uow.products.get(product_id, for_update=True)  # bloquea la fila: sin carreras
@@ -27,7 +27,7 @@ def apply_movement(uow, user_id: int, product_id: int, movement_type: str, quant
         raise NotFoundError("El producto no existe.")
     if product.kind != "producto":
         raise ConflictError(f"«{product.name}» es un servicio y no tiene stock.")
-    if not product.active:
+    if not product.active and not allow_inactive:
         raise ConflictError(f"«{product.name}» está dado de baja.")
     reason = (reason or "").strip() or None
     if reason and len(reason) > 200:

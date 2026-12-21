@@ -3,4 +3,6 @@ INSERT INTO categories (name) VALUES ('Telas'), ('Espumas y rellenos'), ('Herraj
 INSERT INTO settings (k, v) VALUES
   ('company_name', 'Tapicería'),
   ('company_tax_id', ''),
+  ('company_address', ''),
+  ('company_phone', ''),
   ('allow_negative_stock', '0');

@@ -24,6 +24,9 @@ class Database:
                 cursorclass=DictCursor,
                 autocommit=False,
                 connect_timeout=5,
+                # READ COMMITTED: evita errores de «snapshot» (1020) al bloquear filas que otra
+                # transacción ha confirmado después de nuestra primera lectura.
+                init_command="SET SESSION TRANSACTION ISOLATION LEVEL READ COMMITTED",
             )
         except pymysql.err.OperationalError as exc:
             raise AppError(
@@ -45,6 +48,7 @@ class UnitOfWork:
         from ..repositories.audit import AuditRepository
         from ..repositories.parties import PartiesRepository
         from ..repositories.products import CategoriesRepository, ProductsRepository
+        from ..repositories.sales import SalesRepository, SeriesRepository
         from ..repositories.stock import SettingsRepository, StockRepository
         from ..repositories.users import UsersRepository
 
@@ -56,6 +60,8 @@ class UnitOfWork:
         self.categories = CategoriesRepository(self.conn)
         self.stock = StockRepository(self.conn)
         self.settings = SettingsRepository(self.conn)
+        self.sales = SalesRepository(self.conn)
+        self.series = SeriesRepository(self.conn)
         self.audit = AuditRepository(self.conn)
         return self
 
