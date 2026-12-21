@@ -28,6 +28,7 @@ terceros**. Datos extraídos de los metadatos de los paquetes instalados (versio
 | pyinstaller-hooks-contrib | 2026.11 | Ganchos de PyInstaller | Apache-2.0 / GPL-2.0 |
 | altgraph · pefile · setuptools | 0.17.5 · 2024.8.26 · 84.2.1 | Soporte de PyInstaller | MIT |
 | pywin32-ctypes | 0.2.3 | Soporte de PyInstaller (Windows) | BSD-3-Clause |
+| NSIS | 3.13 | Generar el instalador de Windows | zlib/libpng (compresión LZMA bajo CPL-1.0 y bzip2 bajo su licencia BSD); permite usarlo y distribuir los instaladores generados sin condiciones, también en un negocio |
 | pytest | 9.2.0 | Pruebas | MIT |
 | pluggy · iniconfig | 1.7.0 · 2.3.1 | Soporte de pytest | MIT |
 | packaging | 26.4 | Utilidades | Apache-2.0 o BSD-2-Clause |

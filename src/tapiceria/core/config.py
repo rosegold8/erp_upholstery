@@ -38,14 +38,26 @@ def config_path() -> Path:
     return Path(env) if env else base_dir() / "config" / "app.ini"
 
 
+def _decode(raw: bytes) -> str:
+    """UTF-8 (con o sin BOM); si no lo es, ANSI de Windows. El instalador y el Bloc de notas
+    pueden guardar app.ini en ANSI, y un acento en la contraseña no debe romper la lectura."""
+    try:
+        return raw.decode("utf-8-sig")
+    except UnicodeDecodeError:
+        return raw.decode("cp1252", errors="replace")
+
+
 def load_config(path: Path | None = None) -> AppConfig:
     path = path or config_path()
     parser = configparser.ConfigParser(interpolation=None)   # permite «%» en contraseñas
-    if not parser.read(path, encoding="utf-8"):
+    try:
+        raw = path.read_bytes()
+    except OSError:
         raise FileNotFoundError(
             f"No se encuentra el fichero de configuración: {path}\n"
             "Copie config/app.example.ini a config/app.ini y ajuste los datos."
-        )
+        ) from None
+    parser.read_string(_decode(raw))
     d = parser["database"] if parser.has_section("database") else {}
     db = DbConfig(
         host=d.get("host", "127.0.0.1"),

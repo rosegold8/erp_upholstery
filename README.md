@@ -23,9 +23,10 @@ python -m tapiceria.main                             # arrancar la aplicación
 pytest                                               # pruebas unitarias
 ```
 
-## Generar el ejecutable de Windows
+## Generar el ejecutable y el instalador de Windows
 ```powershell
-.\packaging\build.ps1        # → dist\TapiceriaERP\ y dist\TapiceriaERP-<versión>-win64.zip
+.\packaging\build.ps1             # → dist\TapiceriaERP\ y dist\TapiceriaERP-<versión>-win64.zip
+.\packaging\build_installer.ps1   # → dist\TapiceriaERP-Setup-<versión>.exe (necesita NSIS, software libre)
 ```
 
 ## Trabajo en equipo
