@@ -6,6 +6,7 @@ from datetime import datetime
 
 from tapiceria.core.models import User
 from tapiceria.domain.party import Party
+from tapiceria.domain.product import Category, Product
 
 
 class FakeUsersRepo:
@@ -96,6 +97,75 @@ class FakePartiesRepo:
         self.rows[party_id].active = active
 
 
+class FakeProductsRepo:
+    def __init__(self, categories):
+        self.rows, self._next, self._cats = {}, 1, categories
+
+    def _out(self, p):
+        p = copy.copy(p)
+        cat = self._cats.rows.get(p.category_id)
+        p.category_name = cat.name if cat else None
+        return p
+
+    def get(self, product_id, for_update=False):
+        p = self.rows.get(product_id)
+        return self._out(p) if p else None
+
+    def find_by_reference(self, reference):
+        return next((self._out(p) for p in self.rows.values() if p.reference == reference), None)
+
+    def search(self, text="", category_id=None, include_inactive=False, low_stock_only=False):
+        t = text.strip().lower()
+        out = [p for p in self.rows.values()
+               if (include_inactive or p.active)
+               and (category_id is None or p.category_id == category_id)
+               and (not low_stock_only or p.is_low_stock)
+               and (not t or t in p.reference.lower() or t in p.name.lower())]
+        return [self._out(p) for p in sorted(out, key=lambda p: p.name)]
+
+    def create(self, p):
+        p = copy.copy(p)
+        p.id, p.stock = self._next, p.stock * 0
+        self._next += 1
+        self.rows[p.id] = p
+        return p.id
+
+    def update(self, p):
+        stock = self.rows[p.id].stock  # el stock no se modifica desde el catálogo
+        self.rows[p.id] = copy.copy(p)
+        self.rows[p.id].stock = stock
+
+    def set_active(self, product_id, active):
+        self.rows[product_id].active = active
+
+
+class FakeCategoriesRepo:
+    def __init__(self):
+        self.rows, self._next = {}, 1
+
+    def get(self, category_id):
+        return copy.copy(self.rows.get(category_id))
+
+    def find_by_name(self, name):
+        return next((copy.copy(c) for c in self.rows.values() if c.name == name), None)
+
+    def list(self, include_inactive=False):
+        return [copy.copy(c) for c in sorted(self.rows.values(), key=lambda c: c.name)
+                if include_inactive or c.active]
+
+    def create(self, name):
+        c = Category(name, self._next)
+        self._next += 1
+        self.rows[c.id] = c
+        return c.id
+
+    def rename(self, category_id, name):
+        self.rows[category_id].name = name
+
+    def set_active(self, category_id, active):
+        self.rows[category_id].active = active
+
+
 class FakeAudit:
     def __init__(self):
         self.entries: list[tuple] = []
@@ -112,6 +182,8 @@ class FakeUow:
         self.audit = FakeAudit()
         self.customers = FakePartiesRepo("C")
         self.suppliers = FakePartiesRepo("P")
+        self.categories = FakeCategoriesRepo()
+        self.products = FakeProductsRepo(self.categories)
 
     def __call__(self):
         return self

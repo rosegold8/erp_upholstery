@@ -44,12 +44,15 @@ class UnitOfWork:
         # Importación diferida para evitar ciclos entre capas.
         from ..repositories.audit import AuditRepository
         from ..repositories.parties import PartiesRepository
+        from ..repositories.products import CategoriesRepository, ProductsRepository
         from ..repositories.users import UsersRepository
 
         self.conn = self._database.connect()
         self.users = UsersRepository(self.conn)
         self.customers = PartiesRepository(self.conn, "customers")
         self.suppliers = PartiesRepository(self.conn, "suppliers")
+        self.products = ProductsRepository(self.conn)
+        self.categories = CategoriesRepository(self.conn)
         self.audit = AuditRepository(self.conn)
         return self
 

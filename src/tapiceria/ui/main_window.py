@@ -8,9 +8,11 @@ from PySide6.QtWidgets import (QLabel, QListWidget, QListWidgetItem, QMainWindow
 from ..core import permissions
 from ..core.models import User
 from ..services.auth import AuthService
+from ..services.catalog import CatalogService
 from ..services.parties import PartiesService
 from .login import ChangePasswordDialog
 from .parties_view import PartiesView
+from .products_view import ProductsView
 from .users_view import UsersView
 
 
@@ -57,6 +59,8 @@ class MainWindow(QMainWindow):
             elif title == "Proveedores" and uow_factory:
                 self.stack.addWidget(PartiesView(PartiesService(uow_factory, "supplier"), user,
                                                  "proveedor", "proveedores", "proveedores"))
+            elif title == "Productos" and uow_factory:
+                self.stack.addWidget(ProductsView(CatalogService(uow_factory), user))
             else:
                 self.stack.addWidget(_placeholder(title))
         self.menu.currentRowChanged.connect(self.stack.setCurrentIndex)
