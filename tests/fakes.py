@@ -5,6 +5,7 @@ import copy
 from datetime import datetime
 
 from tapiceria.core.models import User
+from tapiceria.domain.party import Party
 
 
 class FakeUsersRepo:
@@ -57,6 +58,44 @@ class FakeUsersRepo:
         u.failed_attempts, u.locked_until, u.last_login = 0, None, when
 
 
+class FakePartiesRepo:
+    def __init__(self, prefix):
+        self.prefix, self.rows, self._next = prefix, {}, 1
+
+    def get(self, party_id, for_update=False):
+        return copy.copy(self.rows.get(party_id))
+
+    def find_by_tax_id(self, tax_id):
+        return next((copy.copy(p) for p in self.rows.values() if p.tax_id == tax_id), None)
+
+    def find_by_code(self, code):
+        return next((copy.copy(p) for p in self.rows.values() if p.code == code), None)
+
+    def search(self, text="", include_inactive=False):
+        t = text.strip().lower()
+        out = [p for p in self.rows.values()
+               if (include_inactive or p.active)
+               and (not t or any(t in (getattr(p, f) or "").lower()
+                                 for f in ("name", "code", "tax_id", "email", "phone", "city")))]
+        return [copy.copy(p) for p in sorted(out, key=lambda p: p.name)]
+
+    def next_code(self):
+        return f"{self.prefix}-{self._next:04d}"
+
+    def create(self, party):
+        party = copy.copy(party)
+        party.id = self._next
+        self._next += 1
+        self.rows[party.id] = party
+        return party.id
+
+    def update(self, party):
+        self.rows[party.id] = copy.copy(party)
+
+    def set_active(self, party_id, active):
+        self.rows[party_id].active = active
+
+
 class FakeAudit:
     def __init__(self):
         self.entries: list[tuple] = []
@@ -71,6 +110,8 @@ class FakeUow:
     def __init__(self):
         self.users = FakeUsersRepo()
         self.audit = FakeAudit()
+        self.customers = FakePartiesRepo("C")
+        self.suppliers = FakePartiesRepo("P")
 
     def __call__(self):
         return self

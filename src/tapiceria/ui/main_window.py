@@ -8,7 +8,9 @@ from PySide6.QtWidgets import (QLabel, QListWidget, QListWidgetItem, QMainWindow
 from ..core import permissions
 from ..core.models import User
 from ..services.auth import AuthService
+from ..services.parties import PartiesService
 from .login import ChangePasswordDialog
+from .parties_view import PartiesView
 from .users_view import UsersView
 
 
@@ -34,7 +36,7 @@ class MainWindow(QMainWindow):
         ("Usuarios", "usuarios.gestionar"),
     )
 
-    def __init__(self, auth: AuthService, user: User):
+    def __init__(self, auth: AuthService, user: User, uow_factory=None):
         super().__init__()
         self._auth, self.user = auth, user
         self.setWindowTitle("Tapicería ERP")
@@ -49,6 +51,12 @@ class MainWindow(QMainWindow):
             self.menu.addItem(item)
             if title == "Usuarios":
                 self.stack.addWidget(UsersView(auth, user))
+            elif title == "Clientes" and uow_factory:
+                self.stack.addWidget(PartiesView(PartiesService(uow_factory, "customer"), user,
+                                                 "cliente", "clientes", "clientes"))
+            elif title == "Proveedores" and uow_factory:
+                self.stack.addWidget(PartiesView(PartiesService(uow_factory, "supplier"), user,
+                                                 "proveedor", "proveedores", "proveedores"))
             else:
                 self.stack.addWidget(_placeholder(title))
         self.menu.currentRowChanged.connect(self.stack.setCurrentIndex)

@@ -19,7 +19,8 @@ def main() -> int:
     try:
         cfg = load_config()
         db = Database(cfg.db)
-        auth = AuthService(lambda: UnitOfWork(db))
+        uow_factory = lambda: UnitOfWork(db)
+        auth = AuthService(uow_factory)
         login = LoginDialog(auth)
         if login.exec() != QDialog.DialogCode.Accepted:
             return 0
@@ -32,7 +33,7 @@ def main() -> int:
         dlg = ChangePasswordDialog(auth, user, forced=True)
         if dlg.exec() != QDialog.DialogCode.Accepted:
             return 0
-    window = MainWindow(auth, user)
+    window = MainWindow(auth, user, uow_factory)
     window.show()
     return app.exec()
 
