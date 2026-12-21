@@ -7,6 +7,7 @@ from datetime import datetime
 from tapiceria.core.models import User
 from tapiceria.domain.party import Party
 from tapiceria.domain.product import Category, Product
+from tapiceria.domain.stock import StockMovement
 
 
 class FakeUsersRepo:
@@ -166,6 +167,42 @@ class FakeCategoriesRepo:
         self.rows[category_id].active = active
 
 
+class FakeStockRepo:
+    def __init__(self, products, users):
+        self._products, self._users = products, users
+        self.movements: list[StockMovement] = []
+
+    def apply_delta(self, product_id, delta):
+        self._products.rows[product_id].stock += delta
+
+    def add_movement(self, product_id, movement_type, quantity, unit_cost, reason, ref_type,
+                     ref_id, user_id):
+        p = self._products.rows[product_id]
+        u = self._users.rows.get(user_id)
+        m = StockMovement(len(self.movements) + 1, product_id, p.reference, p.name,
+                          movement_type, quantity, unit_cost, reason, ref_type, ref_id,
+                          u.full_name if u else "?", datetime.now())
+        self.movements.append(m)
+        return m.id
+
+    def list_movements(self, product_id=None, movement_type=None, date_from=None, date_to=None,
+                       limit=500):
+        out = [m for m in self.movements
+               if (product_id is None or m.product_id == product_id)
+               and (not movement_type or m.movement_type == movement_type)
+               and (date_from is None or m.created_at.date() >= date_from)
+               and (date_to is None or m.created_at.date() <= date_to)]
+        return list(reversed(out))[:limit]
+
+
+class FakeSettings:
+    def __init__(self):
+        self.values = {}
+
+    def get(self, key, default=None):
+        return self.values.get(key, default)
+
+
 class FakeAudit:
     def __init__(self):
         self.entries: list[tuple] = []
@@ -184,6 +221,8 @@ class FakeUow:
         self.suppliers = FakePartiesRepo("P")
         self.categories = FakeCategoriesRepo()
         self.products = FakeProductsRepo(self.categories)
+        self.stock = FakeStockRepo(self.products, self.users)
+        self.settings = FakeSettings()
 
     def __call__(self):
         return self

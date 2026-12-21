@@ -45,6 +45,7 @@ class UnitOfWork:
         from ..repositories.audit import AuditRepository
         from ..repositories.parties import PartiesRepository
         from ..repositories.products import CategoriesRepository, ProductsRepository
+        from ..repositories.stock import SettingsRepository, StockRepository
         from ..repositories.users import UsersRepository
 
         self.conn = self._database.connect()
@@ -53,6 +54,8 @@ class UnitOfWork:
         self.suppliers = PartiesRepository(self.conn, "suppliers")
         self.products = ProductsRepository(self.conn)
         self.categories = CategoriesRepository(self.conn)
+        self.stock = StockRepository(self.conn)
+        self.settings = SettingsRepository(self.conn)
         self.audit = AuditRepository(self.conn)
         return self
 
