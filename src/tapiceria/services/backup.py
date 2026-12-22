@@ -412,6 +412,10 @@ class BackupService:
             f.write("[client]\n")
             f.write(f"host={_cnf_quote(self._cfg.host)}\nport={int(self._cfg.port)}\n")
             f.write(f"user={_cnf_quote(self._cfg.user)}\npassword={_cnf_quote(self._cfg.password)}\n")
+            # Las herramientas 11.4 o posteriores exigen TLS verificado y fallan con un servidor que
+            # no lo ofrece. La aplicación ya se conecta sin exigirlo; «loose» evita el error en las
+            # versiones que no conocen la opción.
+            f.write("loose-ssl-verify-server-cert=0\n")
         return cnf
 
     @staticmethod
