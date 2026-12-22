@@ -68,9 +68,12 @@ def test_actualizar_desde_la_aplicacion_y_usar_las_pantallas(app, old, messages,
     backups.encryption()
     assert [m[0] for m in messages[-2:]] == ["warning", "information"]
     assert "Cifrado: activado" in backups.info.text()
-    old.backups.create_backup(ADMIN)
+    made = old.backups.create_backup(ADMIN)
     backups.refresh()
-    assert backups.table.item(0, 3).text() == "Sí"
+    # por nombre: dos copias del mismo segundo no tienen un orden fijo
+    shown = {backups.table.item(r, 4).text(): backups.table.item(r, 3).text()
+             for r in range(backups.table.rowCount())}
+    assert shown.pop(made.name) == "Sí" and list(shown.values()) == ["No"]
     if os.environ.get("CAPTURAS"):
         win.show()
         for row in range(win.menu.count()):
