@@ -64,3 +64,8 @@ class SettingsRepository:
             cur.execute("SELECT v FROM settings WHERE k=%s", (key,))
             row = cur.fetchone()
         return row["v"] if row else default
+
+    def set(self, key: str, value: str) -> None:
+        with self._conn.cursor() as cur:
+            cur.execute("INSERT INTO settings (k, v) VALUES (%s,%s)"
+                        " ON DUPLICATE KEY UPDATE v=VALUES(v)", (key, value))

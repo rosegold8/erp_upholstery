@@ -28,6 +28,7 @@ $out = Join-Path $root "dist\TapiceriaERP"
 # Ficheros editables junto al ejecutable (el programa los busca ahí)
 New-Item -ItemType Directory -Force "$out\db", "$out\config", "$out\docs" | Out-Null
 Copy-Item db\schema.sql, db\seed.sql, db\setup_db.sql "$out\db" -Force
+Copy-Item db\migrations "$out\db" -Recurse -Force
 Copy-Item config\app.example.ini "$out\config" -Force
 Copy-Item docs\*.md "$out\docs" -Force -ErrorAction SilentlyContinue
 Copy-Item README.md "$out" -Force

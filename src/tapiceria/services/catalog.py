@@ -6,7 +6,12 @@ from typing import Callable
 from ..core import permissions
 from ..core.errors import ConflictError, NotFoundError, ValidationError
 from ..core.models import User
+from ..domain.changes import diff
 from ..domain.product import Category, Product, clean_category_name, clean_product
+
+
+_AUDITED = ("reference", "name", "description", "category_id", "kind", "unit", "sale_price",
+            "cost_price", "vat_rate", "min_stock")
 
 
 class CatalogService:
@@ -46,7 +51,8 @@ class CatalogService:
                     "No puede convertir en servicio un producto con existencias en stock.")
             self._check(uow, p)
             uow.products.update(p)
-            uow.audit.log(actor.id, "producto_edicion", "products", p.id, p.reference)
+            uow.audit.log(actor.id, "producto_edicion", "products", p.id, p.reference,
+                          changes=diff(current, p, _AUDITED))
 
     def set_active(self, actor: User, product_id: int, active: bool) -> None:
         permissions.require(actor.role, "productos.editar")

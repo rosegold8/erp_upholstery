@@ -8,8 +8,11 @@ from ..core import permissions
 from ..core.errors import ConflictError, NotFoundError, ValidationError
 from ..core.models import User
 from ..domain import validators as v
+from ..domain.changes import diff
 from ..domain.party import Party
 
+_AUDITED = ("name", "tax_id", "email", "phone", "address", "city", "postal_code", "province",
+            "payment_terms_days", "notes")
 _KINDS = {
     "customer": ("customers", "clientes", "cliente"),
     "supplier": ("suppliers", "proveedores", "proveedor"),
@@ -61,7 +64,8 @@ class PartiesService:
             party.code = current.code  # el código no se modifica
             self._check_unique(repo, party)
             repo.update(party)
-            uow.audit.log(actor.id, f"{self._label}_edicion", self._attr, party.id, party.name)
+            uow.audit.log(actor.id, f"{self._label}_edicion", self._attr, party.id, party.name,
+                          changes=diff(current, party, _AUDITED))
 
     def set_active(self, actor: User, party_id: int, active: bool) -> None:
         """Baja lógica (active=False) o reactivación. Nunca se borra el registro."""

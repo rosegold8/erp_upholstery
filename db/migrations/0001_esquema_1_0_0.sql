@@ -1,0 +1,266 @@
+-- 0001: esquema de la version 1.0.0. En las bases creadas con esa version se da por aplicada.
+-- No modificar: las migraciones publicadas no se editan.
+-- Importante: no usar punto y coma dentro de comentarios (el inicializador divide por ;).
+
+CREATE TABLE users (
+  id INT AUTO_INCREMENT PRIMARY KEY,
+  username VARCHAR(50) NOT NULL UNIQUE,
+  full_name VARCHAR(120) NOT NULL,
+  password_hash VARCHAR(255) NOT NULL,
+  role ENUM('administrador','vendedor','almacen','contabilidad') NOT NULL,
+  active TINYINT(1) NOT NULL DEFAULT 1,
+  must_change_password TINYINT(1) NOT NULL DEFAULT 0,
+  failed_attempts INT NOT NULL DEFAULT 0,
+  locked_until DATETIME NULL,
+  last_login DATETIME NULL,
+  created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP
+) ENGINE=InnoDB;
+
+CREATE TABLE audit_log (
+  id BIGINT AUTO_INCREMENT PRIMARY KEY,
+  user_id INT NULL,
+  action VARCHAR(60) NOT NULL,
+  entity VARCHAR(40) NULL,
+  entity_id BIGINT NULL,
+  detail TEXT NULL,
+  created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  FOREIGN KEY (user_id) REFERENCES users(id),
+  INDEX (created_at)
+) ENGINE=InnoDB;
+
+CREATE TABLE customers (
+  id INT AUTO_INCREMENT PRIMARY KEY,
+  code VARCHAR(20) NOT NULL UNIQUE,
+  name VARCHAR(150) NOT NULL,
+  tax_id VARCHAR(20) NULL UNIQUE,
+  email VARCHAR(120) NULL,
+  phone VARCHAR(30) NULL,
+  address VARCHAR(200) NULL,
+  city VARCHAR(80) NULL,
+  postal_code VARCHAR(10) NULL,
+  province VARCHAR(60) NULL,
+  payment_terms_days INT NOT NULL DEFAULT 0,
+  notes TEXT NULL,
+  active TINYINT(1) NOT NULL DEFAULT 1,
+  created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  INDEX (name)
+) ENGINE=InnoDB;
+
+CREATE TABLE suppliers (
+  id INT AUTO_INCREMENT PRIMARY KEY,
+  code VARCHAR(20) NOT NULL UNIQUE,
+  name VARCHAR(150) NOT NULL,
+  tax_id VARCHAR(20) NULL UNIQUE,
+  email VARCHAR(120) NULL,
+  phone VARCHAR(30) NULL,
+  address VARCHAR(200) NULL,
+  city VARCHAR(80) NULL,
+  postal_code VARCHAR(10) NULL,
+  province VARCHAR(60) NULL,
+  payment_terms_days INT NOT NULL DEFAULT 0,
+  notes TEXT NULL,
+  active TINYINT(1) NOT NULL DEFAULT 1,
+  created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  INDEX (name)
+) ENGINE=InnoDB;
+
+CREATE TABLE categories (
+  id INT AUTO_INCREMENT PRIMARY KEY,
+  name VARCHAR(80) NOT NULL UNIQUE,
+  active TINYINT(1) NOT NULL DEFAULT 1
+) ENGINE=InnoDB;
+
+CREATE TABLE products (
+  id INT AUTO_INCREMENT PRIMARY KEY,
+  reference VARCHAR(40) NOT NULL UNIQUE,
+  name VARCHAR(150) NOT NULL,
+  description TEXT NULL,
+  category_id INT NULL,
+  kind ENUM('producto','servicio') NOT NULL DEFAULT 'producto',
+  unit VARCHAR(10) NOT NULL DEFAULT 'ud',
+  sale_price DECIMAL(12,2) NOT NULL CHECK (sale_price >= 0),
+  cost_price DECIMAL(12,2) NOT NULL DEFAULT 0 CHECK (cost_price >= 0),
+  vat_rate DECIMAL(4,2) NOT NULL DEFAULT 21.00,
+  stock DECIMAL(12,3) NOT NULL DEFAULT 0,
+  min_stock DECIMAL(12,3) NOT NULL DEFAULT 0,
+  active TINYINT(1) NOT NULL DEFAULT 1,
+  FOREIGN KEY (category_id) REFERENCES categories(id),
+  INDEX (name)
+) ENGINE=InnoDB;
+
+CREATE TABLE stock_movements (
+  id BIGINT AUTO_INCREMENT PRIMARY KEY,
+  product_id INT NOT NULL,
+  movement_type ENUM('entrada','salida','ajuste') NOT NULL,
+  quantity DECIMAL(12,3) NOT NULL,
+  unit_cost DECIMAL(12,2) NULL,
+  reason VARCHAR(200) NULL,
+  ref_type VARCHAR(30) NULL,
+  ref_id BIGINT NULL,
+  user_id INT NOT NULL,
+  created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  FOREIGN KEY (product_id) REFERENCES products(id),
+  FOREIGN KEY (user_id) REFERENCES users(id),
+  INDEX (product_id, created_at)
+) ENGINE=InnoDB;
+
+CREATE TABLE number_series (
+  code VARCHAR(10) NOT NULL,
+  year SMALLINT NOT NULL,
+  last_number INT NOT NULL DEFAULT 0,
+  PRIMARY KEY (code, year)
+) ENGINE=InnoDB;
+
+CREATE TABLE sales_documents (
+  id BIGINT AUTO_INCREMENT PRIMARY KEY,
+  doc_type ENUM('presupuesto','pedido','factura','rectificativa') NOT NULL,
+  status ENUM('borrador','emitido','aceptado','facturado','anulado') NOT NULL DEFAULT 'borrador',
+  series VARCHAR(10) NULL,
+  year SMALLINT NULL,
+  number INT NULL,
+  full_number VARCHAR(25) NULL,
+  customer_id INT NOT NULL,
+  issue_date DATE NULL,
+  due_date DATE NULL,
+  parent_id BIGINT NULL,
+  subtotal DECIMAL(12,2) NOT NULL DEFAULT 0,
+  vat_total DECIMAL(12,2) NOT NULL DEFAULT 0,
+  total DECIMAL(12,2) NOT NULL DEFAULT 0,
+  notes TEXT NULL,
+  created_by INT NOT NULL,
+  created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  UNIQUE (doc_type, series, year, number),
+  FOREIGN KEY (customer_id) REFERENCES customers(id),
+  FOREIGN KEY (parent_id) REFERENCES sales_documents(id),
+  FOREIGN KEY (created_by) REFERENCES users(id),
+  INDEX (customer_id, issue_date)
+) ENGINE=InnoDB;
+
+CREATE TABLE sales_document_lines (
+  id BIGINT AUTO_INCREMENT PRIMARY KEY,
+  document_id BIGINT NOT NULL,
+  line_no INT NOT NULL,
+  product_id INT NULL,
+  description VARCHAR(200) NOT NULL,
+  quantity DECIMAL(12,3) NOT NULL,
+  unit_price DECIMAL(12,2) NOT NULL,
+  discount_pct DECIMAL(5,2) NOT NULL DEFAULT 0,
+  vat_rate DECIMAL(4,2) NOT NULL,
+  line_subtotal DECIMAL(12,2) NOT NULL,
+  line_vat DECIMAL(12,2) NOT NULL,
+  FOREIGN KEY (document_id) REFERENCES sales_documents(id) ON DELETE CASCADE,
+  FOREIGN KEY (product_id) REFERENCES products(id)
+) ENGINE=InnoDB;
+
+CREATE TABLE purchase_orders (
+  id BIGINT AUTO_INCREMENT PRIMARY KEY,
+  number VARCHAR(25) NULL UNIQUE,
+  supplier_id INT NOT NULL,
+  status ENUM('borrador','enviado','parcial','recibido','cancelado') NOT NULL DEFAULT 'borrador',
+  order_date DATE NOT NULL,
+  expected_date DATE NULL,
+  subtotal DECIMAL(12,2) NOT NULL DEFAULT 0,
+  vat_total DECIMAL(12,2) NOT NULL DEFAULT 0,
+  total DECIMAL(12,2) NOT NULL DEFAULT 0,
+  received_total DECIMAL(12,2) NOT NULL DEFAULT 0,
+  notes TEXT NULL,
+  supplier_invoice_ref VARCHAR(40) NULL,
+  due_date DATE NULL,
+  created_by INT NOT NULL,
+  FOREIGN KEY (supplier_id) REFERENCES suppliers(id),
+  FOREIGN KEY (created_by) REFERENCES users(id)
+) ENGINE=InnoDB;
+
+CREATE TABLE purchase_order_lines (
+  id BIGINT AUTO_INCREMENT PRIMARY KEY,
+  order_id BIGINT NOT NULL,
+  product_id INT NOT NULL,
+  quantity DECIMAL(12,3) NOT NULL,
+  received_qty DECIMAL(12,3) NOT NULL DEFAULT 0,
+  unit_cost DECIMAL(12,2) NOT NULL,
+  vat_rate DECIMAL(4,2) NOT NULL,
+  FOREIGN KEY (order_id) REFERENCES purchase_orders(id) ON DELETE CASCADE,
+  FOREIGN KEY (product_id) REFERENCES products(id)
+) ENGINE=InnoDB;
+
+CREATE TABLE goods_receipts (
+  id BIGINT AUTO_INCREMENT PRIMARY KEY,
+  order_id BIGINT NOT NULL,
+  received_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  user_id INT NOT NULL,
+  notes VARCHAR(200) NULL,
+  FOREIGN KEY (order_id) REFERENCES purchase_orders(id),
+  FOREIGN KEY (user_id) REFERENCES users(id)
+) ENGINE=InnoDB;
+
+CREATE TABLE goods_receipt_lines (
+  id BIGINT AUTO_INCREMENT PRIMARY KEY,
+  receipt_id BIGINT NOT NULL,
+  order_line_id BIGINT NOT NULL,
+  quantity DECIMAL(12,3) NOT NULL,
+  FOREIGN KEY (receipt_id) REFERENCES goods_receipts(id) ON DELETE CASCADE,
+  FOREIGN KEY (order_line_id) REFERENCES purchase_order_lines(id)
+) ENGINE=InnoDB;
+
+CREATE TABLE payments (
+  id BIGINT AUTO_INCREMENT PRIMARY KEY,
+  direction ENUM('cobro','pago') NOT NULL,
+  customer_id INT NULL,
+  supplier_id INT NULL,
+  sales_document_id BIGINT NULL,
+  purchase_order_id BIGINT NULL,
+  amount DECIMAL(12,2) NOT NULL CHECK (amount > 0),
+  method ENUM('efectivo','transferencia','tarjeta','cheque','otro') NOT NULL,
+  paid_on DATE NOT NULL,
+  notes VARCHAR(200) NULL,
+  user_id INT NOT NULL,
+  voided TINYINT(1) NOT NULL DEFAULT 0,
+  void_reason VARCHAR(200) NULL,
+  created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  FOREIGN KEY (customer_id) REFERENCES customers(id),
+  FOREIGN KEY (supplier_id) REFERENCES suppliers(id),
+  FOREIGN KEY (sales_document_id) REFERENCES sales_documents(id),
+  FOREIGN KEY (purchase_order_id) REFERENCES purchase_orders(id),
+  FOREIGN KEY (user_id) REFERENCES users(id),
+  INDEX (sales_document_id),
+  INDEX (purchase_order_id),
+  CHECK ((customer_id IS NULL) <> (supplier_id IS NULL)),
+  CHECK ((direction = 'cobro' AND customer_id IS NOT NULL) OR (direction = 'pago' AND supplier_id IS NOT NULL))
+) ENGINE=InnoDB;
+
+CREATE TABLE settings (
+  k VARCHAR(60) PRIMARY KEY,
+  v VARCHAR(255) NOT NULL
+) ENGINE=InnoDB;
+
+CREATE TABLE backups_log (
+  id INT AUTO_INCREMENT PRIMARY KEY,
+  file_path VARCHAR(255) NOT NULL,
+  kind ENUM('auto','manual','pre-restore') NOT NULL,
+  ok TINYINT(1) NOT NULL,
+  created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP
+) ENGINE=InnoDB;
+
+CREATE VIEW v_customer_balance AS
+SELECT c.id AS customer_id, c.name,
+  COALESCE((SELECT SUM(CASE WHEN d.doc_type='factura' THEN d.total ELSE -d.total END)
+            FROM sales_documents d
+            WHERE d.customer_id=c.id AND d.doc_type IN ('factura','rectificativa') AND d.status IN ('emitido','anulado')),0)
+  - COALESCE((SELECT SUM(p.amount) FROM payments p WHERE p.customer_id=c.id AND p.direction='cobro' AND p.voided=0),0)
+  AS balance
+FROM customers c;
+
+CREATE VIEW v_supplier_balance AS
+SELECT s.id AS supplier_id, s.name,
+  COALESCE((SELECT SUM(o.received_total) FROM purchase_orders o
+            WHERE o.supplier_id=s.id),0)
+  - COALESCE((SELECT SUM(p.amount) FROM payments p WHERE p.supplier_id=s.id AND p.direction='pago' AND p.voided=0),0)
+  AS balance
+FROM suppliers s;
+INSERT INTO categories (name) VALUES ('Telas'), ('Espumas y rellenos'), ('Herrajes y estructura'), ('Mano de obra');
+INSERT INTO settings (k, v) VALUES
+  ('company_name', 'Tapicería'),
+  ('company_tax_id', ''),
+  ('company_address', ''),
+  ('company_phone', ''),
+  ('allow_negative_stock', '0');

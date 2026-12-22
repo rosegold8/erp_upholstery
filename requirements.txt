@@ -1,6 +1,7 @@
 PySide6-Essentials>=6.7      # LGPL-3.0
 PyMySQL>=1.1                 # MIT
 argon2-cffi>=23.1            # MIT
+cryptography>=43            # Apache-2.0 o BSD-3-Clause
 reportlab>=4.0               # BSD
 openpyxl>=3.1                # MIT
 pytest>=8.0                  # MIT (desarrollo)

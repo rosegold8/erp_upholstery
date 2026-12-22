@@ -1,6 +1,7 @@
 """Herramienta de administración por línea de comandos (TapiceriaERP-Admin.exe).
 
     TapiceriaERP-Admin init-db        crea tablas y el primer administrador
+    TapiceriaERP-Admin migrate        actualiza la base de datos (con copia previa)
     TapiceriaERP-Admin check          comprueba configuración, BD, carpeta de copias y herramientas
     TapiceriaERP-Admin backup [--if-due]   copia de seguridad (apta para el Programador de tareas)
     TapiceriaERP-Admin version
@@ -16,6 +17,7 @@ from .core.config import AppConfig, config_path, load_config
 from .core.db import Database, UnitOfWork
 from .core.errors import AppError
 from .services.backup import BackupService, find_tool
+from .tools import migrations
 
 OK, FAIL, WARN = "[ OK ]", "[FALLO]", "[AVISO]"
 
@@ -44,6 +46,14 @@ def cmd_check(cfg: AppConfig, out=print) -> int:
             if cur.fetchone() is None:
                 out(f"{FAIL} Faltan las tablas: ejecute «init-db» primero.")
                 return 1
+            st = migrations.state(conn)
+            if st == migrations.CURRENT:
+                out(f"{OK} Base de datos actualizada (versión de esquema "
+                    f"{max(migrations.applied(conn))})")
+            else:
+                out(f"{FAIL} " + (migrations.OLD_MESSAGE if st == migrations.OLD
+                                  else migrations.NEWER_MESSAGE))
+                problems += 1
             cur.execute("SELECT COUNT(*) AS n FROM users WHERE role='administrador' AND active=1")
             n = cur.fetchone()["n"]
             if n:
@@ -76,6 +86,7 @@ def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(prog="TapiceriaERP-Admin", description="Administración de Tapicería ERP")
     sub = ap.add_subparsers(dest="cmd", required=True)
     sub.add_parser("init-db", help="crear tablas y primer administrador")
+    sub.add_parser("migrate", help="actualizar la base de datos a esta versión del programa")
     sub.add_parser("check", help="comprobar la instalación")
     b = sub.add_parser("backup", help="hacer una copia de seguridad")
     b.add_argument("--if-due", action="store_true",
@@ -93,6 +104,11 @@ def main(argv: list[str] | None = None) -> int:
         if args.cmd == "check":
             return cmd_check(cfg)
         svc = build_backup_service(cfg)
+        if args.cmd == "migrate":
+            done = migrations.migrate(Database(cfg.db), svc)
+            print("Actualizaciones aplicadas: " + ", ".join(f"{m.number:04d} {m.name}" for m in done)
+                  if done else "La base de datos ya estaba actualizada.")
+            return 0
         if args.if_due:
             info = svc.run_if_due(cfg.backup_auto_hours or 24)
             print(f"Copia creada: {info.path}" if info else "No toca copia todavía.")

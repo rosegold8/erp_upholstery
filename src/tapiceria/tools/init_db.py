@@ -8,22 +8,12 @@ from __future__ import annotations
 import getpass
 import os
 import sys
-from pathlib import Path
 
-from ..core.config import base_dir, load_config
+from ..core.config import load_config
 from ..core.db import Database, UnitOfWork
 from ..core.errors import AppError
 from ..services.auth import AuthService
-
-
-def run_script(conn, path: Path) -> None:
-    text = path.read_text(encoding="utf-8")
-    lines = [ln for ln in text.splitlines() if not ln.strip().startswith("--")]
-    with conn.cursor() as cur:
-        for stmt in "\n".join(lines).split(";"):
-            if stmt.strip():
-                cur.execute(stmt)
-    conn.commit()
+from . import migrations
 
 
 def read_password(prompt: str) -> str:
@@ -42,9 +32,11 @@ def main() -> int:
             exists = cur.fetchone() is not None
         if exists:
             print("Las tablas ya existen: no se vuelve a crear el esquema.")
+            if migrations.pending(conn):
+                print(migrations.OLD_MESSAGE)
+                return 1
         else:
-            run_script(conn, base_dir() / "db" / "schema.sql")
-            run_script(conn, base_dir() / "db" / "seed.sql")
+            migrations.create_schema(conn)
             print("Esquema y datos iniciales creados.")
     finally:
         conn.close()

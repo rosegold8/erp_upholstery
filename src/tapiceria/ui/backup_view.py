@@ -7,10 +7,12 @@ from typing import Callable
 
 from PySide6.QtCore import QObject, QRunnable, Qt, QThreadPool, QTimer, QUrl, Signal
 from PySide6.QtGui import QDesktopServices, QKeySequence, QShortcut
-from PySide6.QtWidgets import (QAbstractItemView, QFileDialog, QHBoxLayout, QInputDialog, QLabel,
-                               QMessageBox, QProgressDialog, QPushButton, QTableWidget,
-                               QTableWidgetItem, QVBoxLayout, QWidget)
+from PySide6.QtWidgets import (QAbstractItemView, QDialog, QDialogButtonBox, QFileDialog,
+                               QHBoxLayout, QInputDialog, QLabel, QLineEdit, QMessageBox,
+                               QProgressDialog, QPushButton, QTableWidget, QTableWidgetItem,
+                               QVBoxLayout, QWidget)
 
+from ..core import crypto
 from ..core.errors import AppError
 from ..core.models import User
 from ..services.backup import BackupInfo, BackupService
@@ -101,10 +103,63 @@ def fmt_size(n: int) -> str:
     return str(n)
 
 
+class RecoveryKeyDialog(QDialog):
+    """Muestra la clave de recuperación. Con `confirm`, no deja aceptar hasta que la persona
+    teclea los dos últimos grupos de la clave que ha guardado."""
+
+    def __init__(self, key: str, confirm: bool, parent=None):
+        super().__init__(parent)
+        self._key = key
+        self.setWindowTitle("Clave de recuperación")
+        text = QLabel(
+            "Guarde esta clave FUERA de este equipo: en papel, en un gestor de contraseñas o en "
+            "una memoria USB.\n\nSin ella, si este equipo se estropea, nadie podrá recuperar sus "
+            "copias cifradas. Tampoco el soporte del programa.")
+        text.setWordWrap(True)
+        shown = QLineEdit(key)
+        shown.setReadOnly(True)
+        shown.setStyleSheet("font-family: monospace; font-size: 14px;")
+        save = QPushButton("&Guardar en un archivo…")
+        save.clicked.connect(self.save_file)
+        lay = QVBoxLayout(self)
+        lay.addWidget(text)
+        lay.addWidget(shown)
+        lay.addWidget(save, alignment=Qt.AlignmentFlag.AlignLeft)
+        self.typed = QLineEdit()
+        if confirm:
+            ask = QLabel("Para comprobar que la ha guardado, escriba los &dos últimos grupos "
+                         "de la clave:")
+            ask.setBuddy(self.typed)
+            lay.addWidget(ask)
+            lay.addWidget(self.typed)
+            buttons = QDialogButtonBox(QDialogButtonBox.StandardButton.Cancel)
+            buttons.addButton("Activar cifrado", QDialogButtonBox.ButtonRole.AcceptRole)
+        else:
+            buttons = QDialogButtonBox()
+            buttons.addButton("Cerrar", QDialogButtonBox.ButtonRole.RejectRole)
+        buttons.accepted.connect(self.accept)
+        buttons.rejected.connect(self.reject)
+        lay.addWidget(buttons)
+        self.setFixedWidth(560)
+        self.setMinimumHeight(lay.totalHeightForWidth(560))     # el texto largo no se recorta
+
+    def save_file(self) -> None:
+        path, _ = QFileDialog.getSaveFileName(self, "Guardar clave de recuperación",
+                                              "clave-recuperacion-tapiceria.txt", "Texto (*.txt)")
+        if not path:
+            return
+        try:
+            Path(path).write_text("Clave de recuperación de las copias de Tapicería ERP\n\n"
+                                  f"{self._key}\n\nNo la guarde en la misma carpeta que las copias.\n",
+                                  encoding="utf-8")
+        except OSError as exc:
+            QMessageBox.warning(self, "Clave de recuperación", f"No se puede guardar el archivo:\n{exc}")
+
+
 class BackupsView(QWidget):
     restored = Signal()
 
-    COLUMNS = ("Fecha", "Tipo", "Tamaño", "Fichero")
+    COLUMNS = ("Fecha", "Tipo", "Tamaño", "Cifrada", "Fichero")
 
     def __init__(self, service: BackupService, actor: User, auto_hours: int, parent=None):
         super().__init__(parent)
@@ -126,6 +181,7 @@ class BackupsView(QWidget):
             ("Restaurar la seleccionada…", self.restore_selected, None),
             ("Restaurar desde archivo…", self.restore_from_file, None),
             ("Verificar", self.verify_selected, None),
+            ("Cifrado…", self.encryption, None),
             ("Abrir carpeta", self.open_folder, None),
         ):
             b = QPushButton(text)
@@ -145,21 +201,26 @@ class BackupsView(QWidget):
     def refresh(self) -> None:
         try:
             self._backups = self._svc.list_backups(self._actor)
+            encrypted = self._svc.encryption_enabled()
         except AppError as exc:
             QMessageBox.warning(self, "Copias de seguridad", str(exc))
             return
         self.table.setRowCount(len(self._backups))
         for i, b in enumerate(self._backups):
             for j, v in enumerate((f"{b.created:%d/%m/%Y %H:%M:%S}", b.kind_label, fmt_size(b.size),
-                                   b.name)):
+                                   "Sí" if b.encrypted else "No", b.name)):
                 self.table.setItem(i, j, QTableWidgetItem(v))
+        self.table.resizeColumnsToContents()
         last = self._svc.last_backup()
         auto = (f"automática cada {self._hours} h" if self._hours > 0
                 else "automática desactivada en este equipo")
         self.info.setText(
             f"Carpeta: {self._svc.folder}\nÚltima copia: "
             + (f"{last.created:%d/%m/%Y %H:%M} ({last.kind_label.lower()})" if last else "ninguna")
-            + f"   ·   Copias {auto}   ·   Se conservan las últimas {self._svc.keep}")
+            + f"   ·   Copias {auto}   ·   Se conservan las últimas {self._svc.keep}\n"
+            + ("Cifrado: activado" if encrypted else
+               "Cifrado: DESACTIVADO. Quien consiga una copia puede leer sus datos. "
+               "Actívelo con el botón «Cifrado…»."))
 
     # ---------- tareas largas ----------
     def _run_async(self, text: str, fn: Callable, on_done: Callable) -> None:
@@ -196,11 +257,48 @@ class BackupsView(QWidget):
             return None
         return self._backups[r]
 
+    def encryption(self) -> None:
+        """Activa el cifrado o, si ya lo está, vuelve a mostrar la clave de recuperación."""
+        try:
+            if self._svc.encryption_enabled():
+                RecoveryKeyDialog(self._svc.recovery_key(self._actor), False, self).exec()
+                return
+        except AppError as exc:
+            QMessageBox.warning(self, "Cifrado de las copias", str(exc))
+            return
+        key = crypto.new_key()
+        dlg = RecoveryKeyDialog(key, True, self)
+        while dlg.exec() == QDialog.DialogCode.Accepted:
+            try:
+                self._svc.enable_encryption(self._actor, key, dlg.typed.text())
+            except AppError as exc:
+                QMessageBox.warning(self, "Cifrado de las copias", str(exc))
+                continue
+            QMessageBox.information(
+                self, "Cifrado de las copias",
+                "Las copias nuevas se guardarán cifradas.\n\nLas que ya existían siguen sin "
+                "cifrar: bórrelas de la carpeta cuando ya no las necesite.")
+            break
+        self.refresh()
+
+    def _ask_key(self, path: Path) -> tuple[bool, str | None]:
+        """(seguir, clave). Solo pregunta si la copia está cifrada con una clave desconocida."""
+        if not self._svc.needs_key(path):
+            return True, None
+        text, ok = QInputDialog.getText(
+            self, "Clave de recuperación",
+            "Esta copia está cifrada con una clave que este equipo no tiene.\n"
+            "Escriba su clave de recuperación:")
+        return ok, text
+
     def verify_selected(self) -> None:
         b = self._selected()
         if not b:
             return
-        self._run_async("Verificando copia…", lambda: self._svc.verify_backup(b.path) or True,
+        ok, key = self._ask_key(b.path)
+        if not ok:
+            return
+        self._run_async("Verificando copia…", lambda: self._svc.verify_backup(b.path, key) or True,
                         lambda _r: QMessageBox.information(self, "Copias de seguridad",
                                                            "La copia está completa y es válida."))
 
@@ -215,7 +313,7 @@ class BackupsView(QWidget):
 
     def restore_from_file(self) -> None:
         path, _ = QFileDialog.getOpenFileName(self, "Elegir copia de seguridad",
-                                              str(self._svc.folder), "Copias (*.sql.gz)")
+                                              str(self._svc.folder), "Copias (*.sql.gz *.sql.gz.enc)")
         if path:
             self._restore(Path(path))
 
@@ -232,6 +330,9 @@ class BackupsView(QWidget):
         if text.strip() != "RESTAURAR":
             QMessageBox.information(self, "Copias de seguridad", "Confirmación incorrecta: no se ha restaurado nada.")
             return
+        ok, key = self._ask_key(path)
+        if not ok:
+            return
 
         def done(safety):
             QMessageBox.information(
@@ -240,4 +341,4 @@ class BackupsView(QWidget):
                 "\n\nLa aplicación se cerrará ahora.")
             self.restored.emit()
         self._run_async("Restaurando base de datos…",
-                        lambda: self._svc.restore_backup(self._actor, path), done)
+                        lambda: self._svc.restore_backup(self._actor, path, key), done)
