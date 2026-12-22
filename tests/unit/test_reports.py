@@ -17,7 +17,7 @@ from tapiceria.services.parties import PartiesService
 from tapiceria.services.purchases import PurchasesService
 from tapiceria.services.reports import ReportsService
 from tapiceria.services.sales import SalesService
-from tests.fakes import FakeUow
+from tests.fakes import ADDRESS, FakeUow, fill_company
 
 ADMIN = User(1, "admin", "Admin", permissions.ADMIN)
 CONTA = User(4, "c", "Conta", permissions.CONTABILIDAD)
@@ -33,6 +33,7 @@ class Env:
 def env():
     e = Env()
     e.uow = FakeUow()
+    fill_company(e.uow)
     for u in (ADMIN, CONTA, VEND, ALM):
         e.uow.users.rows[u.id] = u
     e.today = [date(2026, 3, 10)]
@@ -41,8 +42,8 @@ def env():
     e.sales, e.purch, e.acc = (SalesService(e.uow, today=t), PurchasesService(e.uow, today=t),
                                AccountingService(e.uow, today=t))
     parties = PartiesService(e.uow, "customer")
-    e.ana = parties.create(ADMIN, Party(name="Ana", tax_id="12345678Z", payment_terms_days=30))
-    e.berta = parties.create(ADMIN, Party(name="Berta", tax_id="B82846825"))
+    e.ana = parties.create(ADMIN, Party(name="Ana", tax_id="12345678Z", payment_terms_days=30, **ADDRESS))
+    e.berta = parties.create(ADMIN, Party(name="Berta", tax_id="B82846825", **ADDRESS))
     e.sup = PartiesService(e.uow, "supplier").create(ADMIN, Party(name="Telas SA"))
     cat = CatalogService(e.uow)
     e.cat = cat.create_category(ADMIN, "Telas")
@@ -193,5 +194,5 @@ def test_permisos(env):
             env.rep.sales_report(who, date(2026, 1, 1), date(2026, 3, 1))
         with pytest.raises(PermissionDenied):
             env.rep.pending_report(who)
-    assert env.rep.company_info(CONTA)["company_name"] == ""
+    assert env.rep.company_info(CONTA)["company_name"] == "Tapicería Ejemplo"
     assert env.rep.stock_report(ADMIN) and env.rep.stock_report(CONTA)

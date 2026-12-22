@@ -1,12 +1,15 @@
 # Estado del proyecto
 
-Versión publicada: **1.0.0**. Fase actual: **1, núcleo de datos y seguridad**.
-La **1.1.0** está programada y pendiente de integrar, de generar su instalador en Windows y de publicar.
+Versión publicada: **1.0.0**. Fase actual: **2, facturación y gastos**.
+La **1.1.0** (fase 1) y la **1.2.0** (facturación) están programadas; falta generar el instalador en Windows y publicar.
 Se actualiza en el mismo PR que cierra o empieza una tarea.
 
 ## Avisos
-- **No emitir facturas reales con la 1.0.0** ni con la 1.1.0 hasta terminar FAC-01 y FAC-02: falta el domicilio del
-  cliente en el PDF y los datos del cliente no quedan fijos al emitir.
+- **No emitir facturas reales con la 1.0.0 ni con la 1.1.0.** Con la 1.2.0, antes de la primera factura real la gestoría
+  debe revisar un ejemplo de cada tipo: normal, simplificada, adelanto, final y rectificativa.
+- El registro de facturas (FAC-07) se guarda en el equipo. **No se envía nada a la Agencia Tributaria** y el PDF solo
+  reserva el hueco del QR.
+- Los 400 € de la factura simplificada siguen en `domain/sales.py` hasta que existan los parámetros por fecha (FIS-01).
 - El registro de cambios (SEG-04) se guarda en la base, pero todavía no hay una pantalla para consultarlo.
 
 ## Fases
@@ -15,8 +18,8 @@ Una fase se cierra cuando pasan todas las pruebas, no quedan fallos graves y se 
 | Fase | Criterio de avance | Estado |
 |---|---|---|
 | 0. Decisiones y requisitos | Base de datos decidida y requisitos aprobados | Cerrada el 22/12/2026 |
-| 1. Núcleo de datos y seguridad | Una base 1.0.0 se actualiza sin perder datos y una copia cifrada se restaura | En revisión |
-| 2. Facturación y gastos | Factura completa, inalterable y revisada por la gestoría | Por empezar |
+| 1. Núcleo de datos y seguridad | Una base 1.0.0 se actualiza sin perder datos y una copia cifrada se restaura | Programada; falta probar el instalador en Windows |
+| 2. Facturación y gastos | Factura completa, inalterable y revisada por la gestoría | En curso |
 | 3. Contabilidad, fiscalidad y tesorería | Un trimestre real coincide al céntimo con la gestoría | Por empezar |
 | 4. Operativa de tapicería | Un encargo real recorre todo el programa y muestra su margen | Por empezar |
 | 5. Entrega de la 2.0 | Instalar, actualizar y restaurar solo con el manual | Por empezar |
@@ -25,12 +28,22 @@ Una fase se cierra cuando pasan todas las pruebas, no quedan fallos graves y se 
 ## Tareas de la fase 1, en orden
 | N.º | Tarea | Requisitos | Cambia el esquema | Estado |
 |---|---|---|---|---|
-| 1 | Pruebas automáticas en cada PR, con MariaDB | CAL-01 | No | En revisión |
-| 2 | Migraciones, copia previa y aviso de versión | NUC-01, NUC-02, NUC-03 | Sí | En revisión |
-| 3 | Pantalla de datos de la empresa | NUC-04 | Sí | En revisión |
-| 4 | Registro de cambios con valor anterior y nuevo | SEG-04 | Sí | En revisión |
-| 5 | Copias cifradas y clave de recuperación | SEG-01, SEG-02 | No | En revisión |
+| 1 | Pruebas automáticas en cada PR, con MariaDB | CAL-01 | No | Integrada |
+| 2 | Migraciones, copia previa y aviso de versión | NUC-01, NUC-02, NUC-03 | Sí | Integrada |
+| 3 | Pantalla de datos de la empresa | NUC-04 | Sí | Integrada |
+| 4 | Registro de cambios con valor anterior y nuevo | SEG-04 | Sí | Integrada |
+| 5 | Copias cifradas y clave de recuperación | SEG-01, SEG-02 | No | Integrada |
 | 6 | Cifrado de datos sensibles | SEG-03 | Se aplica al crear las cuentas bancarias, en la fase 3 | Aplazada |
+
+## Tareas de la fase 2, en orden
+| N.º | Tarea | Requisitos | Cambia el esquema | Estado |
+|---|---|---|---|---|
+| 1 | Factura completa, datos fijos y control antes de emitir | FAC-01, FAC-02, FAC-03 | Sí (`0003`) | En revisión |
+| 2 | Rectificativas parciales, con o sin devolución | FAC-04, FAC-05 | Sí (`0003`) | En revisión |
+| 3 | Adelantos | FAC-06 | Sí (`0003`) | En revisión |
+| 4 | Registro encadenado y hueco para el QR | FAC-07, FAC-08 | Sí (`0003`) | En revisión |
+| 5 | Facturas recibidas, gastos, inversiones y adjuntos | GAS-01 a GAS-05 | Sí (`0004`) | Siguiente |
+| 6 | Comparación de precios | COM-01 | No | Por empezar |
 
 ## Decisiones
 | Fecha | Decisión |
@@ -39,6 +52,8 @@ Una fase se cierra cuando pasan todas las pruebas, no quedan fallos graves y se 
 | 22/12/2026 | Mano de obra por pieza, tela siempre del taller y un ordenador ampliable |
 | 22/12/2026 | Adelanto del 60 % al aceptar el encargo, con su propia factura |
 | 22/12/2026 | La clave de cifrado se guarda en la base para copiar sin preguntar; protege los ficheros de copia, no el servidor |
+| 22/12/2026 | Sin datos completos del cliente y hasta 400 €, la factura sale simplificada y en su propia serie (`FS`) |
+| 22/12/2026 | Las facturas no se anulan: se rectifican. Por eso el registro solo recibe altas |
 | 22/12/2026 | Los gastos y las facturas recibidas van antes que la contabilidad |
 
 Las preguntas abiertas están en [REQUISITOS.md](REQUISITOS.md#preguntas-abiertas).

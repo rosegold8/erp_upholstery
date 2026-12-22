@@ -136,6 +136,8 @@ CREATE TABLE sales_documents (
   notes TEXT NULL,
   created_by INT NOT NULL,
   created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  is_advance TINYINT(1) NOT NULL DEFAULT 0,
+  fiscal_type VARCHAR(2) NULL,
   UNIQUE (doc_type, series, year, number),
   FOREIGN KEY (customer_id) REFERENCES customers(id),
   FOREIGN KEY (parent_id) REFERENCES sales_documents(id),
@@ -155,8 +157,53 @@ CREATE TABLE sales_document_lines (
   vat_rate DECIMAL(4,2) NOT NULL,
   line_subtotal DECIMAL(12,2) NOT NULL,
   line_vat DECIMAL(12,2) NOT NULL,
+  source_line_id BIGINT NULL,
+  advance_id BIGINT NULL,
   FOREIGN KEY (document_id) REFERENCES sales_documents(id) ON DELETE CASCADE,
-  FOREIGN KEY (product_id) REFERENCES products(id)
+  FOREIGN KEY (product_id) REFERENCES products(id),
+  CONSTRAINT fk_line_source FOREIGN KEY (source_line_id) REFERENCES sales_document_lines(id),
+  CONSTRAINT fk_line_advance FOREIGN KEY (advance_id) REFERENCES sales_documents(id)
+) ENGINE=InnoDB;
+
+CREATE TABLE invoice_parties (
+  document_id BIGINT NOT NULL,
+  party ENUM('emisor','cliente') NOT NULL,
+  name VARCHAR(150) NOT NULL,
+  tax_id VARCHAR(20) NOT NULL DEFAULT '',
+  address VARCHAR(200) NOT NULL DEFAULT '',
+  postal_code VARCHAR(10) NOT NULL DEFAULT '',
+  city VARCHAR(80) NOT NULL DEFAULT '',
+  province VARCHAR(60) NOT NULL DEFAULT '',
+  phone VARCHAR(30) NOT NULL DEFAULT '',
+  email VARCHAR(120) NOT NULL DEFAULT '',
+  reconstructed TINYINT(1) NOT NULL DEFAULT 0,
+  PRIMARY KEY (document_id, party),
+  CONSTRAINT fk_party_document FOREIGN KEY (document_id) REFERENCES sales_documents(id)
+) ENGINE=InnoDB;
+
+CREATE TABLE billing_records (
+  id BIGINT AUTO_INCREMENT PRIMARY KEY,
+  document_id BIGINT NOT NULL,
+  kind ENUM('alta','anulacion') NOT NULL,
+  issuer_tax_id VARCHAR(20) NOT NULL,
+  full_number VARCHAR(25) NOT NULL,
+  issue_date DATE NOT NULL,
+  fiscal_type VARCHAR(2) NOT NULL,
+  vat_total DECIMAL(12,2) NOT NULL,
+  total DECIMAL(12,2) NOT NULL,
+  prev_hash VARCHAR(64) NOT NULL,
+  generated_at VARCHAR(25) NOT NULL,
+  hash CHAR(64) NOT NULL,
+  UNIQUE KEY uq_record_hash (hash),
+  UNIQUE KEY uq_record_document (document_id, kind),
+  CONSTRAINT fk_record_document FOREIGN KEY (document_id) REFERENCES sales_documents(id)
+) ENGINE=InnoDB;
+
+-- Una sola fila: al bloquearla, dos emisiones simultáneas no pueden encadenarse a la misma huella.
+CREATE TABLE billing_chain (
+  id TINYINT PRIMARY KEY DEFAULT 1 CHECK (id = 1),
+  records INT NOT NULL DEFAULT 0,
+  last_hash VARCHAR(64) NOT NULL DEFAULT ''
 ) ENGINE=InnoDB;
 
 CREATE TABLE purchase_orders (

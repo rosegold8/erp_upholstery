@@ -1,0 +1,85 @@
+"""Pantalla de ventas de la fase 2 sobre una base real (sin ventana visible)."""
+import os
+from decimal import Decimal as D
+
+import pytest
+
+os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+pytest.importorskip("PySide6.QtWidgets")
+from PySide6.QtWidgets import QDialog, QFileDialog  # noqa: E402
+
+from tapiceria.domain.sales import DocLine, SalesDocument
+from tapiceria.services.auth import AuthService
+from tapiceria.ui.main_window import MainWindow
+from tapiceria.ui.sales_view import AdvanceDialog, DocumentDialog, RectifyDialog, SalesView
+
+from .test_sales_db import ADMIN, env  # noqa: F401
+from .test_ui_phase1_db import app, messages  # noqa: F401
+
+pytestmark = pytest.mark.integration
+
+
+def shot(widget, name):
+    if os.environ.get("CAPTURAS"):
+        widget.grab().save(f"{os.environ['CAPTURAS']}/{name}.png")
+
+
+def test_adelanto_factura_final_pdf_y_rectificativa(app, env, messages, monkeypatch, tmp_path):  # noqa: F811
+    did = env.svc.save_draft(ADMIN, SalesDocument("pedido", env.cust, [
+        DocLine("Tapizar silla", D(4), D(125), product_id=env.tela)]))
+    env.svc.issue(ADMIN, did)
+    win = MainWindow(AuthService(env.f), ADMIN, env.f, None, 0)
+    view = win.findChild(SalesView)
+
+    def select(number):
+        view.refresh()
+        view.table.setCurrentCell([d.full_number for d in view._docs].index(number), 0)
+
+    def accept(dlg):
+        shot(dlg, type(dlg).__name__)
+        dlg.show()
+        return QDialog.DialogCode.Accepted
+    monkeypatch.setattr(AdvanceDialog, "exec", accept)
+    select("PD-2026-0001")
+    view.advance()
+    assert messages[-1] == ("information", "Factura del adelanto emitida.")
+    select("PD-2026-0001")
+    view.convert()
+    view.table.setCurrentCell([d.status for d in view._docs].index("borrador"), 0)
+    dlg = DocumentDialog(env.svc.get(ADMIN, view._selected().id), [], [], parent=view)
+    assert "TOTAL 242,00 €" in dlg.totals.text()
+    dlg.table.setCurrentCell(1, 0)
+    dlg.remove_line()
+    assert len(dlg.lines) == 2 and "adelanto" in messages[-1][1]
+    shot(dlg, "documento")
+    view.issue()
+    assert "242,00" in messages[-1][1]
+    path = tmp_path / "f.pdf"
+    monkeypatch.setattr(QFileDialog, "getSaveFileName", lambda *a: (str(path), ""))
+    select("F-2026-0002")
+    view.export_pdf()
+    assert path.read_bytes().startswith(b"%PDF")
+
+    def accept_one(dlg):
+        dlg.reason.setText("Devuelve una silla")
+        for i, w in enumerate(dlg.inputs.values()):
+            w.setValue(1 if i == 0 else 0)
+        return accept(dlg)
+    monkeypatch.setattr(RectifyDialog, "exec", accept_one)
+    select("F-2026-0002")
+    view.rectify()
+    assert messages[-1] == ("information", "Rectificativa emitida.")
+    assert view._docs[0].total == D("151.25") and env.stock() == D("97")
+    select("R-2026-0001")
+    view.export_pdf()
+    view.check_records()
+    assert "3 registros" in messages[-1][1]
+    if os.environ.get("CAPTURAS"):
+        from tapiceria.reports.document_pdf import build_document_pdf
+        for d in view._docs:
+            if d.doc_type in ("factura", "rectificativa"):
+                build_document_pdf(*env.svc.for_pdf(ADMIN, d.id), f"{os.environ['CAPTURAS']}/{d.full_number}.pdf")
+        win.menu.setCurrentRow(4)
+        win.show()
+        shot(win, "ventas")
+    win.deleteLater()

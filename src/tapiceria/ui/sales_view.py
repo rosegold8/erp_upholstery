@@ -4,20 +4,21 @@ from __future__ import annotations
 from decimal import Decimal
 
 from PySide6.QtGui import QAction, QColor, QKeySequence, QShortcut
-from PySide6.QtWidgets import (QAbstractItemView, QComboBox, QDialog, QDialogButtonBox,
+from PySide6.QtWidgets import (QAbstractItemView, QCheckBox, QComboBox, QDialog, QDialogButtonBox,
                                QDoubleSpinBox, QFileDialog, QFormLayout, QHBoxLayout, QLabel,
                                QLineEdit, QMenu, QMessageBox, QPlainTextEdit, QPushButton,
-                               QTableWidget, QTableWidgetItem, QToolButton, QVBoxLayout, QWidget,
-                               QInputDialog)
+                               QTableWidget, QTableWidgetItem, QToolButton, QVBoxLayout, QWidget)
 
 from ..core import permissions
 from ..core.errors import AppError
 from ..core.models import User
+from ..domain.accounting import METHOD_LABELS
 from ..domain.product import VAT_RATES
 from ..domain.sales import (DOC_TYPES, LABELS, STATUS_LABELS, DocLine, SalesDocument,
-                            clean_line)
+                            advance_lines, clean_line)
 from ..domain.tax import compute_totals
 from ..reports.document_pdf import build_document_pdf, money, qty
+from ..services.billing import BillingService
 from ..services.catalog import CatalogService
 from ..services.parties import PartiesService
 from ..services.sales import SalesService
@@ -93,9 +94,9 @@ class DocumentDialog(QDialog):
     def __init__(self, doc: SalesDocument, customers, products, readonly: bool = False,
                  parent=None):
         super().__init__(parent)
-        self._doc, self._products = doc, products
+        self._doc, self._products, self._readonly = doc, products, readonly
         self.lines: list[DocLine] = list(doc.lines)
-        self.setWindowTitle(f"{LABELS[doc.doc_type]} {doc.display_number}")
+        self.setWindowTitle(f"{doc.label} {doc.display_number}")
         self.resize(780, 560)
         self.customer = QComboBox()
         for c in customers:
@@ -152,6 +153,9 @@ class DocumentDialog(QDialog):
     def _fill(self) -> None:
         cleaned, errors = [], False
         for i, ln in enumerate(self.lines, start=1):
+            if self._readonly or ln.advance_id:         # importes ya fijados: no se recalculan
+                cleaned.append(ln)
+                continue
             try:
                 cleaned.append(clean_line(ln, i))
             except AppError:
@@ -177,7 +181,7 @@ class DocumentDialog(QDialog):
 
     def edit_line(self) -> None:
         r = self.table.currentRow()
-        if r < 0:
+        if r < 0 or self._is_advance(r):
             return
         dlg = LineDialog(self._products, self.lines[r], self)
         if dlg.exec() == QDialog.DialogCode.Accepted:
@@ -186,9 +190,16 @@ class DocumentDialog(QDialog):
 
     def remove_line(self) -> None:
         r = self.table.currentRow()
-        if r >= 0:
+        if r >= 0 and not self._is_advance(r):
             del self.lines[r]
             self._fill()
+
+    def _is_advance(self, r: int) -> bool:
+        if not self.lines[r].advance_id:
+            return False
+        QMessageBox.information(self, "Adelanto", "Esta línea descuenta un adelanto ya facturado y no "
+                                "se puede cambiar. Si el adelanto estaba mal, rectifique su factura.")
+        return True
 
     def value(self) -> SalesDocument:
         d = self._doc
@@ -197,14 +208,114 @@ class DocumentDialog(QDialog):
             lines=self.lines, notes=self.notes.toPlainText(), parent_id=d.parent_id)
 
 
+class AdvanceDialog(QDialog):
+    """Porcentaje del adelanto y forma de cobro, con el importe a la vista."""
+
+    def __init__(self, order: SalesDocument, pct: Decimal, done: Decimal, can_collect: bool,
+                 can_set_default: bool, parent=None):
+        super().__init__(parent)
+        self._order = order
+        self.setWindowTitle(f"Adelanto del pedido {order.full_number}")
+        text = f"{order.customer_name}\nTotal del pedido: {money(order.total)}"
+        if done:
+            text += f"\nYa facturado en adelantos: {money(done)}"
+        self.pct = QDoubleSpinBox()
+        self.pct.setDecimals(2)
+        self.pct.setRange(0.01, 100)
+        self.pct.setSuffix(" %")
+        self.pct.setValue(float(pct))
+        self.pct.valueChanged.connect(self._show)
+        self.amount = QLabel()
+        self.amount.setStyleSheet("font-weight:bold;")
+        self.method = QComboBox()
+        if can_collect:
+            for k, v in METHOD_LABELS.items():
+                self.method.addItem(v, k)
+        self.method.addItem("Todavía no lo he cobrado", None)
+        self.default = QCheckBox("&Proponer este porcentaje en los próximos encargos")
+        self.default.setVisible(can_set_default)
+        form = QFormLayout()
+        form.addRow(QLabel(text))
+        form.addRow("&Adelanto sobre el total:", self.pct)
+        form.addRow("Importe con IVA:", self.amount)
+        form.addRow("&Cobrado con:", self.method)
+        form.addRow(self.default)
+        note = QLabel("Se emitirá ahora la factura del adelanto, con fecha de hoy. La factura final "
+                      "lo descontará.")
+        note.setWordWrap(True)
+        bb = QDialogButtonBox(QDialogButtonBox.StandardButton.Cancel)
+        bb.addButton("Emitir factura", QDialogButtonBox.ButtonRole.AcceptRole)
+        bb.accepted.connect(self.accept)
+        bb.rejected.connect(self.reject)
+        lay = QVBoxLayout(self)
+        lay.addLayout(form)
+        lay.addWidget(note)
+        lay.addWidget(bb)
+        self._show()
+
+    def value(self) -> Decimal:
+        return Decimal(f"{self.pct.value():.2f}")
+
+    def _show(self) -> None:
+        self.amount.setText(money(compute_totals(advance_lines(self._order, self.value())).total))
+
+
+class RectifyDialog(QDialog):
+    """Qué cantidad de cada línea se rectifica, si vuelve el material y por qué."""
+
+    def __init__(self, invoice: SalesDocument, pending: dict[int, Decimal], parent=None):
+        super().__init__(parent)
+        self.setWindowTitle(f"Rectificar {invoice.full_number}")
+        self.resize(680, 420)
+        self.inputs: dict[int, QDoubleSpinBox] = {}
+        lines = [ln for ln in invoice.lines if pending[ln.id] > 0]
+        table = QTableWidget(len(lines), 4)
+        table.setHorizontalHeaderLabels(("Descripción", "Precio", "Pendiente", "Rectificar"))
+        table.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
+        for i, ln in enumerate(lines):
+            for j, v in enumerate((ln.description, money(ln.unit_price), qty(pending[ln.id]))):
+                table.setItem(i, j, QTableWidgetItem(v))
+            spin = QDoubleSpinBox()
+            spin.setDecimals(3)
+            spin.setRange(0, float(pending[ln.id]))
+            spin.setValue(float(pending[ln.id]))
+            self.inputs[ln.id] = spin
+            table.setCellWidget(i, 3, spin)
+        table.resizeColumnsToContents()
+        table.setColumnWidth(0, 300)
+        table.setColumnWidth(3, 130)
+        self.restock = QCheckBox("El &material vuelve al almacén")
+        self.restock.setChecked(True)
+        self.reason = QLineEdit()
+        form = QFormLayout()
+        form.addRow("M&otivo *:", self.reason)
+        help_ = QLabel("Propone rectificar todo. Para una devolución parcial, cambie la columna "
+                       "«Rectificar» y ponga 0 en lo que no cambia.")
+        help_.setWordWrap(True)
+        bb = QDialogButtonBox(QDialogButtonBox.StandardButton.Cancel)
+        bb.addButton("Emitir rectificativa", QDialogButtonBox.ButtonRole.AcceptRole)
+        bb.accepted.connect(self.accept)
+        bb.rejected.connect(self.reject)
+        lay = QVBoxLayout(self)
+        lay.addWidget(help_)
+        lay.addWidget(table)
+        lay.addWidget(self.restock)
+        lay.addLayout(form)
+        lay.addWidget(bb)
+
+    def quantities(self) -> dict[int, Decimal]:
+        return {k: Decimal(f"{w.value():.3f}") for k, w in self.inputs.items()}
+
+
 class SalesView(QWidget):
     COLUMNS = ("Número", "Tipo", "Fecha", "Cliente", "Base", "IVA", "Total", "Estado")
     DRAFT = QColor("#666666")
     VOID = QColor("#b00020")
 
     def __init__(self, sales: SalesService, customers: PartiesService, catalog: CatalogService,
-                 actor: User, parent=None):
+                 billing: BillingService, actor: User, parent=None):
         super().__init__(parent)
+        self._billing = billing
         self._sales, self._customers, self._catalog, self._actor = sales, customers, catalog, actor
         self._docs: list[SalesDocument] = []
         can_edit = permissions.can(actor.role, "ventas.editar")
@@ -265,6 +376,13 @@ class SalesView(QWidget):
                 if key:
                     QShortcut(QKeySequence(key), self, activated=slot)
                 row.addWidget(b)
+        row.addStretch()
+        lay.addLayout(row)
+        row = QHBoxLayout()
+        if can_edit:
+            b = QPushButton("Facturar adelanto…")
+            b.clicked.connect(self.advance)
+            row.addWidget(b)
         if can_rect:
             b = QPushButton("Rectificar factura…")
             b.clicked.connect(self.rectify)
@@ -273,6 +391,9 @@ class SalesView(QWidget):
         pdf.clicked.connect(self.export_pdf)
         QShortcut(QKeySequence("Ctrl+P"), self, activated=self.export_pdf)
         row.addWidget(pdf)
+        check = QPushButton("Comprobar registro de facturas")
+        check.clicked.connect(self.check_records)
+        row.addWidget(check)
         row.addStretch()
         lay.addLayout(row)
         lay.addWidget(self.table)
@@ -290,10 +411,11 @@ class SalesView(QWidget):
             return
         self.table.setRowCount(len(self._docs))
         for i, d in enumerate(self._docs):
+            sign = -1 if d.doc_type == "rectificativa" else 1
             when = d.issue_date or (d.created_at.date() if d.created_at else None)
-            vals = (d.display_number, LABELS[d.doc_type], f"{when:%d/%m/%Y}" if when else "",
-                    d.customer_name or "", money(d.subtotal), money(d.vat_total),
-                    money(d.total), STATUS_LABELS[d.status])
+            vals = (d.display_number, "Factura de adelanto" if d.is_advance else d.label, f"{when:%d/%m/%Y}" if when else "",
+                    d.customer_name or "", money(sign * d.subtotal), money(sign * d.vat_total),
+                    money(sign * d.total), STATUS_LABELS[d.status])
             for j, v in enumerate(vals):
                 item = QTableWidgetItem(v)
                 if d.status == "borrador":
@@ -301,6 +423,7 @@ class SalesView(QWidget):
                 elif d.status == "anulado":
                     item.setForeground(self.VOID)
                 self.table.setItem(i, j, item)
+        self.table.resizeColumnsToContents()
 
     def _selected(self) -> SalesDocument | None:
         r = self.table.currentRow()
@@ -352,9 +475,15 @@ class SalesView(QWidget):
         d = self._selected()
         if not d:
             return
+        try:
+            notice = self._sales.simplified_notice(self._actor, d.id)
+        except AppError as exc:
+            QMessageBox.warning(self, "Emitir", str(exc))
+            return
         if QMessageBox.question(
-                self, "Emitir", f"¿Emitir este {LABELS[d.doc_type].lower()}?\n"
+                self, "Emitir", f"{LABELS[d.doc_type]} de {d.customer_name}: {money(d.total)}. ¿Emitir?\n"
                 "Se le asignará su número definitivo y no podrá modificarse."
+                + (f"\n\n{notice}" if notice else "")
         ) != QMessageBox.StandardButton.Yes:
             return
         self._run(lambda: self._sales.issue(self._actor, d.id))
@@ -386,21 +515,61 @@ class SalesView(QWidget):
         d = self._selected()
         if not d:
             return
-        reason, ok = QInputDialog.getText(
-            self, "Rectificar factura",
-            f"Se anulará íntegramente {d.display_number} y se devolverá el stock.\nMotivo:")
-        if ok:
-            self._run(lambda: self._sales.rectify(self._actor, d.id, reason),
-                      "Rectificativa emitida.")
+        try:
+            dlg = RectifyDialog(*self._sales.rectifiable(self._actor, d.id), parent=self)
+        except AppError as exc:
+            QMessageBox.warning(self, "Rectificar factura", str(exc))
+            return
+        while dlg.exec() == QDialog.DialogCode.Accepted:
+            if self._run(lambda: self._sales.rectify(self._actor, d.id, dlg.reason.text(),
+                                                     dlg.quantities(), dlg.restock.isChecked()),
+                         "Rectificativa emitida."):
+                break
+
+    def advance(self) -> None:
+        d = self._selected()
+        if not d:
+            return
+        role = self._actor.role
+        try:
+            order, pct, done = self._sales.advance_info(self._actor, d.id)
+        except AppError as exc:
+            QMessageBox.warning(self, "Facturar adelanto", str(exc))
+            return
+        order.customer_name = d.customer_name
+        dlg = AdvanceDialog(order, pct, done, permissions.can(role, "contabilidad.editar"),
+                            permissions.can(role, "empresa.editar"), self)
+
+        def issue() -> None:
+            self._sales.issue_advance(self._actor, order.id, dlg.value(), dlg.method.currentData())
+            if dlg.default.isChecked():
+                self._sales.set_advance_pct(self._actor, dlg.value())
+        while dlg.exec() == QDialog.DialogCode.Accepted:
+            if self._run(issue, "Factura del adelanto emitida."):
+                break
+
+    def check_records(self) -> None:
+        try:
+            count, problems = self._billing.verify(self._actor)
+        except AppError as exc:
+            QMessageBox.warning(self, "Registro de facturas", str(exc))
+            return
+        if problems:
+            QMessageBox.critical(self, "Registro de facturas",
+                                 "Hay facturas o registros alterados fuera del programa. Haga una copia "
+                                 "de seguridad y consulte con quien mantiene el sistema.\n\n"
+                                 + "\n".join(problems[:15]))
+        else:
+            QMessageBox.information(self, "Registro de facturas",
+                                    f"{count} registros comprobados. Ninguno se ha alterado.")
 
     def export_pdf(self) -> None:
         d = self._selected()
         if not d:
             return
         try:
-            full = self._sales.get(self._actor, d.id)
-            company = self._sales.company_info(self._actor)
-            default = f"{LABELS[d.doc_type]}_{d.full_number or 'borrador'}.pdf"
+            full, company = self._sales.for_pdf(self._actor, d.id)
+            default = f"{full.label}_{d.full_number or 'borrador'}.pdf"
             path, _ = QFileDialog.getSaveFileName(self, "Guardar PDF", default, "PDF (*.pdf)")
             if path:
                 build_document_pdf(full, company, path)

@@ -18,6 +18,7 @@ from tapiceria.services.inventory import InventoryService
 from tapiceria.services.parties import PartiesService
 from tapiceria.services.reports import ReportsService
 from tapiceria.services.sales import SalesService
+from tests.fakes import ADDRESS, fill_company
 
 pytestmark = pytest.mark.integration
 ADMIN = User(1, "admin", "Admin", permissions.ADMIN)
@@ -34,20 +35,23 @@ def env(database):
     with conn.cursor() as cur:
         cur.execute("SET FOREIGN_KEY_CHECKS=0")
         for t in ("payments", "goods_receipt_lines", "goods_receipts", "purchase_order_lines",
-                  "purchase_orders", "suppliers", "sales_document_lines", "sales_documents", "number_series",
+                  "purchase_orders", "suppliers", "billing_records", "invoice_parties", "sales_document_lines",
+                  "sales_documents", "number_series",
                   "stock_movements", "products", "categories", "customers", "audit_log", "users"):
             cur.execute(f"TRUNCATE {t}")
         cur.execute("INSERT INTO users (id, username, full_name, password_hash, role)"
                     " VALUES (1,'admin','Admin','x','administrador')")
+        cur.execute("UPDATE billing_chain SET records=0, last_hash=''")
         cur.execute("SET FOREIGN_KEY_CHECKS=1")
     conn.commit()
     conn.close()
     e = Env()
+    fill_company(lambda: UnitOfWork(database))
     f = e.f = lambda: UnitOfWork(database)
     e.rep = ReportsService(f, today=lambda: TODAY)
     e.sales, e.acc = SalesService(f, today=lambda: TODAY), AccountingService(f, today=lambda: TODAY)
     e.ana = PartiesService(f, "customer").create(
-        ADMIN, Party(name="Ana", tax_id="12345678Z", payment_terms_days=30))
+        ADMIN, Party(name="Ana", tax_id="12345678Z", payment_terms_days=30, **ADDRESS))
     cat = CatalogService(f)
     e.tela = cat.create(ADMIN, Product(reference="T1", name="Tela", unit="m",
                                        sale_price=D("10"), cost_price=D("4")))
