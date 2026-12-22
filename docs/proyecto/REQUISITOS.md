@@ -12,11 +12,15 @@ versión 1.0.0 no se repiten: los cubren sus pruebas.
 |---|---|---|---|
 | P-01 | ¿Estimación directa simplificada o normal? (gestoría) | CON | Simplificada: primero los libros registro |
 | P-02 | ¿IVA trimestral o régimen anual desde 2027? (gestoría) | FIS | Trimestral |
-| P-03 | ¿Cómo se cobra la mano de obra: por horas, por pieza o las dos? | PRE | Las dos |
 | P-04 | ¿Se piden señales al aceptar un encargo? ¿De qué porcentaje? | FAC, TES | Sí, importe libre |
-| P-05 | ¿La tela la pone siempre el taller, o a veces el cliente? | PRE, INV | Las dos |
 | P-06 | ¿Se cobra a clientes con recibo domiciliado? | TES | No; las remesas SEPA quedan al final |
-| P-07 | ¿Se trabaja en uno o en varios ordenadores? | NUC | Uno, con posibilidad de añadir más |
+
+### Respondidas
+| Código | Respuesta | Fecha |
+|---|---|---|
+| P-03 | La mano de obra se cobra por pieza | 22/12/2026 |
+| P-05 | La tela la pone siempre el taller | 22/12/2026 |
+| P-07 | Un ordenador, con posibilidad de añadir más | 22/12/2026 |
 
 ## Fase 1. Núcleo de datos y seguridad
 
@@ -77,15 +81,14 @@ El ERP calcula los importes. La presentación de los modelos la hace la persona 
 |---|---|---|
 | PRE-01 | Metros de tela | Calcula los metros a partir de las piezas, el ancho útil y la repetición del dibujo (ejemplo A) |
 | PRE-02 | Espuma | Calcula el coste con las medidas, la densidad y el precio por kilo o por plancha (ejemplo B) |
-| PRE-03 | Mano de obra y herrajes | Admite horas por tarifa y precio cerrado por pieza |
+| PRE-03 | Mano de obra y herrajes | Cada tipo de pieza tiene su precio de mano de obra, que se puede ajustar en el presupuesto; los herrajes se suman por unidad |
 | PRE-04 | Margen | Muestra coste, margen y precio (ejemplo C); el PDF del cliente nunca enseña el coste ni el margen |
 | PRE-05 | Seguimiento | Lista los presupuestos sin respuesta desde hace más de 15 días (propuesto) |
 | INV-01 | Rollos y lotes | Cada rollo tiene tela, lote, ancho, metros y ubicación; la suma de rollos es la existencia de la tela |
 | INV-02 | Retales | Al cortar, el sobrante se guarda como retal con sus medidas o se descarta como merma |
 | INV-03 | Reserva | Un encargo aceptado reserva tela; lo reservado no aparece como disponible |
-| INV-04 | Tela del cliente | Se guarda identificada, sin valor de existencias, y no se factura como material |
 | OT-01 | Fases | Recepción, desmontaje, estructura, espumado, tapizado, acabado y entrega; se puede omitir alguna con motivo |
-| OT-02 | Tiempos | Se inicia y se detiene un contador por fase, y se corrige a mano dejando constancia |
+| OT-02 | Tiempos | Sirven para conocer el coste real, no para calcular el precio. Se inicia y se detiene un contador por fase, y se corrige a mano dejando constancia |
 | OT-03 | Consumos | El material gastado se descuenta de las existencias una sola vez, aunque después se facture |
 | OT-04 | Tablero | Se ven los encargos por fase y los que superan su fecha prometida |
 | MUE-01 | Ficha del mueble | Cada mueble pertenece a un cliente y muestra sus trabajos anteriores |
@@ -129,4 +132,4 @@ La tela tiene 140 cm de ancho útil y el dibujo se repite cada 32 cm.
 
 ## Fuera de alcance
 
-Nóminas, tienda en línea, presentación automática de impuestos y aplicación móvil.
+Nóminas, tela aportada por el cliente, tienda en línea, presentación automática de impuestos y aplicación móvil.
