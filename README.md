@@ -10,6 +10,8 @@ Todo software libre, sin licencias de pago ni servicios de terceros.
 - [Instalación y puesta en marcha](docs/INSTALACION.md) — servidor, puestos, copias, actualización, atajos
 - [Arquitectura](docs/ARQUITECTURA.md) — capas, estructura de carpetas, esquema de datos, reglas
 - [Dependencias y licencias](docs/LICENCIAS.md)
+- [Requisitos](docs/proyecto/REQUISITOS.md) y [estado del proyecto](docs/proyecto/ESTADO.md) — plan hacia la versión 2.0
+- [Reglas de trabajo](CLAUDE.md)
 
 ## Empezar rápido (desarrollo)
 ```powershell
