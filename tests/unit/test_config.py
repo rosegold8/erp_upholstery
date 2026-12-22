@@ -14,11 +14,11 @@ def ini(tmp_path, text):
 
 def test_configuracion_completa_y_contrasena_con_porcentaje(tmp_path):
     cfg = load_config(ini(tmp_path, "[database]\nhost=10.0.0.5\nport=3307\nname=erp\nuser=u\n"
-                                    "password=abc%def%1\n[backup]\nfolder=D:\\copias\nkeep=7\n"
+                                    f"password=abc%def%1\n[backup]\nfolder={tmp_path / 'copias'}\nkeep=7\n"
                                     "auto_hours=12\nbin_dir=C:\\MariaDB\\bin\n"))
     assert (cfg.db.host, cfg.db.port, cfg.db.name, cfg.db.password) == ("10.0.0.5", 3307, "erp", "abc%def%1")
     assert (cfg.backup_keep, cfg.backup_auto_hours) == (7, 12)
-    assert cfg.backup_folder == Path("D:\\copias") and cfg.backup_bin_dir == Path("C:\\MariaDB\\bin")
+    assert cfg.backup_folder == tmp_path / "copias" and cfg.backup_bin_dir == Path("C:\\MariaDB\\bin")
 
 
 def test_valores_por_defecto_y_limites(tmp_path):
