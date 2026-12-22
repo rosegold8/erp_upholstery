@@ -14,7 +14,7 @@ from tapiceria.services.catalog import CatalogService
 from tapiceria.services.inventory import InventoryService
 from tapiceria.services.parties import PartiesService
 from tapiceria.services.sales import SalesService
-from tests.fakes import FakeUow
+from tests.fakes import ADDRESS, FakeUow, fill_company
 
 ADMIN = User(1, "admin", "Admin", permissions.ADMIN)
 VEND = User(2, "v", "Vendedor", permissions.VENDEDOR)
@@ -29,12 +29,13 @@ class Env:
 def env():
     e = Env()
     e.uow = FakeUow()
+    fill_company(e.uow)
     e.today = [date(2026, 3, 10)]
     e.svc = SalesService(e.uow, today=lambda: e.today[0])
     for u in (ADMIN, VEND, CONTA):
         e.uow.users.rows[u.id] = u
     parties = PartiesService(e.uow, "customer")
-    e.cust = parties.create(ADMIN, Party(name="Ana", tax_id="12345678Z", payment_terms_days=30))
+    e.cust = parties.create(ADMIN, Party(name="Ana", tax_id="12345678Z", payment_terms_days=30, **ADDRESS))
     e.cust_notax = parties.create(ADMIN, Party(name="Sin NIF"))
     cat, inv = CatalogService(e.uow), InventoryService(e.uow)
     e.tela = cat.create(ADMIN, Product(reference="T1", name="Tela", unit="m", sale_price=D("10")))
@@ -151,7 +152,7 @@ def test_fecha_futura_rechazada(env):
 
 def test_factura_grande_exige_nif_del_cliente(env):
     big = new_invoice(env, customer=env.cust_notax, qty="50", price="10")     # 605 €
-    with pytest.raises(ConflictError, match="NIF/CIF"):
+    with pytest.raises(ValidationError, match="NIF, dirección, código postal, población"):
         env.svc.issue(ADMIN, big)
     small = new_invoice(env, customer=env.cust_notax, qty="1", price="10")    # 12,10 €
     assert env.svc.issue(ADMIN, small).status == "emitido"

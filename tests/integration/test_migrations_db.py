@@ -102,7 +102,7 @@ def without(data: dict, *tables) -> dict:
 def test_actualiza_una_1_0_0_sin_perder_filas_ni_importes(old):
     assert state(old) == mg.OLD
     before = snapshot(old)
-    assert [m.number for m in mg.migrate(old, old.backups, ADMIN, FOLDER)] == [2]
+    assert [m.number for m in mg.migrate(old, old.backups, ADMIN, FOLDER)] == [2, 3]
     after = snapshot(old)
     logs = ("backups_log", "audit_log", "settings")          # la copia previa se anota en ellos
     assert without(after, *logs) == without(before, *logs)
@@ -127,9 +127,9 @@ def test_se_puede_iniciar_sesion_antes_de_actualizar(old):
 def test_si_falla_vuelve_al_estado_anterior(old, tmp_path):
     folder = tmp_path / "migrations"
     shutil.copytree(FOLDER, folder)
-    (folder / "0003_rota.sql").write_text("DROP TABLE payments;\nESTO NO ES SQL;\n", encoding="utf-8")
+    (folder / "0004_rota.sql").write_text("DROP TABLE payments;\nESTO NO ES SQL;\n", encoding="utf-8")
     before = snapshot(old)
-    with pytest.raises(AppError, match="(?s)recuperado el estado anterior.*0003"):
+    with pytest.raises(AppError, match="(?s)recuperado el estado anterior.*0004"):
         mg.migrate(old, old.backups, ADMIN, folder)
     assert without(snapshot(old), "backups_log", "audit_log") == without(before, "backups_log", "audit_log")
     assert state(old) == mg.OLD                              # tampoco queda aplicada la 0002
@@ -198,3 +198,26 @@ def test_linea_de_comandos_check_y_migrate(old, monkeypatch, tmp_path, capsys):
     assert cli.main(["migrate"]) == 0 and "0002" in capsys.readouterr().out
     assert cli.main(["migrate"]) == 0 and "ya estaba" in capsys.readouterr().out
     assert cli.main(["check"]) == 0
+
+
+def test_facturas_de_la_1_0_0_quedan_reconstruidas_y_se_pueden_rectificar(old):
+    from datetime import date
+    from decimal import Decimal as D
+    from tapiceria.services.billing import BillingService
+    from tapiceria.services.sales import SalesService
+    from tests.fakes import fill_company
+    execute(old, "UPDATE customers SET address='Calle Vieja 9', postal_code='07003', city='Inca'")
+    mg.migrate(old, old.backups, ADMIN, FOLDER)
+    factory = lambda: UnitOfWork(old)
+    svc = SalesService(factory, today=lambda: date(2026, 6, 1))
+    doc, _ = svc.for_pdf(ADMIN, 1)
+    assert (doc.recipient.address, doc.fiscal_type, doc.issuer) == ("Calle Vieja 9", "F1", None)
+    with factory() as uow, uow.conn.cursor() as cur:
+        cur.execute("SELECT DISTINCT reconstructed AS r FROM invoice_parties")
+        assert [r["r"] for r in cur.fetchall()] == [1]
+    execute(old, "UPDATE customers SET address='Calle Nueva 1'")
+    assert svc.get(ADMIN, 1).recipient.address == "Calle Vieja 9"
+    fill_company(factory)
+    rect = svc.get(ADMIN, svc.rectify(ADMIN, 1, "Error"))
+    assert rect.total == D("121.12") and rect.recipient.address == "Calle Nueva 1"
+    assert BillingService(factory).verify(ADMIN) == (1, [])      # la cadena empieza en esta versión

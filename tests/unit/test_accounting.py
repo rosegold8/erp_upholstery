@@ -18,7 +18,7 @@ from tapiceria.services.inventory import InventoryService
 from tapiceria.services.parties import PartiesService
 from tapiceria.services.purchases import PurchasesService
 from tapiceria.services.sales import SalesService
-from tests.fakes import FakeUow
+from tests.fakes import ADDRESS, FakeUow, fill_company
 
 ADMIN = User(1, "admin", "Admin", permissions.ADMIN)
 VEND = User(2, "v", "Vendedor", permissions.VENDEDOR)
@@ -34,6 +34,7 @@ class Env:
 def env():
     e = Env()
     e.uow = FakeUow()
+    fill_company(e.uow)
     for u in (ADMIN, VEND, ALM, CONTA):
         e.uow.users.rows[u.id] = u
     e.today = [date(2026, 3, 10)]
@@ -41,7 +42,7 @@ def env():
     e.acc = AccountingService(e.uow, today=t)
     e.sales, e.purch = SalesService(e.uow, today=t), PurchasesService(e.uow, today=t)
     e.cust = PartiesService(e.uow, "customer").create(
-        ADMIN, Party(name="Ana", tax_id="12345678Z", payment_terms_days=30))
+        ADMIN, Party(name="Ana", tax_id="12345678Z", payment_terms_days=30, **ADDRESS))
     e.cust2 = PartiesService(e.uow, "customer").create(ADMIN, Party(name="Berta"))
     e.sup = PartiesService(e.uow, "supplier").create(
         ADMIN, Party(name="Telas SA", payment_terms_days=15))

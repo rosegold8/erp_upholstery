@@ -225,6 +225,30 @@ class FakeCompany:
         self._logo = data
 
 
+class FakeBilling:
+    def __init__(self, sales):
+        self._sales, self.fixed, self.rows = sales, {}, []
+
+    def add_party(self, document_id, party, data):
+        assert (document_id, party) not in self.fixed
+        self.fixed[(document_id, party)] = copy.copy(data)
+
+    def parties(self, document_id):
+        return {p: copy.copy(c) for (d, p), c in self.fixed.items() if d == document_id}
+
+    def chain(self, for_update=False):
+        return len(self.rows), self.rows[-1].hash if self.rows else ""
+
+    def append(self, r):
+        self.rows.append(copy.copy(r))
+
+    def records(self):
+        return [copy.copy(r) for r in self.rows]
+
+    def mismatched_documents(self):
+        return []
+
+
 class FakeSeries:
     def __init__(self):
         self.last = {}
@@ -237,6 +261,7 @@ class FakeSeries:
 class FakeSalesRepo:
     def __init__(self, customers):
         self.rows, self._next, self._customers = {}, 1, customers
+        self._line = 0
 
     def _out(self, d):
         d = copy.deepcopy(d)
@@ -279,8 +304,18 @@ class FakeSalesRepo:
     def insert(self, d):
         d = copy.deepcopy(d)
         d.id, self._next = self._next, self._next + 1
+        self._number_lines(d)
         self.rows[d.id] = d
         return d.id
+
+    def _number_lines(self, d):
+        for ln in d.lines:
+            self._line += 1
+            ln.id = self._line
+
+    def rectified_lines(self, invoice_id):
+        return [copy.copy(ln) for d in self.rows.values() for ln in d.lines
+                if d.parent_id == invoice_id and d.doc_type == "rectificativa"]
 
     def replace_draft(self, d):
         cur = self.rows[d.id]
@@ -288,6 +323,7 @@ class FakeSalesRepo:
         for f in ("customer_id", "subtotal", "vat_total", "total", "notes"):
             setattr(cur, f, getattr(d, f))
         cur.lines = copy.deepcopy(d.lines)
+        self._number_lines(cur)
 
     def delete_draft(self, doc_id):
         if self.rows[doc_id].status == "borrador":
@@ -296,11 +332,12 @@ class FakeSalesRepo:
     def set_status(self, doc_id, status):
         self.rows[doc_id].status = status
 
-    def set_issued(self, doc_id, status, series, year, number, issue_date, due_date):
+    def set_issued(self, doc_id, status, series, year, number, issue_date, due_date,
+                   fiscal_type=None):
         d = self.rows[doc_id]
         d.status, d.series, d.year, d.number = status, series, year, number
         d.full_number = format_number(series, year, number)
-        d.issue_date, d.due_date = issue_date, due_date
+        d.issue_date, d.due_date, d.fiscal_type = issue_date, due_date, fiscal_type
         return d.full_number
 
 
@@ -472,10 +509,12 @@ class FakePaymentsRepo:
             if customer_id is not None and d.customer_id != customer_id:
                 continue
             paid = self.paid_for_document(d.id)
-            if d.total - paid > 0:
+            total = d.total - sum((ln.line_subtotal + ln.line_vat
+                                   for ln in self._sales.rectified_lines(d.id)), Decimal("0.00"))
+            if total - paid > 0:
                 c = self._customers.rows[d.customer_id]
                 out.append(OpenItem(d.id, d.full_number, c.id, c.name, d.issue_date, d.due_date,
-                                    d.total, paid))
+                                    total, paid))
         return out
 
     def open_purchases(self, supplier_id=None):
@@ -544,6 +583,7 @@ class FakeUow:
         self.company = FakeCompany()
         self.series = FakeSeries()
         self.sales = FakeSalesRepo(self.customers)
+        self.billing = FakeBilling(self.sales)
         self.purchases = FakePurchasesRepo(self.suppliers, self.products, self.users)
         self.payments = FakePaymentsRepo(self.sales, self.purchases, self.customers,
                                          self.suppliers, self.users)
@@ -560,3 +600,14 @@ class FakeUow:
         if exc_type is not None:
             self.__dict__.update(snap)
         return False
+
+
+# Ficha completa para los clientes de prueba y empresa que ya puede facturar
+ADDRESS = dict(address="Calle Luna 3", postal_code="07002", city="Palma")
+
+
+def fill_company(uow_factory) -> None:
+    with uow_factory() as uow:
+        for k, v in dict(name="Tapicería Ejemplo", tax_id="87654321X", address="Calle Mayor 1",
+                         postal_code="07001", city="Palma").items():
+            uow.settings.set(f"company_{k}", v)

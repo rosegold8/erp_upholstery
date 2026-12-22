@@ -16,6 +16,7 @@ from ..core.errors import ConflictError, NotFoundError, ValidationError
 from ..core.models import User
 from ..domain.accounting import (BalanceRow, OpenItem, Payment, StatementLine, build_statement,
                                  clean_payment)
+from ..domain.tax import compute_totals
 
 
 def _eur(d: Decimal) -> str:
@@ -49,7 +50,8 @@ class AccountingService:
                 if doc.issue_date and pay.paid_on < doc.issue_date:
                     raise ValidationError(
                         f"La fecha del cobro es anterior a la de la factura ({doc.issue_date:%d/%m/%Y}).")
-                pending = doc.total - uow.payments.paid_for_document(doc.id)
+                credited = compute_totals(uow.sales.rectified_lines(doc.id)).total
+                pending = doc.total - credited - uow.payments.paid_for_document(doc.id)
                 if pay.amount > pending:
                     raise ConflictError(
                         f"El cobro ({_eur(pay.amount)}) supera el pendiente de la factura "

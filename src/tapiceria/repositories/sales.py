@@ -82,6 +82,15 @@ class SalesRepository:
             cur.execute(_SELECT + " WHERE d.parent_id=%s", (parent_id,))
             return [SalesDocument.from_row(r) for r in cur.fetchall()]
 
+    def rectified_lines(self, invoice_id: int) -> list[DocLine]:
+        """Líneas de todas las rectificativas de una factura."""
+        with self._conn.cursor() as cur:
+            cur.execute("SELECT l.* FROM sales_document_lines l"
+                        " JOIN sales_documents d ON d.id=l.document_id"
+                        " WHERE d.parent_id=%s AND d.doc_type='rectificativa' ORDER BY l.id",
+                        (invoice_id,))
+            return [DocLine.from_row(r) for r in cur.fetchall()]
+
     def max_issue_date(self, series: str, year: int) -> date | None:
         with self._conn.cursor() as cur:
             cur.execute("SELECT MAX(issue_date) AS d FROM sales_documents"
@@ -107,20 +116,22 @@ class SalesRepository:
         for ln in lines:
             cur.execute(
                 "INSERT INTO sales_document_lines (document_id, line_no, product_id, description,"
-                " quantity, unit_price, discount_pct, vat_rate, line_subtotal, line_vat)"
-                " VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)",
+                " quantity, unit_price, discount_pct, vat_rate, line_subtotal, line_vat,"
+                " source_line_id, advance_id) VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)",
                 (doc_id, ln.line_no, ln.product_id, ln.description, ln.quantity, ln.unit_price,
-                 ln.discount_pct, ln.vat_rate, ln.line_subtotal, ln.line_vat))
+                 ln.discount_pct, ln.vat_rate, ln.line_subtotal, ln.line_vat,
+                 ln.source_line_id, ln.advance_id))
 
     def insert(self, d: SalesDocument) -> int:
         with self._conn.cursor() as cur:
             cur.execute(
                 "INSERT INTO sales_documents (doc_type, status, series, year, number, full_number,"
                 " customer_id, issue_date, due_date, parent_id, subtotal, vat_total, total, notes,"
-                " created_by) VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)",
+                " created_by, is_advance, fiscal_type)"
+                " VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)",
                 (d.doc_type, d.status, d.series, d.year, d.number, d.full_number, d.customer_id,
                  d.issue_date, d.due_date, d.parent_id, d.subtotal, d.vat_total, d.total, d.notes,
-                 d.created_by))
+                 d.created_by, d.is_advance, d.fiscal_type))
             doc_id = cur.lastrowid
             self._insert_lines(cur, doc_id, d.lines)
         return doc_id
@@ -143,13 +154,14 @@ class SalesRepository:
             cur.execute("UPDATE sales_documents SET status=%s WHERE id=%s", (status, doc_id))
 
     def set_issued(self, doc_id: int, status: str, series: str, year: int, number: int,
-                   issue_date: date, due_date: date | None) -> str:
+                   issue_date: date, due_date: date | None, fiscal_type: str | None = None) -> str:
         full = format_number(series, year, number)
         with self._conn.cursor() as cur:
             cur.execute(
                 "UPDATE sales_documents SET status=%s, series=%s, year=%s, number=%s,"
-                " full_number=%s, issue_date=%s, due_date=%s WHERE id=%s",
-                (status, series, year, number, full, issue_date, due_date, doc_id))
+                " full_number=%s, issue_date=%s, due_date=%s, fiscal_type=%s WHERE id=%s",
+                (status, series, year, number, full, issue_date, due_date, fiscal_type,
+                 doc_id))
         return full
 
 

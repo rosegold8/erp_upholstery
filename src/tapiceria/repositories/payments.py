@@ -113,7 +113,9 @@ class PaymentsRepository:
 
     def open_invoices(self, customer_id: int | None = None) -> list[OpenItem]:
         sql = ("SELECT d.id, d.full_number, c.id AS party_id, c.name AS party_name,"
-               " d.issue_date, d.due_date, d.total,"
+               " d.issue_date, d.due_date,"
+               " d.total - COALESCE((SELECT SUM(r.total) FROM sales_documents r"
+               "  WHERE r.parent_id=d.id AND r.doc_type='rectificativa'),0) AS total,"
                " COALESCE((SELECT SUM(p.amount) FROM payments p WHERE p.sales_document_id=d.id"
                "  AND p.direction='cobro' AND p.voided=0),0) AS paid"
                " FROM sales_documents d JOIN customers c ON c.id=d.customer_id"
@@ -122,7 +124,7 @@ class PaymentsRepository:
         if customer_id is not None:
             sql += " AND d.customer_id=%s"
             params.append(customer_id)
-        sql += " HAVING (d.total - paid) > 0 ORDER BY d.due_date, d.id"
+        sql += " HAVING (total - paid) > 0 ORDER BY d.due_date, d.id"
         return [OpenItem(r["id"], r["full_number"], r["party_id"], r["party_name"],
                          r["issue_date"], r["due_date"], r["total"], Decimal(r["paid"]))
                 for r in self._all(sql, params)]

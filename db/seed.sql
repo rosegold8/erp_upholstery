@@ -9,4 +9,6 @@ INSERT INTO settings (k, v) VALUES
   ('company_city', ''),
   ('company_province', ''),
   ('company_email', ''),
+  ('advance_pct', '60'),
   ('allow_negative_stock', '0');
+INSERT INTO billing_chain (id) VALUES (1);

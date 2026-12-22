@@ -11,10 +11,13 @@ from tapiceria.core.models import User
 from tapiceria.domain.party import Party
 from tapiceria.domain.product import Product
 from tapiceria.domain.sales import DocLine, SalesDocument
+from tapiceria.services.accounting import AccountingService
+from tapiceria.services.billing import BillingService
 from tapiceria.services.catalog import CatalogService
 from tapiceria.services.inventory import InventoryService
 from tapiceria.services.parties import PartiesService
 from tapiceria.services.sales import SalesService
+from tests.fakes import ADDRESS, fill_company
 
 pytestmark = pytest.mark.integration
 ADMIN = User(1, "admin", "Admin", permissions.ADMIN)
@@ -30,19 +33,22 @@ def env(database):
     conn = database.connect()
     with conn.cursor() as cur:
         cur.execute("SET FOREIGN_KEY_CHECKS=0")
-        for t in ("payments", "sales_document_lines", "sales_documents", "number_series", "stock_movements",
+        for t in ("payments", "billing_records", "invoice_parties", "sales_document_lines",
+                  "sales_documents", "number_series", "stock_movements",
                   "products", "categories", "customers", "audit_log", "users"):
             cur.execute(f"TRUNCATE {t}")
         cur.execute("INSERT INTO users (id, username, full_name, password_hash, role)"
                     " VALUES (1,'admin','Admin','x','administrador')")
+        cur.execute("UPDATE billing_chain SET records=0, last_hash=''")
         cur.execute("SET FOREIGN_KEY_CHECKS=1")
     conn.commit()
     conn.close()
     e = Env()
+    fill_company(lambda: UnitOfWork(database))
     e.f = lambda: UnitOfWork(database)
     e.svc = SalesService(e.f, today=lambda: TODAY)
     e.cust = PartiesService(e.f, "customer").create(
-        ADMIN, Party(name="Ana", tax_id="12345678Z", payment_terms_days=30))
+        ADMIN, Party(name="Ana", tax_id="12345678Z", payment_terms_days=30, **ADDRESS))
     e.tela = CatalogService(e.f).create(
         ADMIN, Product(reference="T1", name="Tela", unit="m", sale_price=D("10")))
     e.inv = InventoryService(e.f)
@@ -127,3 +133,60 @@ def test_concurrencia_con_fallos_no_deja_huecos(env):
     assert sorted(n for s, n in results if s == "ok") == [1, 2, 3]
     assert sum(1 for s, _ in results if s == "sin_stock") == 4
     assert env.last_number() == 3 and env.stock() == 0
+
+
+# ---------------- registro encadenado y datos fijos (FAC-02, FAC-04, FAC-06, FAC-07) ----------------
+def test_emisiones_y_rectificativas_a_la_vez_forman_una_sola_cadena(env):
+    issued = [env.svc.issue(ADMIN, env.draft("1")).id for _ in range(4)]
+    drafts, errors = [env.draft("1") for _ in range(4)], []
+    barrier = threading.Barrier(8)
+
+    def run(action):
+        barrier.wait()
+        try:
+            action()
+        except Exception as exc:
+            errors.append(exc)
+    threads = [threading.Thread(target=run, args=(lambda d=d: env.svc.issue(ADMIN, d),)) for d in drafts]
+    threads += [threading.Thread(target=run, args=(lambda i=i: env.svc.rectify(ADMIN, i, "x"),)) for i in issued]
+    [t.start() for t in threads]
+    [t.join() for t in threads]
+    assert errors == [] and BillingService(env.f).verify(ADMIN) == (12, [])
+
+
+@pytest.mark.parametrize("sql", [
+    "UPDATE billing_records SET total=1 WHERE id=1",
+    "DELETE FROM billing_records WHERE id=2",
+    "DELETE FROM billing_records WHERE id=3",
+    "UPDATE sales_documents SET subtotal=1, total=5.20 WHERE full_number='F-2026-0002'",
+    "UPDATE sales_document_lines SET line_subtotal=line_subtotal+1",
+])
+def test_detecta_cambios_hechos_directamente_en_la_base(env, sql):
+    for _ in range(3):
+        env.svc.issue(ADMIN, env.draft("1"))
+    assert BillingService(env.f).verify(ADMIN) == (3, [])
+    with env.f() as uow, uow.conn.cursor() as cur:
+        assert cur.execute(sql) > 0
+    assert BillingService(env.f).verify(ADMIN)[1]
+
+
+def test_adelanto_parcial_y_datos_fijos_persistidos(env):
+    from dataclasses import replace
+    did = env.svc.save_draft(ADMIN, SalesDocument("pedido", env.cust, [DocLine("Sofá", D(1), D(500))]))
+    order = env.svc.issue(ADMIN, did)
+    adv = env.svc.issue_advance(ADMIN, order.id, 60, "efectivo")
+    fid = env.svc.convert(ADMIN, order.id)
+    env.svc.save_draft(ADMIN, env.svc.get(ADMIN, fid))
+    final = env.svc.issue(ADMIN, fid)
+    assert (adv.total, final.total) == (D("363.00"), D("242.00"))
+    line = next(ln for ln in final.lines if not ln.advance_id)
+    env.svc.rectify(ADMIN, final.id, "Descuento", {line.id: D("0.1")}, restock=False)    # 50 + 10,50
+    items = AccountingService(env.f).open_invoices(ADMIN)
+    assert [(i.number, i.pending) for i in items] == [("F-2026-0002", D("181.50"))]
+    assert _scalar(env.f, "SELECT balance FROM v_customer_balance WHERE customer_id=%s",
+                   (env.cust,)) == D("181.50")
+    parties = PartiesService(env.f, "customer")
+    parties.update(ADMIN, replace(parties.get(ADMIN, env.cust), address="Otra calle 1"))
+    doc, header = env.svc.for_pdf(ADMIN, final.id)
+    assert (doc.recipient.address, header["company_tax_id"]) == ("Calle Luna 3", "87654321X")
+    assert BillingService(env.f).verify(ADMIN) == (3, [])

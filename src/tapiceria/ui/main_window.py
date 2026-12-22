@@ -12,6 +12,7 @@ from ..core.models import User
 from ..services.accounting import AccountingService
 from ..services.auth import AuthService
 from ..services.backup import BackupService
+from ..services.billing import BillingService
 from ..services.catalog import CatalogService
 from ..services.company import CompanyService
 from ..services.inventory import InventoryService
@@ -66,6 +67,7 @@ class MainWindow(QMainWindow):
         self.setWindowTitle(f"Tapicería ERP {__version__}")
         self.resize(1100, 700)
         self.menu = QListWidget()
+        self.menu.setMinimumWidth(170)
         self.menu.setMaximumWidth(220)
         self.stack = QStackedWidget()
         for title, perm in self.SECTIONS:
@@ -86,7 +88,8 @@ class MainWindow(QMainWindow):
             elif title == "Ventas y facturación" and uow_factory:
                 self.stack.addWidget(SalesView(SalesService(uow_factory),
                                                PartiesService(uow_factory, "customer"),
-                                               CatalogService(uow_factory), user))
+                                               CatalogService(uow_factory),
+                                               BillingService(uow_factory), user))
             elif title == "Compras" and uow_factory:
                 self.stack.addWidget(PurchasesView(PurchasesService(uow_factory),
                                                    PartiesService(uow_factory, "supplier"),
