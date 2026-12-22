@@ -18,19 +18,20 @@ unitarias es un doble en memoria con rollback simulado, así que la lógica se p
 ```
 config/app.example.ini        plantilla de configuración (app.ini real fuera de git)
 db/schema.sql  seed.sql       esquema completo y datos iniciales
+db/migrations/NNNN_tema.sql   cambios del esquema, en orden (una publicada no se edita)
 db/setup_db.sql               crea BD y usuario (una vez, como root)
 docs/                         INSTALACION.md · LICENCIAS.md · ARQUITECTURA.md
 packaging/                    tapiceria.spec (PyInstaller) · build.ps1 / build.sh · licencias · icono
 src/tapiceria/
-├─ main.py · cli.py           aplicación de escritorio · TapiceriaERP-Admin (init-db, check, backup)
-├─ core/                      config, db (conexión + UnitOfWork), errors, models, permissions, security
-├─ domain/                    tax, validators, party, product, stock, sales, purchases, accounting, reports
-├─ repositories/              users, audit, parties, products, stock, sales, purchases, payments, backups
-├─ services/                  auth, parties, catalog, inventory, sales, purchases, accounting, reports, backup
+├─ main.py · cli.py           aplicación de escritorio · TapiceriaERP-Admin (init-db, migrate, check, backup)
+├─ core/                      config, db (conexión + UnitOfWork), errors, models, permissions, security, crypto
+├─ domain/                    tax, validators, party, product, stock, sales, purchases, accounting, reports, company, changes
+├─ repositories/              users, audit, company, parties, products, stock, sales, purchases, payments, backups
+├─ services/                  auth, parties, catalog, inventory, sales, purchases, accounting, reports, backup, company
 ├─ reports/                   document_pdf (facturas) · pdf_report · excel_report (informes)
-├─ tools/init_db.py           instalación inicial
+├─ tools/                     init_db (instalación inicial) · migrations
 └─ ui/                        login, main_window, users/parties/products/inventory/sales/purchases/
-                              accounting/reports/backup _view
+                              accounting/reports/backup/company _view
 tests/unit/                   lógica de negocio sin BD (rápidas)
 tests/integration/            contra MariaDB real: SQL, transacciones, concurrencia, copias reales
 ```
@@ -46,7 +47,9 @@ tests/integration/            contra MariaDB real: SQL, transacciones, concurren
 | 6 | Compras | `purchases` | pedido → recepción parcial/total; recepción atómica con stock y coste |
 | 7 | Contabilidad | `accounting` | cobros/pagos imputados sin exceder lo pendiente; anulación con motivo; extractos |
 | 8 | Informes | `reports` | un `Report` neutro → PDF (ReportLab) y Excel (openpyxl) |
-| 9 | Copias de seguridad | `backup` | mariadb-dump verificado, restauración con copia previa y recuperación |
+| 9 | Copias de seguridad | `backup` | mariadb-dump verificado, restauración con copia previa y recuperación; cifrado opcional |
+| 10 | Empresa | `company` | datos fiscales y logotipo; `get_company(uow)` los da a los documentos |
+| 11 | Migraciones | `tools/migrations` | cada fichero se aplica una vez, con copia previa y vuelta atrás |
 
 ## Reglas que garantiza el diseño
 - **Facturas sin huecos**: el borrador no tiene número. Al emitir, la fila de la serie se bloquea y se incrementa en la
@@ -57,7 +60,16 @@ tests/integration/            contra MariaDB real: SQL, transacciones, concurren
   Probado con hilos concurrentes: nunca hay sobreventa.
 - **Dinero** en `DECIMAL(12,2)`/`Decimal`; redondeo ROUND_HALF_UP por línea; el total es la suma de líneas redondeadas.
 - **Sin borrados** de datos con histórico: baja lógica (`active`) o anulación con motivo.
-- **Auditoría** en `audit_log` de las operaciones importantes (quién, qué, cuándo).
+- **Auditoría** en `audit_log` de las operaciones importantes (quién, qué, cuándo). En datos fiscales, precios e importes, la columna
+  `changes` guarda en JSON `{campo: [anterior, nuevo]}` (`domain/changes.diff`).
+- **Versión del esquema**: `schema_version` guarda las migraciones aplicadas. Una base con tablas y sin ella es de la
+  1.0.0. El programa solo trabaja si coincide con sus ficheros. El inicio de sesión debe funcionar siempre con el esquema
+  anterior, porque quien administra entra antes de actualizar.
+- **Vuelta atrás**: MariaDB confirma cada cambio de estructura al instante; por eso las restauraciones y migraciones van
+  dentro de `BackupService.run_protected` o `_protected`, que copian antes y restauran si algo falla.
+- **Copias cifradas** (`core/crypto.py`): el gzip del volcado se cifra con AES-256-GCM en bloques de 1 MiB numerados, así
+  que se detecta cualquier cambio, recorte o reordenación. La clave (160 bits aleatorios) está en `settings.backup_key`.
+  Si no se puede leer, la copia falla en vez de hacerse sin cifrar.
 - **Mensajes de error en español** (`core/errors.py`) mostrados tal cual al usuario.
 
 ## Esquema de datos (resumen; el SQL completo está en `db/schema.sql`)
@@ -69,7 +81,7 @@ customers ──< sales_documents >── sales_document_lines >── products 
 suppliers ──< purchase_orders ──< purchase_order_lines >── products
    │              └──< goods_receipts ──< goods_receipt_lines
    └──< payments (cobro: customer_id · pago: supplier_id, exactamente uno)
-number_series (serie, año, último número) · settings · backups_log
+number_series (serie, año, último número) · settings · company_logo · schema_version · backups_log
 v_customer_balance · v_supplier_balance   (vistas de saldo)
 ```
 
@@ -78,7 +90,9 @@ v_customer_balance · v_supplier_balance   (vistas de saldo)
 `tapiceria_test` (¡se vacía en cada ejecución!). Cubren cálculo de IVA, stock, numeración sin huecos,
 atomicidad con rollback, concurrencia, copia y restauración reales con `mariadb-dump`.
 
-## Ampliación hacia la versión 2.0 (diseño, aún sin programar)
+## Ampliación hacia la versión 2.0
+La fase 1 (migraciones y empresa) ya está programada. El resto es diseño.
+
 Los códigos remiten a [los requisitos](proyecto/REQUISITOS.md). Los nombres de tablas y servicios son los que deben
 usar los módulos nuevos; si uno cambia, se corrige aquí en el mismo PR.
 
@@ -95,7 +109,7 @@ usar los módulos nuevos; si uno cambia, se corrige aquí en el mismo PR.
 | Módulo | Servicio | Tablas nuevas | Usa | Fase |
 |---|---|---|---|---|
 | Migraciones | `migrations` (en `tools/`) | `schema_version` | `backup` | 1 |
-| Empresa | `company` | usa `settings` | | 1 |
+| Empresa | `company` | `company_logo`; usa `settings` | | 1 |
 | Facturación | `sales` (ampliado) | `invoice_parties`, `billing_records` | `company` | 2 |
 | Gastos | `expenses` | `supplier_invoices`, `supplier_invoice_lines`, `supplier_invoice_orders`, `expense_categories`, `fixed_assets` | `purchases` | 2 |
 | Adjuntos | `attachments` | `attachments` | | 2 |
@@ -114,7 +128,8 @@ dentro de la transacción de quien llama, igual que hoy `apply_movement`.
 ```python
 # Migraciones: cada db/migrations/NNNN_tema.sql se aplica una vez y en orden.
 pending(conn) -> list[Migration]
-migrate(actor, backup_service) -> list[Migration]        # copia previa; si falla, restaura
+migrate(database, backups, actor) -> list[Migration]     # copia previa; si falla, restaura
+run_protected(actor, work, what)                         # BackupService: lo mismo para cualquier operación
 
 # Empresa y facturación
 get_company(uow) -> Company                              # nombre fiscal, NIF, domicilio…
@@ -169,6 +184,6 @@ price_from_margin(cost, margin_pct) -> Decimal
 Quien trabaja en solitario usa el rol de administrador y no nota estos permisos.
 
 ### Orden de las migraciones
-`0001` esquema de la 1.0.0 (se marca como aplicada en las bases existentes) · `0002` versión y empresa ·
+`0001` esquema de la 1.0.0 (se marca como aplicada en las bases existentes) · `0002` empresa y registro de cambios ·
 `0003` datos fijos y huella · `0004` gastos y adjuntos · `0005` parámetros fiscales y contabilidad · `0006` tesorería ·
 `0007` rollos y reservas · `0008` muebles y órdenes de trabajo · `0009` presupuestos de tapicería.

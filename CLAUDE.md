@@ -16,6 +16,7 @@ Antes de empezar una tarea, lea:
 - Una factura emitida no se modifica ni se borra: se rectifica.
 - Los importes, porcentajes y umbrales fiscales llevan fecha de vigencia y no se escriben fijos en el código.
 - El esquema solo cambia con una migración numerada. Una migración publicada no se edita.
+  Cada una actualiza también `db/schema.sql` y `db/seed.sql`, y no puede impedir iniciar sesión antes de aplicarla.
 - Los mensajes al usuario van en español y dicen cómo resolver el problema.
 
 ## Cómo se hace una tarea

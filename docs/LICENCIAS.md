@@ -12,7 +12,8 @@ terceros**. Datos extraídos de los metadatos de los paquetes instalados (versio
 | PyMySQL | 1.2.4 | Conexión a MariaDB | MIT |
 | argon2-cffi | 25.1.0 | Cifrado (hash) de contraseñas | MIT |
 | argon2-cffi-bindings | 26.2.0 | Soporte de argon2-cffi | MIT |
-| cffi | 2.1.1 | Soporte de argon2 | MIT-0 |
+| cryptography | 51.0.1 | Cifrado de las copias de seguridad | Apache-2.0 o BSD-3-Clause |
+| cffi | 2.1.1 | Soporte de argon2 y cryptography | MIT-0 |
 | pycparser | 3.12 | Soporte de cffi | BSD-3-Clause |
 | ReportLab | 5.1.3 | Informes y documentos PDF | BSD |
 | Pillow | 13.0.0 | Imágenes (requerido por ReportLab) | MIT-CMU (HPND) |
