@@ -1,6 +1,6 @@
 # Requisitos y criterios de aceptación
 
-Estado: **borrador pendiente de aprobación**.
+Estado: **aprobados el 22/12/2026**.
 
 Cada requisito tiene un código que se cita en las ramas, las pruebas y los PR. «Propuesto» señala un valor elegido
 como punto de partida que se confirma con el uso real del taller. Los requisitos de los módulos ya terminados en la

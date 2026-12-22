@@ -25,9 +25,10 @@ packaging/                    tapiceria.spec (PyInstaller) · build.ps1 / build.
 src/tapiceria/
 ├─ main.py · cli.py           aplicación de escritorio · TapiceriaERP-Admin (init-db, migrate, check, backup)
 ├─ core/                      config, db (conexión + UnitOfWork), errors, models, permissions, security, crypto
-├─ domain/                    tax, validators, party, product, stock, sales, purchases, accounting, reports, company, changes
-├─ repositories/              users, audit, company, parties, products, stock, sales, purchases, payments, backups
-├─ services/                  auth, parties, catalog, inventory, sales, purchases, accounting, reports, backup, company
+├─ domain/                    tax, validators, party, product, stock, sales, purchases, accounting, reports, company, changes,
+│                             billing
+├─ repositories/              users, audit, company, billing, parties, products, stock, sales, purchases, payments, backups
+├─ services/                  auth, parties, catalog, inventory, sales, billing, purchases, accounting, reports, backup, company
 ├─ reports/                   document_pdf (facturas) · pdf_report · excel_report (informes)
 ├─ tools/                     init_db (instalación inicial) · migrations
 └─ ui/                        login, main_window, users/parties/products/inventory/sales/purchases/
@@ -43,12 +44,13 @@ tests/integration/            contra MariaDB real: SQL, transacciones, concurren
 | 2 | Clientes y proveedores | `parties` | NIF/CIF/NIE validados, código automático, baja lógica |
 | 3 | Catálogo | `catalog` | IVA 0/4/10/21, productos y servicios, categorías |
 | 4 | Inventario | `inventory` | `apply_movement` es la única vía para tocar el stock; libro de movimientos |
-| 5 | Ventas y facturación | `sales` | presupuesto → pedido → factura; rectificativas; numeración sin huecos |
+| 5 | Ventas y facturación | `sales` | presupuesto → pedido → factura; rectificativas parciales; adelantos; numeración sin huecos |
 | 6 | Compras | `purchases` | pedido → recepción parcial/total; recepción atómica con stock y coste |
 | 7 | Contabilidad | `accounting` | cobros/pagos imputados sin exceder lo pendiente; anulación con motivo; extractos |
 | 8 | Informes | `reports` | un `Report` neutro → PDF (ReportLab) y Excel (openpyxl) |
 | 9 | Copias de seguridad | `backup` | mariadb-dump verificado, restauración con copia previa y recuperación; cifrado opcional |
 | 10 | Empresa | `company` | datos fiscales y logotipo; `get_company(uow)` los da a los documentos |
+| 12 | Registro de facturas | `billing` | datos fijos al emitir y huella encadenada; `BillingService.verify` busca alteraciones |
 | 11 | Migraciones | `tools/migrations` | cada fichero se aplica una vez, con copia previa y vuelta atrás |
 
 ## Reglas que garantiza el diseño
@@ -91,7 +93,7 @@ v_customer_balance · v_supplier_balance   (vistas de saldo)
 atomicidad con rollback, concurrencia, copia y restauración reales con `mariadb-dump`.
 
 ## Ampliación hacia la versión 2.0
-La fase 1 (migraciones y empresa) ya está programada. El resto es diseño.
+La fase 1 y la facturación de la fase 2 ya están programadas. El resto es diseño.
 
 Los códigos remiten a [los requisitos](proyecto/REQUISITOS.md). Los nombres de tablas y servicios son los que deben
 usar los módulos nuevos; si uno cambia, se corrige aquí en el mismo PR.
@@ -110,7 +112,7 @@ usar los módulos nuevos; si uno cambia, se corrige aquí en el mismo PR.
 |---|---|---|---|---|
 | Migraciones | `migrations` (en `tools/`) | `schema_version` | `backup` | 1 |
 | Empresa | `company` | `company_logo`; usa `settings` | | 1 |
-| Facturación | `sales` (ampliado) | `invoice_parties`, `billing_records` | `company` | 2 |
+| Facturación | `sales` (ampliado), `billing` | `invoice_parties`, `billing_records`, `billing_chain` | `company` | 2 |
 | Gastos | `expenses` | `supplier_invoices`, `supplier_invoice_lines`, `supplier_invoice_orders`, `expense_categories`, `fixed_assets` | `purchases` | 2 |
 | Adjuntos | `attachments` | `attachments` | | 2 |
 | Contabilidad | `ledger` | `accounts`, `journal_entries`, `journal_lines`, `fiscal_periods` | `sales`, `expenses`, `payments` | 3 |
@@ -133,9 +135,11 @@ run_protected(actor, work, what)                         # BackupService: lo mis
 
 # Empresa y facturación
 get_company(uow) -> Company                              # nombre fiscal, NIF, domicilio…
-freeze_parties(uow, document_id)                         # al emitir: copia emisor y cliente
-append_billing_record(uow, document_id, kind) -> str     # kind: alta | anulacion; devuelve la huella
-rectify(actor, invoice_id, lines, reason, restock) -> int    # lines: {id de línea: cantidad}
+freeze_parties(uow, document_id, issuer, customer)       # al emitir: copia emisor y cliente
+append_billing_record(uow, doc, issuer, kind, now) -> str    # kind: alta | anulacion; devuelve la huella
+rectify(actor, invoice_id, reason, quantities, restock) -> int   # quantities: {id de línea: cantidad}; None = todo
+issue_advance(actor, order_id, pct, method) -> SalesDocument     # con method, registra también el cobro
+for_pdf(actor, doc_id) -> (SalesDocument, cabecera)      # lo emitido, con sus datos fijos
 
 # Gastos
 vat_deductible(uow, date_from, date_to) -> list[(tipo, base, cuota)]
@@ -157,12 +161,20 @@ price_from_margin(cost, margin_pct) -> Decimal
 
 ### Reglas nuevas
 - **Datos fijos al emitir** (FAC-02): el PDF de una factura emitida se genera desde `invoice_parties`, no desde la
-  ficha del cliente. Las facturas emitidas con la 1.0.0 se copian con los datos actuales durante la migración y quedan
-  marcadas como «reconstruidas», porque los originales no se guardaron.
+  ficha del cliente. El logotipo no se fija. Las facturas emitidas con versiones anteriores a la 1.2.0 se copian con los datos actuales durante la migración y quedan
+  marcadas como «reconstruidas», porque los originales no se guardaron; no entran en la cadena de huellas.
+- **Factura completa o simplificada** (FAC-03): `fiscal_type` es F1, F2, R1 o R5. Una y otra van en series separadas
+  (`F`/`FS`, `R`/`RS`), como exige el [RD 1619/2012, art. 7.1.a](https://www.boe.es/eli/es/rd/2012/11/30/1619). El límite
+  de 400 € se compara con el pedido entero, no con cada adelanto.
+- **Rectificativas** (FAC-04): cada línea guarda en `source_line_id` la que rectifica. Su importe es la diferencia entre
+  acumulados, así que la suma de parciales coincide al céntimo. Se guardan en positivo y restan en informes, PDF y registro.
 - **Adelantos** (FAC-06): el adelanto es una factura de la serie normal, vinculada al pedido y sin movimiento de
-  existencias. La factura final lleva una línea negativa por cada tipo de IVA ya facturado.
-- **Huella encadenada** (FAC-07): se calcula en la misma transacción que asigna el número, con la última huella
-  bloqueada. `billing_records` solo admite altas: el usuario de la aplicación no tendrá permiso para modificar ni borrar.
+  existencias. La factura final lleva una línea negativa por cada tipo de IVA ya facturado, con `advance_id`. El servicio
+  las recalcula al guardar y al emitir. Un adelanto ya descontado no se rectifica antes que su factura final.
+- **Huella encadenada** (FAC-07): se calcula en la misma transacción que asigna el número, con la fila de
+  `billing_chain` bloqueada, y es siempre lo último de la transacción. El repositorio no tiene funciones para modificar ni
+  borrar registros. No se quita el permiso en MariaDB porque restaurar una copia lo necesita: un cambio hecho por fuera se
+  detecta, no se impide.
 - **El material sale una sola vez** (OT-03): si una factura procede de una orden de trabajo, su emisión no mueve las
   existencias de las líneas que esa orden ya consumió.
 - **Rollos** (INV-01): `products.stock` sigue siendo el total y `stock_lots` lo reparte. `apply_movement` actualiza los
@@ -185,5 +197,5 @@ Quien trabaja en solitario usa el rol de administrador y no nota estos permisos.
 
 ### Orden de las migraciones
 `0001` esquema de la 1.0.0 (se marca como aplicada en las bases existentes) · `0002` empresa y registro de cambios ·
-`0003` datos fijos y huella · `0004` gastos y adjuntos · `0005` parámetros fiscales y contabilidad · `0006` tesorería ·
+`0003` facturación (datos fijos, adelantos, rectificativas y huella) · `0004` gastos y adjuntos · `0005` parámetros fiscales y contabilidad · `0006` tesorería ·
 `0007` rollos y reservas · `0008` muebles y órdenes de trabajo · `0009` presupuestos de tapicería.

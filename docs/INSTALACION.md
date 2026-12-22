@@ -84,7 +84,7 @@ Ejecute `TapiceriaERP-Setup-<versión>.exe` (pide permisos de administrador; ins
 3. Crea `config\app.ini` con esos datos, los accesos directos (menú Inicio y escritorio) y la entrada en *Aplicaciones instaladas*. En el menú Inicio hay un acceso **«Comprobar la instalación»** que ejecuta `check`.
 4. La carpeta `backups` queda con permiso de escritura para los usuarios del equipo; `config\app.ini` solo lo modifica un administrador.
 
-**Actualizar:** ejecute el instalador nuevo encima; **conserva** `config\app.ini` y `backups` (no vuelve a preguntar la conexión). Después actualice la base de datos (apartado 8).
+**Actualizar:** ejecute el instalador nuevo encima; **conserva** `config\app.ini` y `backups` (no vuelve a preguntar la conexión). Después actualice la base de datos (apartado 9).
 **Desinstalar:** *Aplicaciones instaladas* → Tapicería ERP. Borra el programa pero **conserva** `config\app.ini` y `backups` (sus datos).
 
 **Instalación silenciosa** (varios PCs, sin ventanas; el parámetro `/D=` debe ir el último):
@@ -137,7 +137,20 @@ Una copia sin cifrar contiene todos sus datos y los de sus clientes, y la puede 
   programa le pedirá la clave.
 - El cifrado protege los ficheros de copia. La base de datos del servidor no va cifrada: proteja también ese equipo.
 
-## 8. Actualizar a una versión nueva
+## 8. Facturar
+- **Antes de la primera factura**, complete *Datos de la empresa*: sin nombre, NIF y domicilio no se emite ninguna.
+- **Datos del cliente**: por encima de 400 € (IVA incluido) hacen falta su NIF y su domicilio. Por debajo, si faltan, el
+  programa avisa y emite una factura **simplificada**, con su propia serie (`FS`).
+- **Adelanto**: emita el pedido, selecciónelo y pulse *Facturar adelanto…*. Se propone el 60 % del total. La factura final
+  del pedido lo descuenta sola.
+- **Devolución o error**: *Rectificar factura…* permite rectificar todo o solo una cantidad de cada línea, y elegir si el
+  material vuelve al almacén.
+- **Comprobar registro de facturas** avisa si alguien ha alterado una factura desde fuera del programa.
+- Los datos de una factura emitida no cambian aunque después modifique la ficha del cliente o de la empresa.
+
+El programa no envía facturas a la Agencia Tributaria. Consulte con su gestoría antes de emitir las primeras.
+
+## 9. Actualizar a una versión nueva
 1. Que todos cierren la aplicación y haga una copia manual.
 2. En el servidor, ejecute el instalador nuevo o sustituya la carpeta de la aplicación **conservando `config\app.ini`**.
 3. Abra el programa y entre como administrador: si hace falta, le propondrá **actualizar la base de datos**. También
@@ -149,7 +162,7 @@ Una copia sin cifrar contiene todos sus datos y los de sus clientes, y la puede 
 Desde la 1.1.0, el programa no deja trabajar si su versión y la de la base de datos no coinciden. **La 1.0.0 no hace esa
 comprobación**: actualice todos los equipos antes de volver a usarlos.
 
-## 9. Generar el ejecutable desde el código
+## 10. Generar el ejecutable desde el código
 ```powershell
 git clone https://github.com/rosegold8/upholstery.git ; cd upholstery
 python -m venv .venv
@@ -179,7 +192,7 @@ pytest                                    # pruebas unitarias (sin base de datos
 $env:TAPICERIA_TEST_PASSWORD = "..."; pytest   # + integración contra la BD tapiceria_test (¡se vacía!)
 ```
 
-## 10. Atajos de teclado
+## 11. Atajos de teclado
 | Atajo | Acción |
 |---|---|
 | Ctrl+N / Ctrl+E / Supr | Nuevo / editar / dar de baja o eliminar borrador |
@@ -192,7 +205,7 @@ $env:TAPICERIA_TEST_PASSWORD = "..."; pytest   # + integración contra la BD tap
 | F9 · Ins | Generar informe · añadir línea |
 | Ctrl+Q | Salir |
 
-## 11. Problemas frecuentes
+## 12. Problemas frecuentes
 | Síntoma | Causa y solución |
 |---|---|
 | «No se puede conectar con la base de datos» | Servicio MariaDB parado, IP/puerto erróneos, `bind-address` sin cambiar o cortafuegos cerrado |
@@ -201,6 +214,7 @@ $env:TAPICERIA_TEST_PASSWORD = "..."; pytest   # + integración contra la BD tap
 | «La base de datos es de una versión anterior» | Entre como administrador y acepte la actualización, o ejecute `TapiceriaERP-Admin migrate` |
 | «La base de datos es de una versión más nueva» | Instale en ese equipo la última versión del programa |
 | «Esta copia se cifró con otra clave» | Use la clave que estaba activa cuando se hizo esa copia |
+| «Faltan datos de su empresa» o «Falta en la ficha de…» al emitir | Complete los datos que indica el mensaje y vuelva a emitir |
 | Las copias no se hacen en un PC | Normal si `auto_hours = 0`; actívelo solo en el servidor |
 | «Ya hay una copia o restauración en curso» | Otra en marcha; si se quedó colgada, espere 30 min (el bloqueo caduca) o borre `.backup.lock` de la carpeta de copias |
 | El instalador/compilador dice «No space left on device» | Libere espacio en `C:` o use `-TempDir` con otra unidad |
