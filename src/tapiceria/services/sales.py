@@ -150,18 +150,18 @@ class SalesService:
         order = parent if parent and parent.doc_type == "pedido" else None
         if order and order.status != "emitido":
             raise ConflictError(f"El pedido {order.full_number} ya está facturado o anulado.")
+        changed = None
         if not doc.is_advance:
             updated = self._with_deductions(uow, doc)
             if updated.lines != doc.lines:              # se rectificó un adelanto tras hacer el borrador
-                uow.sales.replace_draft(updated)
-                doc = updated
+                changed = doc = updated
             if any(base < 0 for base, _ in compute_totals(doc.lines).breakdown.values()):
                 raise ConflictError("Los adelantos ya facturados superan el importe de esta factura. "
                                     "Rectifique antes el adelanto que sobra.")
         ftype = invoice_type(self._operation_total(doc, order), recipient)
         series = SERIES["factura"] if ftype == COMPLETE else SIMPLIFIED_SERIES["factura"]
         full = self._assign_number(uow, doc, series, when,
-                                   add_days(when, customer.payment_terms_days), ftype)
+                                   add_days(when, customer.payment_terms_days), ftype, changed)
         freeze_parties(uow, doc.id, issuer, recipient)
         self._move_stock(uow, actor, doc.lines, "salida", doc.id, f"Factura {full}")
         if order and not doc.is_advance:
@@ -362,6 +362,8 @@ class SalesService:
             full = format_number(series, when.year, number)
             rect = replace(rect, status="emitido", series=series, year=when.year, number=number,
                            full_number=full, issue_date=when, fiscal_type=ftype)
+            if restock:
+                self._lock_products(uow, rect.lines)
             rect.id = rect_id = uow.sales.insert(rect)
             freeze_parties(uow, rect_id, issuer, recipient)
             if restock:
@@ -389,10 +391,15 @@ class SalesService:
 
     # ---------- utilidades internas ----------
     def _assign_number(self, uow, doc: SalesDocument, series: str, when: date, due: date | None,
-                       fiscal_type: str | None = None) -> str:
+                       fiscal_type: str | None = None,
+                       changed: SalesDocument | None = None) -> str:
+        """`changed`: borrador con líneas recalculadas, que se guarda antes de numerarlo."""
         number = uow.series.next_number(series, when.year)     # bloquea la serie
         if doc.doc_type in FISCAL_TYPES:
             self._check_chronology(uow, series, when)
+        if changed:
+            self._lock_products(uow, changed.lines)
+            uow.sales.replace_draft(changed)
         return uow.sales.set_issued(doc.id, "emitido", series, when.year, number, when, due,
                                     fiscal_type)
 
@@ -403,6 +410,14 @@ class SalesService:
             raise ConflictError(
                 f"La fecha {when:%d/%m/%Y} es anterior a la de la última factura emitida "
                 f"({last:%d/%m/%Y}): la numeración debe seguir el orden cronológico.")
+
+    @staticmethod
+    def _lock_products(uow, lines: list[DocLine]) -> None:
+        """Guardar una línea bloquea su producto en modo compartido y mover existencias, en exclusivo.
+        Se pide el exclusivo desde el principio: si no, dos operaciones a la vez se interbloquean.
+        Orden de bloqueo de toda la aplicación: documento, serie, productos y cadena de registros."""
+        for product_id in sorted({ln.product_id for ln in lines if ln.product_id is not None}):
+            uow.products.get(product_id, for_update=True)
 
     @staticmethod
     def _move_stock(uow, actor: User, lines: list[DocLine], movement: str, doc_id: int,
