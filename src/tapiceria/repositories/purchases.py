@@ -4,9 +4,12 @@ from __future__ import annotations
 from datetime import date
 from decimal import Decimal
 
-from ..domain.purchases import GoodsReceipt, PurchaseLine, PurchaseOrder
+from ..domain.purchases import GoodsReceipt, PurchaseLine, PurchaseOrder, SupplierPrice
 
-_SELECT = ("SELECT o.*, s.name AS supplier_name FROM purchase_orders o"
+_SELECT = ("SELECT o.*, s.name AS supplier_name,"
+           " (SELECT GROUP_CONCAT(COALESCE(i.number,'(sin número)') ORDER BY i.id SEPARATOR ', ')"
+           "   FROM supplier_invoice_orders x JOIN supplier_invoices i ON i.id=x.invoice_id AND i.voided=0"
+           "   WHERE x.order_id=o.id) AS invoices FROM purchase_orders o"
            " JOIN suppliers s ON s.id = o.supplier_id")
 
 
@@ -58,6 +61,19 @@ class PurchasesRepository:
         with self._conn.cursor() as cur:
             cur.execute(sql, params)
             return [PurchaseOrder.from_row(r) for r in cur.fetchall()]
+
+    def latest_prices(self, product_id: int) -> list[SupplierPrice]:
+        """Último precio de cada proveedor, del más barato al más caro."""
+        with self._conn.cursor() as cur:
+            cur.execute(
+                "SELECT * FROM (SELECT s.name, l.unit_cost, o.order_date, o.number,"
+                " ROW_NUMBER() OVER (PARTITION BY o.supplier_id ORDER BY o.order_date DESC, l.id DESC) AS n"
+                " FROM purchase_order_lines l JOIN purchase_orders o ON o.id=l.order_id"
+                " JOIN suppliers s ON s.id=o.supplier_id"
+                " WHERE l.product_id=%s AND o.status IN ('enviado','parcial','recibido')) t"
+                " WHERE n=1 ORDER BY unit_cost, order_date DESC, name", (product_id,))
+            return [SupplierPrice(r["name"], r["unit_cost"], r["order_date"], r["number"])
+                    for r in cur.fetchall()]
 
     def list_receipts(self, order_id: int) -> list[GoodsReceipt]:
         out: list[GoodsReceipt] = []

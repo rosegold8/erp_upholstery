@@ -57,6 +57,7 @@ class PurchaseOrder:
     due_date: date | None = None
     created_by: int = 0
     supplier_name: str | None = None
+    invoices: str | None = None           # facturas recibidas que lo incluyen
     id: int | None = None
 
     @property
@@ -71,7 +72,16 @@ class PurchaseOrder:
             vat_total=r["vat_total"], total=r["total"], received_total=r["received_total"],
             notes=r["notes"], supplier_invoice_ref=r["supplier_invoice_ref"],
             due_date=r["due_date"], created_by=r["created_by"],
-            supplier_name=r.get("supplier_name"))
+            supplier_name=r.get("supplier_name"), invoices=r.get("invoices"))
+
+
+@dataclass
+class SupplierPrice:
+    """Último precio de un material en un proveedor."""
+    supplier_name: str
+    unit_cost: Decimal
+    order_date: date
+    order_number: str
 
 
 @dataclass

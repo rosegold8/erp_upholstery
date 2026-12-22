@@ -63,15 +63,28 @@ class AccountingService:
 
     def register_payment(self, actor: User, supplier_id: int, amount, method: str,
                          paid_on: date | None = None, purchase_order_id: int | None = None,
-                         notes: str | None = None) -> int:
-        """Pago a un proveedor, imputado a un pedido recibido o a cuenta."""
+                         notes: str | None = None, supplier_invoice_id: int | None = None) -> int:
+        """Pago a un proveedor: de una factura recibida, de un pedido aún sin factura o a cuenta."""
         permissions.require(actor.role, "contabilidad.editar")
         pay = clean_payment(Payment("pago", amount, method, paid_on or self._today(),
                                     supplier_id=supplier_id, purchase_order_id=purchase_order_id,
+                                    supplier_invoice_id=supplier_invoice_id,
                                     notes=notes, user_id=actor.id), self._today())
         with self._uow() as uow:
-            if uow.suppliers.get(supplier_id) is None:
+            # Se bloquea antes que la factura, en el mismo orden que al registrarla
+            if uow.suppliers.get(supplier_id, for_update=True) is None:
                 raise ValidationError("El proveedor no existe.")
+            if supplier_invoice_id is not None:
+                if purchase_order_id is not None:
+                    raise ValidationError("Impute el pago a la factura o al pedido, no a los dos.")
+                inv = uow.expenses.get(supplier_invoice_id, for_update=True)
+                if inv is None or inv.supplier_id != supplier_id:
+                    raise ValidationError("La factura no existe o no es de ese proveedor.")
+                if inv.voided:
+                    raise ConflictError("La factura está anulada: no se puede pagar.")
+                if pay.amount > inv.pending:
+                    raise ConflictError(f"El pago ({_eur(pay.amount)}) supera lo pendiente de la factura "
+                                        f"{inv.display_number} ({_eur(inv.pending)}).")
             if purchase_order_id is not None:
                 order = uow.purchases.get(purchase_order_id, for_update=True)
                 if order is None or order.supplier_id != supplier_id:
@@ -79,6 +92,10 @@ class AccountingService:
                 if order.status not in ("parcial", "recibido"):
                     raise ConflictError("El pedido aún no tiene mercancía recibida: "
                                         "no hay nada que pagar.")
+                invoice = uow.expenses.invoice_for_order(order.id)
+                if invoice:
+                    raise ConflictError(f"El pedido {order.number} ya está en la factura {invoice}. "
+                                        "Actualice la lista e impute el pago a esa factura.")
                 pending = order.received_total - uow.payments.paid_for_order(order.id)
                 if pay.amount > pending:
                     raise ConflictError(
@@ -86,7 +103,8 @@ class AccountingService:
                         f"{order.number} ({_eur(pending)}).")
             pid = uow.payments.insert(pay)
             uow.audit.log(actor.id, "pago", "payments", pid,
-                          f"{_eur(pay.amount)} proveedor={supplier_id} pedido={purchase_order_id}")
+                          f"{_eur(pay.amount)} proveedor={supplier_id} pedido={purchase_order_id}"
+                          f" factura={supplier_invoice_id}")
         return pid
 
     def void_payment(self, actor: User, payment_id: int, reason: str) -> None:
