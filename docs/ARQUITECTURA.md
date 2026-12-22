@@ -144,6 +144,8 @@ price_from_margin(cost, margin_pct) -> Decimal
 - **Datos fijos al emitir** (FAC-02): el PDF de una factura emitida se genera desde `invoice_parties`, no desde la
   ficha del cliente. Las facturas emitidas con la 1.0.0 se copian con los datos actuales durante la migración y quedan
   marcadas como «reconstruidas», porque los originales no se guardaron.
+- **Adelantos** (FAC-06): el adelanto es una factura de la serie normal, vinculada al pedido y sin movimiento de
+  existencias. La factura final lleva una línea negativa por cada tipo de IVA ya facturado.
 - **Huella encadenada** (FAC-07): se calcula en la misma transacción que asigna el número, con la última huella
   bloqueada. `billing_records` solo admite altas: el usuario de la aplicación no tendrá permiso para modificar ni borrar.
 - **El material sale una sola vez** (OT-03): si una factura procede de una orden de trabajo, su emisión no mueve las

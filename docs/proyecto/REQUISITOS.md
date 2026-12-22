@@ -12,13 +12,13 @@ versión 1.0.0 no se repiten: los cubren sus pruebas.
 |---|---|---|---|
 | P-01 | ¿Estimación directa simplificada o normal? (gestoría) | CON | Simplificada: primero los libros registro |
 | P-02 | ¿IVA trimestral o régimen anual desde 2027? (gestoría) | FIS | Trimestral |
-| P-04 | ¿Se piden señales al aceptar un encargo? ¿De qué porcentaje? | FAC, TES | Sí, importe libre |
 | P-06 | ¿Se cobra a clientes con recibo domiciliado? | TES | No; las remesas SEPA quedan al final |
 
 ### Respondidas
 | Código | Respuesta | Fecha |
 |---|---|---|
 | P-03 | La mano de obra se cobra por pieza | 22/12/2026 |
+| P-04 | Se cobra un adelanto del 60 % al aceptar el encargo y el resto después | 22/12/2026 |
 | P-05 | La tela la pone siempre el taller | 22/12/2026 |
 | P-07 | Un ordenador, con posibilidad de añadir más | 22/12/2026 |
 
@@ -45,7 +45,7 @@ versión 1.0.0 no se repiten: los cubren sus pruebas.
 | FAC-03 | Control antes de emitir | No se emite una factura si faltan datos fiscales obligatorios, y se dice cuáles |
 | FAC-04 | Rectificativa parcial | Una factura de 3 sillas se rectifica por 1; la suma de rectificativas nunca supera lo facturado |
 | FAC-05 | Rectificativa sin devolución de material | Al rectificar se elige si el material vuelve al almacén |
-| FAC-06 | Señales | Una señal se factura o se registra según indique la gestoría y se descuenta en la factura final sin duplicar IVA |
+| FAC-06 | Adelantos | Al cobrar el adelanto se emite su factura con IVA, y la factura final lo descuenta sin duplicar base ni cuota (ejemplo D). El programa propone el 60 % del total con IVA; el porcentaje se cambia en los ajustes y en cada encargo |
 | FAC-07 | Registro de facturación encadenado | Cada factura y anulación genera un registro con huella SHA-256 que incluye la anterior; alterar uno se detecta |
 | FAC-08 | Preparación para Veri\*Factu | La huella coincide con los ejemplos oficiales de la Agencia Tributaria y el PDF reserva sitio para el QR |
 | GAS-01 | Facturas recibidas | Se registra número del proveedor, fecha, bases y cuotas por tipo, y se vincula a cero, uno o varios pedidos |
@@ -97,7 +97,7 @@ El ERP calcula los importes. La presentación de los modelos la hace la persona 
 
 ### Ejemplos de cálculo
 
-Los importes no llevan IVA. Son casos inventados que se sustituirán por encargos reales.
+Los importes no llevan IVA, salvo en el ejemplo D. Son casos inventados que se sustituirán por encargos reales.
 
 **A. Tela con dibujo.** Una silla necesita 2 piezas de 60 cm de alto y 65 cm de ancho, márgenes de costura incluidos.
 La tela tiene 140 cm de ancho útil y el dibujo se repite cada 32 cm.
@@ -112,6 +112,13 @@ La tela tiene 140 cm de ancho útil y el dibujo se repite cada 32 cm.
 **C. Margen sobre el precio.** Un encargo cuesta 300,00 € y se busca un margen del 40 % sobre el precio de venta.
 - Precio: 300,00 / (1 − 0,40) = **500,00 €**. El margen es de 200,00 €.
 - No es lo mismo que recargar un 40 % sobre el coste, que daría 420,00 €. El programa muestra siempre cuál usa.
+
+**D. Adelanto del 60 %.** Un encargo de 500,00 € más 21 % de IVA suma 605,00 €.
+- Factura del adelanto: 605,00 × 60 % = **363,00 €**, con base 300,00 € e IVA 63,00 €.
+- Factura final: base 500,00 − 300,00 = 200,00 €, IVA 105,00 − 63,00 = 42,00 €, a pagar **242,00 €**.
+- Las dos facturas suman 605,00 €. El IVA del adelanto corresponde al trimestre en que se cobra.
+- Normativa: el IVA se devenga [al cobrar el anticipo](https://sede.agenciatributaria.gob.es/Sede/iva/calculo-iva-repercutido-clientes/que-momento-tengo-que-repercutir-iva.html)
+  y hay que [expedir factura](https://sede.agenciatributaria.gob.es/Sede/iva/facturacion-registro/facturacion-iva/obligacion-facturar.html).
 
 ## Fase 5. Entrega de la versión 2.0
 

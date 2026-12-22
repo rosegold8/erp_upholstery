@@ -35,6 +35,7 @@ Una fase se cierra cuando pasan todas las pruebas, no quedan fallos graves y se 
 |---|---|
 | 22/12/2026 | Seguir con MariaDB; se descarta SQLite |
 | 22/12/2026 | Mano de obra por pieza, tela siempre del taller y un ordenador ampliable |
+| 22/12/2026 | Adelanto del 60 % al aceptar el encargo, con su propia factura |
 | 22/12/2026 | Los gastos y las facturas recibidas van antes que la contabilidad |
 
 Las preguntas abiertas están en [REQUISITOS.md](REQUISITOS.md#preguntas-abiertas).
