@@ -13,6 +13,7 @@ from PySide6.QtWidgets import (QAbstractItemView, QDialog, QDialogButtonBox, QFi
                                QVBoxLayout, QWidget)
 
 from ..core import crypto
+from ..core.branding import APP_NAME
 from ..core.errors import AppError
 from ..core.models import User
 from ..services.backup import BackupInfo, BackupService
@@ -149,7 +150,7 @@ class RecoveryKeyDialog(QDialog):
         if not path:
             return
         try:
-            Path(path).write_text("Clave de recuperación de las copias de Tapicería ERP\n\n"
+            Path(path).write_text(f"Clave de recuperación de las copias de {APP_NAME}\n\n"
                                   f"{self._key}\n\nNo la guarde en la misma carpeta que las copias.\n",
                                   encoding="utf-8")
         except OSError as exc:

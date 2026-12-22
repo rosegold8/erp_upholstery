@@ -14,6 +14,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from ..core import permissions
+from ..core.branding import APP_NAME
 from ..core.config import base_dir
 from ..core.db import Database
 from ..core.errors import AppError, ConflictError
@@ -87,7 +88,7 @@ def state(conn, folder: Path | None = None) -> str:
 
 
 NEWER_MESSAGE = ("La base de datos es de una versión más nueva que este programa. "
-                 "Instale en este equipo la última versión de Tapicería ERP.")
+                 f"Instale en este equipo la última versión de {APP_NAME}.")
 EMPTY_MESSAGE = ("La base de datos todavía no tiene tablas. Ejecute «TapiceriaERP-Admin init-db» "
                  "para crearlas.")
 OLD_MESSAGE = ("La base de datos es de una versión anterior y hay que actualizarla. Inicie sesión "
