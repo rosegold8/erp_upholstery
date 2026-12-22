@@ -7,12 +7,15 @@ Seguridad y robustez:
   y pasa la verificación (CRC de gzip + marca «Dump completed»): nunca queda una copia a medias.
 - Antes de restaurar se hace una copia `pre-restore`; si la restauración falla, se recupera
   automáticamente el estado anterior.
+- Con el cifrado activado las copias se guardan como `.sql.gz.enc` (ver core/crypto.py). La clave
+  está en la base de datos y quien administra guarda otra copia fuera del equipo.
 - Un fichero de bloqueo evita que dos equipos copien/restauren a la vez.
 """
 from __future__ import annotations
 
 import glob
 import gzip
+import io
 import os
 import re
 import shutil
@@ -20,24 +23,26 @@ import subprocess
 import sys
 import tempfile
 import time
+import zlib
 from contextlib import contextmanager
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 from pathlib import Path
 from typing import Callable
 
-from ..core import permissions
+from ..core import crypto, permissions
 from ..core.config import DbConfig
 from ..core.db import Database
 from ..core.errors import AppError, ConflictError, ValidationError
 from ..core.models import User
 
-FILE_RE = re.compile(r"^tapiceria_(\d{8})_(\d{6})_(auto|manual|pre-restore)\.sql\.gz$")
-KIND_LABELS = {"auto": "Automática", "manual": "Manual", "pre-restore": "Previa a restauración"}
+FILE_RE = re.compile(r"^tapiceria_(\d{8})_(\d{6})_(auto|manual|pre-restore)\.sql\.gz(\.enc)?$")
+KIND_LABELS = {"auto": "Automática", "manual": "Manual", "pre-restore": "Previa a restaurar o actualizar"}
 PRE_RESTORE_KEEP = 5
 LOCK_NAME = ".backup.lock"
 LOCK_STALE_SECONDS = 30 * 60
 _CHUNK = 1 << 20
+_KEY_SETTING = "backup_key"
 _NO_WINDOW = getattr(subprocess, "CREATE_NO_WINDOW", 0) if sys.platform == "win32" else 0
 
 
@@ -53,8 +58,16 @@ class BackupInfo:
         return self.path.name
 
     @property
+    def encrypted(self) -> bool:
+        return self.path.suffix == ".enc"
+
+    @property
     def kind_label(self) -> str:
         return KIND_LABELS[self.kind]
+
+
+class RecoveryKeyNeeded(ValidationError):
+    """La copia está cifrada con una clave que este equipo no tiene: hay que pedirla."""
 
 
 def find_tool(names: tuple[str, ...], bin_dir: Path | None = None) -> Path:
@@ -115,6 +128,77 @@ class BackupService:
     def last_backup(self, kinds: tuple[str, ...] = ("auto", "manual")) -> BackupInfo | None:
         return next((b for b in self.list_backups() if b.kind in kinds), None)
 
+    # ================================================================ cifrado
+    def _key(self) -> str | None:
+        """Clave activa o None si el cifrado está desactivado. Si no se puede leer, falla:
+        nunca se hace una copia sin cifrar por un error al consultar la clave."""
+        if self._uow is None:
+            return None
+        with self._uow() as uow:
+            return uow.settings.get(_KEY_SETTING) or None
+
+    def encryption_enabled(self) -> bool:
+        return self._key() is not None
+
+    def recovery_key(self, actor: User) -> str:
+        permissions.require(actor.role, "copias.gestionar")
+        key = self._key()
+        if key is None:
+            raise ConflictError("Las copias no están cifradas: no hay clave de recuperación.")
+        with self._uow() as uow:
+            uow.audit.log(actor.id, "copias_ver_clave", "backups")
+        return key
+
+    def enable_encryption(self, actor: User, key: str, last_groups: str) -> None:
+        """Activa el cifrado. `last_groups`: los dos últimos grupos, tecleados por la persona
+        a partir de la clave que ha guardado, para comprobar que realmente la tiene."""
+        permissions.require(actor.role, "copias.gestionar")
+        crypto.parse_key(key)
+        typed = re.sub(r"[\s\-]", "", last_groups or "").upper()
+        if typed != key.replace("-", "")[-8:]:
+            raise ValidationError("Los dos últimos grupos no coinciden con la clave. "
+                                  "Compruebe que la ha guardado bien.")
+        with self._uow() as uow:
+            if uow.settings.get(_KEY_SETTING):
+                raise ConflictError("El cifrado de las copias ya está activado.")
+            uow.settings.set(_KEY_SETTING, key)
+            uow.audit.log(actor.id, "copias_cifrado_activado", "backups")
+
+    def _open(self, path: Path, key: str | None):
+        """Lector del SQL de una copia, cifrada o no."""
+        if not crypto.is_encrypted(path):
+            return gzip.open(path, "rb")
+        candidates = [k for k in (key, self._stored_key()) if k]
+        for k in candidates:
+            source = open(path, "rb")
+            try:
+                reader = crypto.EncryptedReader(source, k)
+            except crypto.CryptoError:
+                source.close()
+                if key and k == candidates[-1]:
+                    raise
+                continue
+            return gzip.GzipFile(fileobj=io.BufferedReader(reader, _CHUNK), mode="rb")
+        raise RecoveryKeyNeeded("Esta copia está cifrada con una clave que este equipo no tiene. "
+                                "Escriba su clave de recuperación.")
+
+    def needs_key(self, path: Path | str) -> bool:
+        """True si para leer la copia hay que pedir la clave de recuperación."""
+        try:
+            self._open(Path(path), None).close()
+        except RecoveryKeyNeeded:
+            return True
+        except (AppError, OSError):
+            pass                       # lo explicará la verificación al restaurar
+        return False
+
+    def _stored_key(self) -> str | None:
+        """Clave activa para leer copias; si la base no responde, se pedirá a la persona."""
+        try:
+            return self._key()
+        except Exception:
+            return None
+
     # ================================================================ crear
     def create_backup(self, actor: User, kind: str = "manual") -> BackupInfo:
         permissions.require(actor.role, "copias.gestionar")
@@ -156,10 +240,12 @@ class BackupService:
         """Crea la copia. Debe llamarse con el bloqueo adquirido."""
         self.folder.mkdir(parents=True, exist_ok=True)
         stamp = self._now()
-        dest = self.folder / f"tapiceria_{stamp:%Y%m%d_%H%M%S}_{kind}.sql.gz"
+        key = self._key()
+        ext = ".sql.gz.enc" if key else ".sql.gz"
+        dest = self.folder / f"tapiceria_{stamp:%Y%m%d_%H%M%S}_{kind}{ext}"
         while dest.exists():           # dos copias en el mismo segundo
             stamp += timedelta(seconds=1)
-            dest = self.folder / f"tapiceria_{stamp:%Y%m%d_%H%M%S}_{kind}.sql.gz"
+            dest = self.folder / f"tapiceria_{stamp:%Y%m%d_%H%M%S}_{kind}{ext}"
         part = dest.with_name(dest.name + ".part")
         tmp = Path(tempfile.mkdtemp(prefix="tapiceria_bk_"))
         try:
@@ -169,12 +255,16 @@ class BackupService:
             with open(err_file, "wb") as err, \
                     subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=err,
                                      creationflags=_NO_WINDOW) as proc:
-                with gzip.open(part, "wb", compresslevel=6) as gz:
-                    shutil.copyfileobj(proc.stdout, gz, _CHUNK)
+                with open(part, "wb") as raw:
+                    sink = crypto.EncryptedWriter(raw, key) if key else raw
+                    with gzip.GzipFile(fileobj=sink, mode="wb", compresslevel=6) as gz:
+                        shutil.copyfileobj(proc.stdout, gz, _CHUNK)
+                    if key:
+                        sink.close()                    # escribe el último bloque
                 code = proc.wait()
             if code != 0:
                 raise AppError("La copia de seguridad ha fallado: " + self._read_err(err_file))
-            self.verify_backup(part)
+            self.verify_backup(part, key)
             os.replace(part, dest)
         except Exception as exc:
             self._log(dest, kind, False, actor, str(exc))
@@ -189,14 +279,14 @@ class BackupService:
         return info
 
     # ================================================================ verificar
-    def verify_backup(self, path: Path | str) -> None:
+    def verify_backup(self, path: Path | str, key: str | None = None) -> None:
         """Comprueba que el fichero es una copia completa de este programa. Lanza AppError si no."""
         path = Path(path)
         if not path.is_file():
             raise ValidationError("El fichero de copia no existe.")
         has_users = completed = False
         try:
-            with gzip.open(path, "rb") as gz:      # lee todo: gzip valida el CRC al final
+            with self._open(path, key) as gz:      # lee todo: gzip valida el CRC al final
                 tail = b""
                 for chunk in iter(lambda: gz.read(_CHUNK), b""):
                     data = tail + chunk
@@ -204,7 +294,7 @@ class BackupService:
                         has_users = True
                     tail = data[-200:]
                 completed = b"-- Dump completed" in tail
-        except (OSError, EOFError) as exc:
+        except (OSError, EOFError, zlib.error) as exc:
             raise ValidationError(f"El fichero está dañado o incompleto: {exc}") from exc
         if not has_users:
             raise ValidationError("El fichero no parece una copia de Tapicería ERP.")
@@ -212,32 +302,50 @@ class BackupService:
             raise ValidationError("La copia está incompleta (el volcado no terminó correctamente).")
 
     # ================================================================ restaurar
-    def restore_backup(self, actor: User, path: Path | str) -> BackupInfo:
+    def restore_backup(self, actor: User, path: Path | str, key: str | None = None) -> BackupInfo:
         """Restaura la base de datos desde una copia. Devuelve la copia de seguridad previa.
         Todos los demás usuarios deben tener la aplicación cerrada."""
         permissions.require(actor.role, "copias.gestionar")
         path = Path(path)
-        self.verify_backup(path)
+        self.verify_backup(path, key)
         with self._lock():
-            safety = self._create("pre-restore", actor)
-            try:
+            active = self._key()
+
+            def work() -> None:
                 self._drop_all_objects()
-                self._run_restore(path)
-            except Exception as exc:
-                detail = str(exc)
-                try:                                   # volver al estado anterior
-                    self._drop_all_objects()
-                    self._run_restore(safety.path)
-                except Exception as exc2:
-                    raise AppError(
-                        "La restauración ha fallado y tampoco se ha podido recuperar el estado "
-                        f"anterior. Contacte con el administrador. Copia previa: {safety.path}. "
-                        f"Detalle: {detail} / {exc2}") from exc
-                raise AppError("La restauración ha fallado; se ha recuperado el estado anterior "
-                               f"de la base de datos. Detalle: {detail}") from exc
+                self._run_restore(path, key or active)
+                if active:                 # una copia antigua no debe desactivar el cifrado
+                    with self._uow() as uow:
+                        uow.settings.set(_KEY_SETTING, active)
+            safety, _ = self._protected(actor, work, "La restauración", active)
             self._log(path, "pre-restore", True, actor, f"restaurada {path.name}")
             self._apply_retention()
         return safety
+
+    def run_protected(self, actor: User | None, work: Callable, what: str):
+        """Copia previa, `work()` y, si falla, vuelta al estado anterior. Devuelve su resultado."""
+        with self._lock():
+            _, result = self._protected(actor, work, what, self._key())
+            self._apply_retention()
+        return result
+
+    def _protected(self, actor: User | None, work: Callable, what: str, key: str | None):
+        safety = self._create("pre-restore", actor)
+        try:
+            result = work()
+        except Exception as exc:
+            detail = str(exc)
+            try:                                   # volver al estado anterior
+                self._drop_all_objects()
+                self._run_restore(safety.path, key)
+            except Exception as exc2:
+                raise AppError(
+                    f"{what} ha fallado y tampoco se ha podido recuperar el estado "
+                    f"anterior. Contacte con el administrador. Copia previa: {safety.path}. "
+                    f"Detalle: {detail} / {exc2}") from exc
+            raise AppError(f"{what} ha fallado; se ha recuperado el estado anterior "
+                           f"de la base de datos. Detalle: {detail}") from exc
+        return safety, result
 
     def _drop_all_objects(self) -> None:
         conn = Database(self._cfg).connect()
@@ -254,7 +362,7 @@ class BackupService:
         finally:
             conn.close()
 
-    def _run_restore(self, path: Path) -> None:
+    def _run_restore(self, path: Path, key: str | None = None) -> None:
         tmp = Path(tempfile.mkdtemp(prefix="tapiceria_rs_"))
         try:
             cnf = self._write_cnf(tmp)
@@ -264,7 +372,7 @@ class BackupService:
                                      stdout=subprocess.DEVNULL, stderr=err,
                                      creationflags=_NO_WINDOW) as proc:
                 try:
-                    with gzip.open(path, "rb") as gz:
+                    with self._open(path, key) as gz:
                         shutil.copyfileobj(gz, proc.stdin, _CHUNK)
                     proc.stdin.close()
                 except (BrokenPipeError, OSError):
@@ -304,6 +412,10 @@ class BackupService:
             f.write("[client]\n")
             f.write(f"host={_cnf_quote(self._cfg.host)}\nport={int(self._cfg.port)}\n")
             f.write(f"user={_cnf_quote(self._cfg.user)}\npassword={_cnf_quote(self._cfg.password)}\n")
+            # Las herramientas 11.4 o posteriores exigen TLS verificado y fallan con un servidor que
+            # no lo ofrece. La aplicación ya se conecta sin exigirlo; «loose» evita el error en las
+            # versiones que no conocen la opción.
+            f.write("loose-ssl-verify-server-cert=0\n")
         return cnf
 
     @staticmethod

@@ -1,5 +1,12 @@
 -- Esquema ERP Tapiceria. MariaDB 10.6+, InnoDB, utf8mb4.
+-- Estado final tras todas las migraciones (db/migrations). Todo cambio se hace en los dos sitios.
 -- Importante: no usar punto y coma dentro de comentarios (el inicializador divide por ;).
+
+CREATE TABLE schema_version (
+  number INT PRIMARY KEY,
+  name VARCHAR(120) NOT NULL,
+  applied_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP
+) ENGINE=InnoDB;
 
 CREATE TABLE users (
   id INT AUTO_INCREMENT PRIMARY KEY,
@@ -22,6 +29,7 @@ CREATE TABLE audit_log (
   entity VARCHAR(40) NULL,
   entity_id BIGINT NULL,
   detail TEXT NULL,
+  changes MEDIUMTEXT NULL,
   created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
   FOREIGN KEY (user_id) REFERENCES users(id),
   INDEX (created_at)
@@ -230,6 +238,11 @@ CREATE TABLE payments (
 CREATE TABLE settings (
   k VARCHAR(60) PRIMARY KEY,
   v VARCHAR(255) NOT NULL
+) ENGINE=InnoDB;
+
+CREATE TABLE company_logo (
+  id TINYINT PRIMARY KEY DEFAULT 1 CHECK (id = 1),
+  data MEDIUMBLOB NOT NULL
 ) ENGINE=InnoDB;
 
 CREATE TABLE backups_log (

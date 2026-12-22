@@ -16,9 +16,9 @@ QT_EXCLUDES = ["PySide6.QtWebEngineCore", "PySide6.QtWebEngineWidgets", "PySide6
                "PySide6.QtQuick", "PySide6.Qt3DCore", "PySide6.QtMultimedia", "PySide6.QtCharts"]
 
 gui = Analysis([str(ROOT / "packaging" / "run_gui.py")], pathex=[str(SRC)],
-               hiddenimports=["pymysql", "argon2", "openpyxl"], excludes=COMMON_EXCLUDES + QT_EXCLUDES)
+               hiddenimports=["pymysql", "argon2", "cryptography", "openpyxl"], excludes=COMMON_EXCLUDES + QT_EXCLUDES)
 cli = Analysis([str(ROOT / "packaging" / "run_admin.py")], pathex=[str(SRC)],
-               hiddenimports=["pymysql", "argon2"],
+               hiddenimports=["pymysql", "argon2", "cryptography"],
                excludes=COMMON_EXCLUDES + ["PySide6", "shiboken6", "reportlab", "openpyxl", "PIL"])
 
 pyz_gui, pyz_cli = PYZ(gui.pure), PYZ(cli.pure)

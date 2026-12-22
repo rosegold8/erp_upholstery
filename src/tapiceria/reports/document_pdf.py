@@ -1,13 +1,15 @@
 """PDF de presupuesto / pedido / factura con ReportLab (BSD)."""
 from __future__ import annotations
 
+import io
 from pathlib import Path
+from xml.sax.saxutils import escape
 
 from reportlab.lib import colors
 from reportlab.lib.pagesizes import A4
 from reportlab.lib.styles import ParagraphStyle, getSampleStyleSheet
 from reportlab.lib.units import mm
-from reportlab.platypus import Paragraph, SimpleDocTemplate, Spacer, Table, TableStyle
+from reportlab.platypus import Image, Paragraph, SimpleDocTemplate, Spacer, Table, TableStyle
 
 from ..domain.sales import LABELS, SalesDocument
 from ..domain.tax import compute_totals
@@ -21,6 +23,15 @@ def qty(d) -> str:
     return (f"{d:.3f}".rstrip("0").rstrip(".") or "0").replace(".", ",")
 
 
+def _logo(png: bytes) -> Image:
+    """Logotipo ajustado a 50 × 25 mm sin deformarlo."""
+    img = Image(io.BytesIO(png))
+    scale = min(50 * mm / img.imageWidth, 25 * mm / img.imageHeight)
+    img.drawWidth, img.drawHeight = img.imageWidth * scale, img.imageHeight * scale
+    img.hAlign = "RIGHT"
+    return img
+
+
 def build_document_pdf(doc: SalesDocument, company: dict, path: str | Path) -> Path:
     path = Path(path)
     styles = getSampleStyleSheet()
@@ -30,11 +41,20 @@ def build_document_pdf(doc: SalesDocument, company: dict, path: str | Path) -> P
                             topMargin=16 * mm, bottomMargin=16 * mm,
                             title=f"{LABELS[doc.doc_type]} {doc.display_number}")
     story = []
-    head = [Paragraph(f"<b>{company.get('company_name') or 'Tapicería'}</b>", styles["Heading3"])]
-    for k in ("company_tax_id", "company_address", "company_phone"):
+    head = [Paragraph(f"<b>{escape(company.get('company_name') or 'Tapicería')}</b>", styles["Heading3"])]
+    if company.get("company_tax_id"):
+        head.append(Paragraph(f"NIF: {escape(company['company_tax_id'])}", small))
+    for k in ("company_address", "company_place", "company_phone", "company_email"):
         if company.get(k):
-            head.append(Paragraph(company[k], small))
-    story += head
+            head.append(Paragraph(escape(company[k]), small))
+    if company.get("company_logo"):
+        story.append(Table([[head, _logo(company["company_logo"])]], colWidths=[119 * mm, 55 * mm],
+                           style=[("VALIGN", (0, 0), (-1, -1), "TOP"),
+                                  ("ALIGN", (1, 0), (1, 0), "RIGHT"),
+                                  ("LEFTPADDING", (0, 0), (0, 0), 0),
+                                  ("RIGHTPADDING", (1, 0), (1, 0), 0)]))
+    else:
+        story += head
     story.append(Spacer(1, 6 * mm))
     story.append(Paragraph(f"{LABELS[doc.doc_type].upper()} {doc.display_number}", title))
     info = []
@@ -47,7 +67,7 @@ def build_document_pdf(doc: SalesDocument, company: dict, path: str | Path) -> P
     if info:
         story.append(Paragraph(" &nbsp;·&nbsp; ".join(info), styles["Normal"]))
     story.append(Spacer(1, 5 * mm))
-    cust = f"<b>Cliente:</b> {doc.customer_name or ''}"
+    cust = f"<b>Cliente:</b> {escape(doc.customer_name or '')}"
     if doc.customer_tax_id:
         cust += f" &nbsp; NIF/CIF: {doc.customer_tax_id}"
     story.append(Paragraph(cust, styles["Normal"]))
@@ -55,7 +75,7 @@ def build_document_pdf(doc: SalesDocument, company: dict, path: str | Path) -> P
 
     rows = [["Descripción", "Cant.", "Precio", "Dto.", "IVA", "Importe"]]
     for ln in doc.lines:
-        rows.append([Paragraph(ln.description, small), qty(ln.quantity), money(ln.unit_price),
+        rows.append([Paragraph(escape(ln.description), small), qty(ln.quantity), money(ln.unit_price),
                      f"{ln.discount_pct:.0f} %" if ln.discount_pct else "",
                      f"{ln.vat_rate:.0f} %", money(ln.line_subtotal)])
     table = Table(rows, colWidths=[78 * mm, 18 * mm, 24 * mm, 14 * mm, 14 * mm, 26 * mm],
@@ -87,6 +107,6 @@ def build_document_pdf(doc: SalesDocument, company: dict, path: str | Path) -> P
     story.append(Table([[b, tot]], colWidths=[100 * mm, 70 * mm],
                        style=[("VALIGN", (0, 0), (-1, -1), "TOP")]))
     if doc.notes:
-        story += [Spacer(1, 6 * mm), Paragraph(f"<b>Notas:</b> {doc.notes}", small)]
+        story += [Spacer(1, 6 * mm), Paragraph(f"<b>Notas:</b> {escape(doc.notes)}", small)]
     pdf.build(story)
     return path

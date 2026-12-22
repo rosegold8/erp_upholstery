@@ -5,4 +5,8 @@ INSERT INTO settings (k, v) VALUES
   ('company_tax_id', ''),
   ('company_address', ''),
   ('company_phone', ''),
+  ('company_postal_code', ''),
+  ('company_city', ''),
+  ('company_province', ''),
+  ('company_email', ''),
   ('allow_negative_stock', '0');

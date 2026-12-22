@@ -71,6 +71,10 @@ Todo debe salir `[ OK ]`. Un `[AVISO]` sobre `mariadb-dump` significa que ese eq
 Instalación desatendida: defina `TAPICERIA_ADMIN_USER`, `TAPICERIA_ADMIN_NAME` y `TAPICERIA_ADMIN_PASSWORD`
 antes de ejecutar `init-db`.
 
+Después entre como administrador y:
+1. Rellene **Datos de la empresa** (nombre fiscal, NIF, domicilio y logotipo): aparecen en presupuestos y facturas.
+2. Active el cifrado de las copias (apartado 7).
+
 ## 6. Instalar en los puestos de los usuarios
 
 ### Con el instalador (recomendado)
@@ -80,7 +84,7 @@ Ejecute `TapiceriaERP-Setup-<versión>.exe` (pide permisos de administrador; ins
 3. Crea `config\app.ini` con esos datos, los accesos directos (menú Inicio y escritorio) y la entrada en *Aplicaciones instaladas*. En el menú Inicio hay un acceso **«Comprobar la instalación»** que ejecuta `check`.
 4. La carpeta `backups` queda con permiso de escritura para los usuarios del equipo; `config\app.ini` solo lo modifica un administrador.
 
-**Actualizar:** ejecute el instalador nuevo encima; **conserva** `config\app.ini` y `backups` (no vuelve a preguntar la conexión).
+**Actualizar:** ejecute el instalador nuevo encima; **conserva** `config\app.ini` y `backups` (no vuelve a preguntar la conexión). Después actualice la base de datos (apartado 8).
 **Desinstalar:** *Aplicaciones instaladas* → Tapicería ERP. Borra el programa pero **conserva** `config\app.ini` y `backups` (sus datos).
 
 **Instalación silenciosa** (varios PCs, sin ventanas; el parámetro `/D=` debe ir el último):
@@ -100,14 +104,14 @@ Sin `/DBPASS=` en una instalación nueva se cancela con código de salida 3. Des
 
 | Rol | Puede |
 |---|---|
-| Administrador | Todo, incluidos usuarios, rectificar facturas y copias de seguridad |
+| Administrador | Todo, incluidos datos de la empresa, usuarios, actualizar la base de datos, rectificar facturas y copias de seguridad |
 | Vendedor | Clientes, catálogo (consulta), existencias (consulta), presupuestos, pedidos y facturas |
 | Almacén | Productos, inventario, proveedores y compras |
 | Contabilidad | Cobros, pagos, saldos, informes; consulta de ventas y compras; rectificar facturas |
 
 ## 7. Copias de seguridad y restauración
 - **Automáticas**: el programa copia al arrancar, cada 15 minutos si toca y al cerrar, si `auto_hours > 0`
-  (solo en el servidor). Se conservan las últimas `keep`; las manuales y las 5 previas a una restauración se tratan aparte.
+  (solo en el servidor). Se conservan las últimas `keep`; las manuales y las 5 previas a una restauración o actualización se tratan aparte.
 - **Manual**: *Copias de seguridad → Crear copia ahora* (solo administrador).
 - **Programada sin abrir la aplicación** (Programador de tareas de Windows, a diario a las 23:00):
   ```
@@ -117,13 +121,33 @@ Sin `/DBPASS=` en una instalación nueva se cancela con código de salida 3. Des
 - **Cópielas fuera del servidor** (disco externo, NAS, otra oficina). Una copia en el mismo disco no protege de un fallo del disco.
 - **Restaurar**: pida que **todos cierren la aplicación** → *Copias de seguridad → Restaurar la seleccionada…* →
   escriba `RESTAURAR`. Antes se guarda el estado actual (copia «previa a restauración») y, si algo falla, se recupera solo.
-  Al terminar, la aplicación se cierra y hay que iniciar sesión de nuevo.
+  Al terminar, la aplicación se cierra y hay que iniciar sesión de nuevo. Si la copia es de una versión anterior, el
+  programa pedirá actualizar la base al volver a entrar.
+
+### Cifrar las copias (recomendado)
+Una copia sin cifrar contiene todos sus datos y los de sus clientes, y la puede leer quien la consiga.
+1. *Copias de seguridad → Cifrado…* muestra su **clave de recuperación** (9 grupos de 4 caracteres).
+2. Guárdela **fuera del equipo**: en papel, en un gestor de contraseñas o en una memoria USB. No la deje junto a las copias.
+3. Escriba los dos últimos grupos para confirmar que la tiene. Desde entonces, las copias acaban en `.sql.gz.enc`.
+
+- **Sin la clave, una copia cifrada es irrecuperable** si el equipo se estropea. Mientras el programa funcione, puede
+  volver a verla con el mismo botón.
+- Las copias anteriores siguen sin cifrar: bórrelas cuando ya no las necesite.
+- **Restaurar en otro equipo**: instale el programa, ejecute `init-db`, entre y use *Restaurar desde archivo…*; el
+  programa le pedirá la clave.
+- El cifrado protege los ficheros de copia. La base de datos del servidor no va cifrada: proteja también ese equipo.
 
 ## 8. Actualizar a una versión nueva
 1. Que todos cierren la aplicación y haga una copia manual.
-2. Sustituya la carpeta de la aplicación **conservando `config\app.ini`**.
-3. Si la versión cambia el esquema de datos, sus instrucciones y scripts de migración se publicarán en `db\migrations`.
-4. `TapiceriaERP-Admin.exe check`.
+2. En el servidor, ejecute el instalador nuevo o sustituya la carpeta de la aplicación **conservando `config\app.ini`**.
+3. Abra el programa y entre como administrador: si hace falta, le propondrá **actualizar la base de datos**. También
+   puede ejecutar `TapiceriaERP-Admin.exe migrate`.
+   Antes se hace una copia (necesita `mariadb-dump`). Si algo falla, se recupera el estado anterior y se explica el motivo.
+4. Actualice el programa en los demás equipos.
+5. `TapiceriaERP-Admin.exe check`.
+
+Desde la 1.1.0, el programa no deja trabajar si su versión y la de la base de datos no coinciden. **La 1.0.0 no hace esa
+comprobación**: actualice todos los equipos antes de volver a usarlos.
 
 ## 9. Generar el ejecutable desde el código
 ```powershell
@@ -174,6 +198,9 @@ $env:TAPICERIA_TEST_PASSWORD = "..."; pytest   # + integración contra la BD tap
 | «No se puede conectar con la base de datos» | Servicio MariaDB parado, IP/puerto erróneos, `bind-address` sin cambiar o cortafuegos cerrado |
 | «Access denied» | Usuario/contraseña de `app.ini` distintos de los de `setup_db.sql`, o el usuario no admite el equipo (`@'192.168.1.%'`) |
 | «No se encuentra mariadb-dump» | Instale MariaDB en ese equipo o ponga `bin_dir` en `[backup]` |
+| «La base de datos es de una versión anterior» | Entre como administrador y acepte la actualización, o ejecute `TapiceriaERP-Admin migrate` |
+| «La base de datos es de una versión más nueva» | Instale en ese equipo la última versión del programa |
+| «Esta copia se cifró con otra clave» | Use la clave que estaba activa cuando se hizo esa copia |
 | Las copias no se hacen en un PC | Normal si `auto_hours = 0`; actívelo solo en el servidor |
 | «Ya hay una copia o restauración en curso» | Otra en marcha; si se quedó colgada, espere 30 min (el bloqueo caduca) o borre `.backup.lock` de la carpeta de copias |
 | El instalador/compilador dice «No space left on device» | Libere espacio en `C:` o use `-TempDir` con otra unidad |

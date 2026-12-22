@@ -10,9 +10,30 @@ import pytest
 
 from tapiceria.core.config import DbConfig
 from tapiceria.core.db import Database
-from tapiceria.tools.init_db import run_script
+from tapiceria.tools.migrations import create_schema
 
 ROOT = Path(__file__).resolve().parents[2]
+
+
+def empty_database(db: Database) -> None:
+    conn = db.connect()
+    with conn.cursor() as cur:
+        cur.execute("SET FOREIGN_KEY_CHECKS=0")
+        cur.execute("SELECT table_name AS t, table_type AS ty FROM information_schema.tables "
+                    "WHERE table_schema=DATABASE()")
+        for r in cur.fetchall():
+            kind = "VIEW" if r["ty"] == "VIEW" else "TABLE"
+            cur.execute(f"DROP {kind} IF EXISTS `{r['t']}`")
+        cur.execute("SET FOREIGN_KEY_CHECKS=1")
+    conn.commit()
+    conn.close()
+
+
+def rebuild(db: Database) -> None:
+    empty_database(db)
+    conn = db.connect()
+    create_schema(conn, ROOT)
+    conn.close()
 
 
 @pytest.fixture(scope="session")
@@ -29,17 +50,5 @@ def database():
     )
     assert cfg.name.endswith("_test"), "Por seguridad la BD de pruebas debe acabar en _test"
     db = Database(cfg)
-    conn = db.connect()
-    with conn.cursor() as cur:
-        cur.execute("SET FOREIGN_KEY_CHECKS=0")
-        cur.execute("SELECT table_name AS t, table_type AS ty FROM information_schema.tables "
-                    "WHERE table_schema=DATABASE()")
-        for r in cur.fetchall():
-            kind = "VIEW" if r["ty"] == "VIEW" else "TABLE"
-            cur.execute(f"DROP {kind} IF EXISTS `{r['t']}`")
-        cur.execute("SET FOREIGN_KEY_CHECKS=1")
-    conn.commit()
-    run_script(conn, ROOT / "db" / "schema.sql")
-    run_script(conn, ROOT / "db" / "seed.sql")
-    conn.close()
+    rebuild(db)
     return db

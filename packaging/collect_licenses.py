@@ -14,7 +14,7 @@ from pathlib import Path
 from packaging.requirements import Requirement
 from packaging.utils import canonicalize_name
 
-RUNTIME_ROOTS = ["PySide6-Essentials", "PyMySQL", "argon2-cffi", "reportlab", "openpyxl"]
+RUNTIME_ROOTS = ["PySide6-Essentials", "PyMySQL", "argon2-cffi", "cryptography", "reportlab", "openpyxl"]
 
 
 def runtime_distributions() -> dict[str, metadata.Distribution]:

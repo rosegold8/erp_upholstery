@@ -19,9 +19,11 @@ from typing import Callable
 from ..core import permissions
 from ..core.errors import ConflictError, NotFoundError, ValidationError
 from ..core.models import User
+from ..domain.changes import diff
 from ..domain.sales import (FISCAL_TYPES, LABELS, SERIES, SIMPLIFIED_INVOICE_LIMIT, DocLine,
                             SalesDocument, clean_document, format_number)
 from ..repositories.sales import add_days
+from .company import get_company
 from .inventory import apply_movement
 
 
@@ -50,8 +52,7 @@ class SalesService:
     def company_info(self, actor: User) -> dict:
         permissions.require(actor.role, "ventas.ver")
         with self._uow() as uow:
-            return {k: uow.settings.get(k, "") or "" for k in
-                    ("company_name", "company_tax_id", "company_address", "company_phone")}
+            return get_company(uow).as_header()
 
     # ---------- borradores ----------
     def save_draft(self, actor: User, doc: SalesDocument) -> int:
@@ -76,7 +77,9 @@ class SalesService:
                 raise ValidationError("No se puede cambiar el tipo de un documento.")
             uow.sales.replace_draft(clean)
             uow.audit.log(actor.id, "venta_borrador_edicion", "sales_documents", clean.id,
-                          clean.doc_type)
+                          clean.doc_type,
+                          changes=diff(current, clean, ("customer_id", "subtotal", "vat_total",
+                                                        "total", "notes")))
             return clean.id
 
     def delete_draft(self, actor: User, doc_id: int) -> None:

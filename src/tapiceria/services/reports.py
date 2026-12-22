@@ -13,6 +13,7 @@ from ..core import permissions
 from ..core.errors import ValidationError
 from ..core.models import User
 from ..domain.reports import (AGING_BUCKETS, Column, Report, aging_bucket, fmt_money, month_label)
+from .company import get_company
 
 GROUP_BY = ("documento", "mes", "cliente")
 PENDING_KINDS = ("clientes", "proveedores")
@@ -32,8 +33,7 @@ class ReportsService:
     def company_info(self, actor: User) -> dict:
         permissions.require(actor.role, "informes.ver")
         with self._uow() as uow:
-            return {k: uow.settings.get(k, "") or "" for k in
-                    ("company_name", "company_tax_id", "company_address", "company_phone")}
+            return get_company(uow).as_header()
 
     def categories(self, actor: User):
         """Categorías activas, para el filtro del informe de stock."""

@@ -4,7 +4,8 @@ ERP de escritorio para una tapicería (hasta 10 usuarios en red local). Python +
 Todo software libre, sin licencias de pago ni servicios de terceros.
 
 **Módulos**: autenticación y roles · clientes y proveedores · catálogo · inventario · ventas y facturación
-(numeración correlativa sin huecos) · compras · contabilidad básica · informes PDF/Excel · copias de seguridad.
+(numeración correlativa sin huecos) · compras · contabilidad básica · informes PDF/Excel · copias de seguridad cifradas ·
+datos de la empresa.
 
 ## Documentación
 - [Instalación y puesta en marcha](docs/INSTALACION.md) — servidor, puestos, copias, actualización, atajos

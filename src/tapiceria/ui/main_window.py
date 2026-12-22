@@ -13,6 +13,7 @@ from ..services.accounting import AccountingService
 from ..services.auth import AuthService
 from ..services.backup import BackupService
 from ..services.catalog import CatalogService
+from ..services.company import CompanyService
 from ..services.inventory import InventoryService
 from ..services.purchases import PurchasesService
 from ..services.reports import ReportsService
@@ -20,6 +21,7 @@ from ..services.sales import SalesService
 from ..services.parties import PartiesService
 from .accounting_view import AccountingView
 from .backup_view import BackupScheduler, BackupsView
+from .company_view import CompanyView
 from .inventory_view import InventoryView
 from .login import ChangePasswordDialog
 from .parties_view import PartiesView
@@ -49,6 +51,7 @@ class MainWindow(QMainWindow):
         ("Compras", "compras.ver"),
         ("Contabilidad", "contabilidad.ver"),
         ("Informes", "informes.ver"),
+        ("Datos de la empresa", "empresa.editar"),
         ("Usuarios", "usuarios.gestionar"),
         ("Copias de seguridad", "copias.gestionar"),
     )
@@ -92,6 +95,8 @@ class MainWindow(QMainWindow):
                 self.stack.addWidget(AccountingView(AccountingService(uow_factory), user))
             elif title == "Informes" and uow_factory:
                 self.stack.addWidget(ReportsView(ReportsService(uow_factory), user))
+            elif title == "Datos de la empresa" and uow_factory:
+                self.stack.addWidget(CompanyView(CompanyService(uow_factory), user))
             elif title == "Copias de seguridad" and backup_service:
                 bv = BackupsView(backup_service, user, backup_hours)
                 bv.restored.connect(self._on_restored)
@@ -106,6 +111,7 @@ class MainWindow(QMainWindow):
         split.addWidget(self.menu)
         split.addWidget(self.stack)
         split.setStretchFactor(1, 1)
+        split.setSizes([190, 910])
         self.setCentralWidget(split)
         self.statusBar().showMessage(
             f"Usuario: {user.full_name} — Rol: {permissions.ROLE_LABELS[user.role]}")

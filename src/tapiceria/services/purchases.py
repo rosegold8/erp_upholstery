@@ -15,6 +15,7 @@ from typing import Callable
 from ..core import permissions
 from ..core.errors import ConflictError, NotFoundError, ValidationError
 from ..core.models import User
+from ..domain.changes import diff
 from ..domain.purchases import SERIES, GoodsReceipt, PurchaseOrder, clean_order, received_value
 from ..domain.stock import parse_quantity
 from ..repositories.sales import add_days
@@ -64,7 +65,9 @@ class PurchasesService:
             if current.status != "borrador":
                 raise ConflictError("Solo se pueden modificar pedidos en borrador.")
             uow.purchases.replace_draft(clean)
-            uow.audit.log(actor.id, "compra_borrador_edicion", "purchase_orders", clean.id)
+            uow.audit.log(actor.id, "compra_borrador_edicion", "purchase_orders", clean.id,
+                          changes=diff(current, clean, ("supplier_id", "subtotal", "vat_total",
+                                                        "total", "notes")))
             return clean.id
 
     def delete_draft(self, actor: User, order_id: int) -> None:
@@ -136,7 +139,13 @@ class PurchasesService:
                 apply_movement(uow, actor.id, ln.product_id, "entrada", q,
                                reason=f"Recepción {order.number}", unit_cost=ln.unit_cost,
                                ref_type="recepcion", ref_id=receipt_id, allow_inactive=True)
-                uow.products.set_cost(ln.product_id, ln.unit_cost)   # último coste de compra
+                product = uow.products.get(ln.product_id)
+                if product.cost_price != ln.unit_cost:               # último coste de compra
+                    uow.products.set_cost(ln.product_id, ln.unit_cost)
+                    uow.audit.log(actor.id, "producto_coste", "products", ln.product_id,
+                                  f"Recepción {order.number}",
+                                  changes=diff(product, replace(product, cost_price=ln.unit_cost),
+                                               ("cost_price",)))
                 received[ln.id] += q
             complete = all(received[ln.id] >= ln.quantity for ln in order.lines)
             supplier = uow.suppliers.get(order.supplier_id)

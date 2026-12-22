@@ -11,6 +11,7 @@ echo "== Tapicería ERP $VERSION =="
 OUT="dist/TapiceriaERP"
 mkdir -p "$OUT/db" "$OUT/config" "$OUT/docs"
 cp db/schema.sql db/seed.sql db/setup_db.sql "$OUT/db/"
+cp -r db/migrations "$OUT/db/"
 cp config/app.example.ini "$OUT/config/"
 cp docs/*.md "$OUT/docs/" 2>/dev/null || true
 cp README.md "$OUT/"

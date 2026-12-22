@@ -210,6 +210,20 @@ class FakeSettings:
     def get(self, key, default=None):
         return self.values.get(key, default)
 
+    def set(self, key, value):
+        self.values[key] = value
+
+
+class FakeCompany:
+    def __init__(self):
+        self._logo = None
+
+    def logo(self):
+        return self._logo
+
+    def set_logo(self, data):
+        self._logo = data
+
 
 class FakeSeries:
     def __init__(self):
@@ -507,9 +521,11 @@ class FakePaymentsRepo:
 class FakeAudit:
     def __init__(self):
         self.entries: list[tuple] = []
+        self.changes: list[dict | None] = []        # en paralelo a `entries`
 
-    def log(self, user_id, action, entity=None, entity_id=None, detail=None):
+    def log(self, user_id, action, entity=None, entity_id=None, detail=None, changes=None):
         self.entries.append((user_id, action, entity, entity_id, detail))
+        self.changes.append(changes)
 
 
 class FakeUow:
@@ -525,6 +541,7 @@ class FakeUow:
         self.products = FakeProductsRepo(self.categories)
         self.stock = FakeStockRepo(self.products, self.users)
         self.settings = FakeSettings()
+        self.company = FakeCompany()
         self.series = FakeSeries()
         self.sales = FakeSalesRepo(self.customers)
         self.purchases = FakePurchasesRepo(self.suppliers, self.products, self.users)
