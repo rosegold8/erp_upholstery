@@ -1,7 +1,7 @@
 # Estado del proyecto
 
 Versión publicada: **1.0.0**. Fase actual: **2, facturación y gastos**.
-La **1.1.0** (fase 1), la **1.2.0** (facturación) y la **1.3.0** (gastos) están programadas; falta generar el instalador en Windows y publicar.
+La **1.1.0** (fase 1), la **1.2.0** (facturación), la **1.3.0** (gastos) y la **1.4.0** (diseño de factura) están programadas; falta generar el instalador en Windows y publicar.
 Se actualiza en el mismo PR que cierra o empieza una tarea.
 
 ## Avisos
@@ -12,6 +12,8 @@ Se actualiza en el mismo PR que cierra o empieza una tarea.
 - El registro de facturas (FAC-07) se guarda en el equipo. **No se envía nada a la Agencia Tributaria** y el PDF solo
   reserva el hueco del QR.
 - Los 400 € de la factura simplificada siguen en `domain/sales.py` hasta que existan los parámetros por fecha (FIS-01).
+- Los informes de IVA usan la fecha de la factura. Si la entrega cae en otro trimestre, hay que decidir con la gestoría en
+  cuál se declara: queda para la fase 3 (FIS), que ya dispone de `sales_documents.operation_date`.
 - El registro de cambios (SEG-04) se guarda en la base, pero todavía no hay una pantalla para consultarlo.
 
 ## Fases
@@ -44,8 +46,9 @@ Una fase se cierra cuando pasan todas las pruebas, no quedan fallos graves y se 
 | 2 | Rectificativas parciales, con o sin devolución | FAC-04, FAC-05 | Sí (`0003`) | Integrada |
 | 3 | Adelantos | FAC-06 | Sí (`0003`) | Integrada |
 | 4 | Registro encadenado y hueco para el QR | FAC-07, FAC-08 | Sí (`0003`) | Integrada |
-| 5 | Facturas recibidas, gastos, inversiones y adjuntos | GAS-01 a GAS-05 | Sí (`0004`) | En revisión |
-| 6 | Comparación de precios | COM-01 | No | En revisión |
+| 5 | Facturas recibidas, gastos, inversiones y adjuntos | GAS-01 a GAS-05 | Sí (`0004`) | Integrada |
+| 6 | Comparación de precios | COM-01 | No | Integrada |
+| 7 | Diseño de los documentos, datos de pago, web y fecha de entrega | FAC-01, FAC-09 | Sí (`0005`) | En revisión |
 
 ## Decisiones
 | Fecha | Decisión |
@@ -53,6 +56,7 @@ Una fase se cierra cuando pasan todas las pruebas, no quedan fallos graves y se 
 | 22/12/2026 | Seguir con MariaDB; se descarta SQLite |
 | 22/12/2026 | Mano de obra por pieza, tela siempre del taller y un ordenador ampliable |
 | 23/12/2026 | Diseño de presupuestos, pedidos y facturas elegido: crema y mostaza, letra monoespaciada y logotipo a la izquierda |
+| 23/12/2026 | El IBAN propio que se imprime en las facturas no se cifra: lo ve cualquiera que reciba una. SEG-03 se aplica a los demás |
 | 22/12/2026 | Adelanto del 60 % al aceptar el encargo, con su propia factura |
 | 22/12/2026 | La clave de cifrado se guarda en la base para copiar sin preguntar; protege los ficheros de copia, no el servidor |
 | 22/12/2026 | Sin datos completos del cliente y hasta 400 €, la factura sale simplificada y en su propia serie (`FS`) |

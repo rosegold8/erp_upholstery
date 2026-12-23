@@ -3,8 +3,9 @@ from __future__ import annotations
 
 from decimal import Decimal
 
+from PySide6.QtCore import QDate
 from PySide6.QtGui import QAction, QColor, QKeySequence, QShortcut
-from PySide6.QtWidgets import (QAbstractItemView, QCheckBox, QComboBox, QDialog, QDialogButtonBox,
+from PySide6.QtWidgets import (QAbstractItemView, QCheckBox, QComboBox, QDateEdit, QDialog, QDialogButtonBox,
                                QDoubleSpinBox, QFileDialog, QFormLayout, QHBoxLayout, QLabel,
                                QLineEdit, QMenu, QMessageBox, QPlainTextEdit, QPushButton,
                                QTableWidget, QTableWidgetItem, QToolButton, QVBoxLayout, QWidget)
@@ -117,6 +118,20 @@ class DocumentDialog(QDialog):
         form = QFormLayout()
         form.addRow("&Cliente:", self.customer)
         form.addRow("&Notas:", self.notes)
+        self.delivered = QCheckBox("Entregado el")
+        self.delivery = QDateEdit(QDate(doc.operation_date) if doc.operation_date else QDate.currentDate())
+        self.delivery.setCalendarPopup(True)
+        self.delivery.setDisplayFormat("dd/MM/yyyy")
+        self.delivery.setEnabled(False)
+        self.delivered.toggled.connect(self.delivery.setEnabled)
+        self.delivered.setChecked(doc.operation_date is not None)
+        if doc.doc_type == "factura":
+            row = QHBoxLayout()
+            row.addWidget(self.delivered)
+            row.addWidget(self.delivery)
+            row.addWidget(QLabel("(márquelo si no es el día de la factura)"))
+            row.addStretch()
+            form.addRow("Entrega:", row)
         lay = QVBoxLayout(self)
         lay.addLayout(form)
         if not readonly:
@@ -132,7 +147,7 @@ class DocumentDialog(QDialog):
             row.addStretch()
             lay.addLayout(row)
             self.table.doubleClicked.connect(self.edit_line)
-        lay.addWidget(self.table)
+        lay.addWidget(self.table, 1)
         lay.addWidget(self.totals)
         bb = QDialogButtonBox(QDialogButtonBox.StandardButton.Close if readonly else
                               QDialogButtonBox.StandardButton.Save |
@@ -143,6 +158,8 @@ class DocumentDialog(QDialog):
         if readonly:
             self.customer.setEnabled(False)
             self.notes.setReadOnly(True)
+            self.delivered.setEnabled(False)
+            self.delivery.setEnabled(False)
         else:
             QShortcut(QKeySequence("Ctrl+S"), self, activated=self.accept)
         self._fill()
@@ -202,7 +219,8 @@ class DocumentDialog(QDialog):
         d = self._doc
         return SalesDocument(
             id=d.id, doc_type=d.doc_type, customer_id=self.customer.currentData() or 0,
-            lines=self.lines, notes=self.notes.toPlainText(), parent_id=d.parent_id)
+            lines=self.lines, notes=self.notes.toPlainText(), parent_id=d.parent_id,
+            operation_date=self.delivery.date().toPython() if self.delivered.isChecked() else None)
 
 
 class AdvanceDialog(QDialog):
@@ -480,6 +498,8 @@ class SalesView(QWidget):
         if QMessageBox.question(
                 self, "Emitir", f"{LABELS[d.doc_type]} de {d.customer_name}: {money(d.total)}. ¿Emitir?\n"
                 "Se le asignará su número definitivo y no podrá modificarse."
+                + ("\n\nNo lleva fecha de entrega: se entiende que el trabajo se entrega hoy."
+                   if d.doc_type == "factura" and not d.operation_date else "")
                 + (f"\n\n{notice}" if notice else "")
         ) != QMessageBox.StandardButton.Yes:
             return

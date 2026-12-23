@@ -45,3 +45,13 @@ def test_telefono_y_cp():
     for bad in ("2800", "280011", "28a01"):
         with pytest.raises(ValidationError):
             v.validate_postal_code(bad)
+
+
+def test_iban():
+    from tapiceria.domain.validators import validate_iban
+    assert validate_iban(" es91 2100-0418 4502 0005 1332 ") == "ES9121000418450200051332"
+    assert validate_iban("DE89370400440532013000") == "DE89370400440532013000"
+    assert validate_iban("  ") is None
+    for bad in ("ES9121000418450200051333", "ES91 2100", "9121000418450200051332", "ES91210004184502000513320"):
+        with pytest.raises(ValidationError, match="IBAN"):
+            validate_iban(bad)

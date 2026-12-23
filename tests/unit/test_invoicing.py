@@ -239,3 +239,30 @@ def test_el_pdf_de_una_factura_dice_de_que_pedido_sale(env, tmp_path):  # noqa: 
     final = env.svc.convert(ADMIN, oid)
     text = pdf_text(build_document_pdf(*env.svc.for_pdf(ADMIN, final), tmp_path / "b.pdf"))
     assert "PEDIDO:" in text and number in text
+
+
+# ---------------- FAC-09 ----------------
+def test_los_datos_de_pago_quedan_fijos_al_emitir(env, tmp_path):  # noqa: F811
+    company = CompanyService(env.uow)
+    company.save(ADMIN, replace(company.get(ADMIN), iban="es91 2100 0418 4502 0005 1332", website="www.ejemplo.es",
+                                payment_terms="Al contado"))
+    did = new_invoice(env)
+    env.svc.issue(ADMIN, did)
+    company.save(ADMIN, replace(company.get(ADMIN), iban="", website="www.otra.es", payment_terms="A 30 días"))
+    text = pdf_text(build_document_pdf(*env.svc.for_pdf(ADMIN, did), tmp_path / "f.pdf"))
+    assert "ES91 2100 0418 4502 0005 1332" in text and "WWW.EJEMPLO.ES" in text and "Al contado" in text
+
+
+def test_fecha_de_entrega(env):  # noqa: F811
+    def draft(when, kind="factura"):
+        return env.svc.save_draft(ADMIN, SalesDocument(kind, env.cust, [DocLine("Silla", D(1), D(75))],
+                                                       operation_date=when))
+    did = draft(date(2026, 3, 8))
+    assert env.svc.issue(ADMIN, did).operation_date == date(2026, 3, 8)
+    late = draft(date(2026, 3, 11))                           # la factura se emite el 10/03/2026
+    with pytest.raises(ValidationError, match="posterior"):
+        env.svc.issue(ADMIN, late)
+    env.svc.save_draft(ADMIN, replace(env.svc.get(ADMIN, late), operation_date=None))
+    assert env.svc.issue(ADMIN, late).operation_date is None
+    with pytest.raises(ValidationError, match="solo se indica en las facturas"):
+        draft(date(2026, 3, 8), "pedido")

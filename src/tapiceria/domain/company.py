@@ -6,7 +6,8 @@ from dataclasses import dataclass, replace
 from ..core.errors import ValidationError
 from . import validators as v
 
-FIELDS = ("name", "tax_id", "address", "postal_code", "city", "province", "phone", "email")
+FIELDS = ("name", "tax_id", "address", "postal_code", "city", "province", "phone", "email",
+          "website", "iban", "payment_terms")
 
 
 @dataclass
@@ -19,6 +20,9 @@ class Company:
     province: str = ""
     phone: str = ""
     email: str = ""
+    website: str = ""
+    iban: str = ""                     # sin espacios
+    payment_terms: str = ""
     logo: bytes | None = None          # PNG ya normalizado
 
     @property
@@ -51,4 +55,6 @@ def clean_company(c: Company) -> Company:
     return replace(c, name=name, tax_id=tax_id, address=address, postal_code=postal_code,
                    city=text(c.city, "Población", 80),
                    province=text(c.province, "Provincia", 60, required=False),
-                   phone=v.validate_phone(c.phone) or "", email=v.validate_email(c.email) or "")
+                   phone=v.validate_phone(c.phone) or "", email=v.validate_email(c.email) or "",
+                   website=text(c.website, "Página web", 120, required=False), iban=v.validate_iban(c.iban) or "",
+                   payment_terms=text(c.payment_terms, "Condiciones de pago", 300, required=False))

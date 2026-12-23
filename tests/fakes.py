@@ -320,7 +320,7 @@ class FakeSalesRepo:
     def replace_draft(self, d):
         cur = self.rows[d.id]
         assert cur.status == "borrador"
-        for f in ("customer_id", "subtotal", "vat_total", "total", "notes"):
+        for f in ("customer_id", "subtotal", "vat_total", "total", "notes", "operation_date"):
             setattr(cur, f, getattr(d, f))
         cur.lines = copy.deepcopy(d.lines)
         self._number_lines(cur)

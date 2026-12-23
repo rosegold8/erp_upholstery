@@ -126,11 +126,11 @@ class SalesRepository:
         with self._conn.cursor() as cur:
             cur.execute(
                 "INSERT INTO sales_documents (doc_type, status, series, year, number, full_number,"
-                " customer_id, issue_date, due_date, parent_id, subtotal, vat_total, total, notes,"
+                " customer_id, issue_date, due_date, operation_date, parent_id, subtotal, vat_total, total, notes,"
                 " created_by, is_advance, fiscal_type)"
-                " VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)",
+                " VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)",
                 (d.doc_type, d.status, d.series, d.year, d.number, d.full_number, d.customer_id,
-                 d.issue_date, d.due_date, d.parent_id, d.subtotal, d.vat_total, d.total, d.notes,
+                 d.issue_date, d.due_date, d.operation_date, d.parent_id, d.subtotal, d.vat_total, d.total, d.notes,
                  d.created_by, d.is_advance, d.fiscal_type))
             doc_id = cur.lastrowid
             self._insert_lines(cur, doc_id, d.lines)
@@ -140,8 +140,8 @@ class SalesRepository:
         with self._conn.cursor() as cur:
             cur.execute(
                 "UPDATE sales_documents SET customer_id=%s, subtotal=%s, vat_total=%s, total=%s,"
-                " notes=%s WHERE id=%s AND status='borrador'",
-                (d.customer_id, d.subtotal, d.vat_total, d.total, d.notes, d.id))
+                " notes=%s, operation_date=%s WHERE id=%s AND status='borrador'",
+                (d.customer_id, d.subtotal, d.vat_total, d.total, d.notes, d.operation_date, d.id))
             cur.execute("DELETE FROM sales_document_lines WHERE document_id=%s", (d.id,))
             self._insert_lines(cur, d.id, d.lines)
 
