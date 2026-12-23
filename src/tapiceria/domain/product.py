@@ -35,6 +35,8 @@ class Product:
     min_stock: Decimal = Decimal("0")
     active: bool = True
     id: int | None = None
+    usable_width_cm: Decimal | None = None      # solo telas; se proponen al presupuestar
+    pattern_repeat_cm: Decimal | None = None
 
     @property
     def is_low_stock(self) -> bool:
@@ -49,7 +51,8 @@ class Product:
             category_name=row.get("category_name"), kind=row["kind"], unit=row["unit"],
             sale_price=row["sale_price"], cost_price=row["cost_price"],
             vat_rate=row["vat_rate"], stock=row["stock"], min_stock=row["min_stock"],
-            active=bool(row["active"]),
+            active=bool(row["active"]), usable_width_cm=row["usable_width_cm"],
+            pattern_repeat_cm=row["pattern_repeat_cm"],
         )
 
 
@@ -64,6 +67,11 @@ def _to_decimal(value, label: str, places: str, maximum: Decimal) -> Decimal:
     if d > maximum:
         raise ValidationError(f"{label} es demasiado grande.")
     return d
+
+
+def _measure(value, label: str) -> Decimal | None:
+    """Centímetros con un decimal; vacío o cero, sin medida."""
+    return _to_decimal(value or 0, label, "0.1", Decimal("9999.9")) or None
 
 
 def clean_product(p: Product) -> Product:
@@ -97,6 +105,8 @@ def clean_product(p: Product) -> Product:
         cost_price=_to_decimal(p.cost_price, "El precio de coste", "0.01", MAX_PRICE),
         vat_rate=vat,
         min_stock=min_stock,
+        usable_width_cm=_measure(p.usable_width_cm, "El ancho útil"),
+        pattern_repeat_cm=_measure(p.pattern_repeat_cm, "La repetición del dibujo"),
     )
 
 

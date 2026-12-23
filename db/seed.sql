@@ -13,6 +13,8 @@ INSERT INTO settings (k, v) VALUES
   ('company_iban', ''),
   ('company_payment_terms', ''),
   ('advance_pct', '60'),
+  ('estimate_margin_pct', '40'),
+  ('quote_followup_days', '15'),
   ('allow_negative_stock', '0'),
   ('accounting_lock', '');
 INSERT INTO billing_chain (id) VALUES (1);

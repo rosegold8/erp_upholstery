@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import copy
+from dataclasses import replace
 from datetime import date, datetime
 from decimal import Decimal
 
@@ -279,7 +280,8 @@ class FakeSalesRepo:
         out = [d for d in self.rows.values()
                if (not doc_type or d.doc_type == doc_type) and (not status or d.status == status)
                and (customer_id is None or d.customer_id == customer_id)
-               and (not text or text.lower() in (d.full_number or "").lower())]
+               and (not text or text.lower() in (d.full_number or "").lower())
+               and (date_to is None or (d.issue_date or date.today()) <= date_to)]
         return [self._out(d) for d in sorted(out, key=lambda d: -d.id)][:limit]
 
     def children(self, parent_id):
@@ -593,6 +595,34 @@ class FakeBank:
         return False
 
 
+class FakeEstimates:
+    def __init__(self, sales):
+        self._sales, self.rows, self.kinds, self._next = sales, {}, {}, 1
+
+    def insert(self, e):
+        self.rows[self._next] = replace(e, id=self._next)
+        self._next += 1
+        return self._next - 1
+
+    def get(self, item_id):
+        return self.rows.get(item_id)
+
+    def delete_unused(self, ids):
+        used = {ln.estimate_id for d in self._sales.rows.values() for ln in d.lines}
+        for i in set(ids) - used:
+            del self.rows[i]
+
+    def types(self, include_inactive=False):
+        return sorted((t for t in self.kinds.values() if include_inactive or t.active), key=lambda t: t.name)
+
+    def insert_type(self, p):
+        self.kinds[len(self.kinds) + 1] = replace(p, id=len(self.kinds) + 1)
+        return len(self.kinds)
+
+    def update_type(self, p):
+        self.kinds[p.id] = p
+
+
 class FakeUow:
     """Un único almacén compartido entre «transacciones». Si la transacción termina con
     una excepción se restaura el estado anterior (como un rollback real)."""
@@ -609,6 +639,7 @@ class FakeUow:
         self.company = FakeCompany()
         self.series = FakeSeries()
         self.sales = FakeSalesRepo(self.customers)
+        self.estimates = FakeEstimates(self.sales)
         self.billing = FakeBilling(self.sales)
         self.purchases = FakePurchasesRepo(self.suppliers, self.products, self.users)
         self.expenses = FakeExpenses()

@@ -84,7 +84,7 @@ Ejecute `TapiceriaERP-Setup-<versión>.exe` (pide permisos de administrador; ins
 3. Crea `config\app.ini` con esos datos, los accesos directos (menú Inicio y escritorio) y la entrada en *Aplicaciones instaladas*. En el menú Inicio hay un acceso **«Comprobar la instalación»** que ejecuta `check`.
 4. La carpeta `backups` queda con permiso de escritura para los usuarios del equipo; `config\app.ini` solo lo modifica un administrador.
 
-**Actualizar:** ejecute el instalador nuevo encima; **conserva** `config\app.ini` y `backups` (no vuelve a preguntar la conexión). Después actualice la base de datos (apartado 12).
+**Actualizar:** ejecute el instalador nuevo encima; **conserva** `config\app.ini` y `backups` (no vuelve a preguntar la conexión). Después actualice la base de datos (apartado 13).
 El programa se llama **Tapicerías Perales** (antes, Tapicería ERP). La carpeta, los ejecutables y la base de datos conservan su nombre para que
 las actualizaciones encuentren la instalación anterior. El nombre que sale en las facturas se cambia en *Datos de la empresa*.
 
@@ -154,7 +154,20 @@ Una copia sin cifrar contiene todos sus datos y los de sus clientes, y la puede 
 
 El programa no envía facturas a la Agencia Tributaria. Consulte con su gestoría antes de emitir las primeras.
 
-## 9. Registrar gastos
+## 9. Presupuestar un trabajo de tapicería
+1. La primera vez, en «Ventas y facturación», pulse «Tipos de pieza y mano de obra…». Añada sus piezas con lo que cobra por
+   cada una y ajuste el margen que se propone.
+2. En cada tela de «Productos», indique el ancho útil y la repetición del dibujo: se rellenarán solos.
+3. Cree un presupuesto y pulse «Añadir trabajo de tapicería». Elija la pieza y cuántos muebles iguales son.
+4. Añada los materiales. En la tela, escriba las piezas de **un** mueble con la costura incluida; el programa las coloca en
+   el ancho y calcula los metros. No las gira. La espuma puede ir por kilo o por plancha.
+5. Abajo verá el coste, el margen y el precio. Con «Poner yo el precio» decide usted, y el programa avisa si pierde dinero.
+
+El cliente solo ve la descripción y el precio. El material no se descuenta todavía del almacén: hágalo en «Inventario».
+
+En el desplegable de estados, «Presupuestos sin respuesta» muestra los que llevan demasiados días sin contestar.
+
+## 10. Registrar gastos
 - **Gastos → Nuevo gasto**: elija el proveedor (si es nuevo, créelo antes en *Proveedores*), el número, la fecha y añada
   una línea por cada tipo de IVA. Si no tiene factura, elija *Recibo sin factura*: ese IVA no se deduce.
 - **De un pedido**: selecciónelo en la ficha y pulse *Traer importes del pedido*. Una factura puede incluir varios pedidos.
@@ -167,7 +180,7 @@ El programa no envía facturas a la Agencia Tributaria. Consulte con su gestorí
 
 **Compruebe el IVA de sus productos** si los dio de alta con una versión anterior a la 1.3.0: el formulario guardaba 0 %.
 
-## 10. Libros contables
+## 11. Libros contables
 Las ventas, los gastos, los cobros, los pagos y la amortización se anotan solos. En «Libros contables» se consultan:
 
 1. **Consultar**: sumas y saldos, resultado, diario, mayor de una cuenta y los libros registro de ventas, gastos y bienes de
@@ -181,7 +194,7 @@ Las ventas, los gastos, los cobros, los pagos y la amortización se anotan solos
 
 La amortización del año aparece el 31 de diciembre.
 
-## 11. Conciliar con el banco
+## 12. Conciliar con el banco
 En «Tesorería»:
 
 1. Cree su cuenta en «Cuentas bancarias», con sus cuatro últimas cifras.
@@ -194,7 +207,7 @@ En «Tesorería»:
 
 En «Previsión» verá lo que se espera cobrar y pagar a 30, 60 y 90 días.
 
-## 12. Actualizar a una versión nueva
+## 13. Actualizar a una versión nueva
 1. Que todos cierren la aplicación y haga una copia manual.
 2. En el servidor, ejecute el instalador nuevo o sustituya la carpeta de la aplicación **conservando `config\app.ini`**.
 3. Abra el programa y entre como administrador: si hace falta, le propondrá **actualizar la base de datos**. También
@@ -206,7 +219,7 @@ En «Previsión» verá lo que se espera cobrar y pagar a 30, 60 y 90 días.
 Desde la 1.1.0, el programa no deja trabajar si su versión y la de la base de datos no coinciden. **La 1.0.0 no hace esa
 comprobación**: actualice todos los equipos antes de volver a usarlos.
 
-## 13. Generar el ejecutable desde el código
+## 14. Generar el ejecutable desde el código
 ```powershell
 git clone https://github.com/rosegold8/upholstery.git ; cd upholstery
 python -m venv .venv
@@ -236,11 +249,12 @@ pytest                                    # pruebas unitarias (sin base de datos
 $env:TAPICERIA_TEST_PASSWORD = "..."; pytest   # + integración contra la BD tapiceria_test (¡se vacía!)
 ```
 
-## 14. Atajos de teclado
+## 15. Atajos de teclado
 | Atajo | Acción |
 |---|---|
 | Ctrl+N / Ctrl+E / Supr | Nuevo / editar / dar de baja o eliminar borrador |
 | Ctrl+S | Guardar (en formularios) |
+| Ctrl+T | Añadir trabajo de tapicería (en un presupuesto) |
 | Ctrl+F · F5 | Buscar · refrescar |
 | Ctrl+Intro | Emitir (ventas) o enviar (compras) |
 | Ctrl+P · Ctrl+E | PDF · Excel (en Informes; Ctrl+P también en Ventas) |
@@ -249,7 +263,7 @@ $env:TAPICERIA_TEST_PASSWORD = "..."; pytest   # + integración contra la BD tap
 | F9 · Ins | Generar informe · añadir línea |
 | Ctrl+Q | Salir |
 
-## 15. Problemas frecuentes
+## 16. Problemas frecuentes
 | Síntoma | Causa y solución |
 |---|---|
 | «No se puede conectar con la base de datos» | Servicio MariaDB parado, IP/puerto erróneos, `bind-address` sin cambiar o cortafuegos cerrado |

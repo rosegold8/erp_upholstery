@@ -117,10 +117,10 @@ class SalesRepository:
             cur.execute(
                 "INSERT INTO sales_document_lines (document_id, line_no, product_id, description,"
                 " quantity, unit_price, discount_pct, vat_rate, line_subtotal, line_vat,"
-                " source_line_id, advance_id) VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)",
+                " source_line_id, advance_id, estimate_id) VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)",
                 (doc_id, ln.line_no, ln.product_id, ln.description, ln.quantity, ln.unit_price,
                  ln.discount_pct, ln.vat_rate, ln.line_subtotal, ln.line_vat,
-                 ln.source_line_id, ln.advance_id))
+                 ln.source_line_id, ln.advance_id, ln.estimate_id))
 
     def insert(self, d: SalesDocument) -> int:
         with self._conn.cursor() as cur:

@@ -59,6 +59,7 @@ class ProductDialog(QDialog):
         self.min_stock.setDecimals(3)
         self.min_stock.setRange(0, 999999999)
         self.min_stock.setValue(float(p.min_stock))
+        self.width_cm, self.repeat_cm = self._cm(p.usable_width_cm), self._cm(p.pattern_repeat_cm)
         self.description = QPlainTextEdit(p.description or "")
         self.description.setFixedHeight(60)
         self.kind.currentIndexChanged.connect(self._toggle_stock)
@@ -72,6 +73,8 @@ class ProductDialog(QDialog):
         form.addRow("Precio de c&oste:", self.cost)
         form.addRow("&IVA:", self.vat)
         form.addRow("Stock &mínimo:", self.min_stock)
+        form.addRow("Tela, &ancho útil:", self.width_cm)
+        form.addRow("Tela, repetición del di&bujo:", self.repeat_cm)
         form.addRow("&Descripción:", self.description)
         if product is not None:
             from PySide6.QtWidgets import QLabel
@@ -95,6 +98,16 @@ class ProductDialog(QDialog):
         s.setValue(float(value))
         return s
 
+    @staticmethod
+    def _cm(value: Decimal | None) -> QDoubleSpinBox:
+        s = QDoubleSpinBox()
+        s.setDecimals(1)
+        s.setRange(0, 9999.9)
+        s.setSuffix(" cm")
+        s.setSpecialValueText("(sin indicar)")
+        s.setValue(float(value or 0))
+        return s
+
     def _toggle_stock(self) -> None:
         self.min_stock.setEnabled(self.kind.currentData() == "producto")
 
@@ -106,6 +119,8 @@ class ProductDialog(QDialog):
             sale_price=Decimal(f"{self.sale.value():.2f}"),
             cost_price=Decimal(f"{self.cost.value():.2f}"),
             vat_rate=self.vat.currentData(), min_stock=_dec(self.min_stock),
+            usable_width_cm=Decimal(f"{self.width_cm.value():.1f}"),
+            pattern_repeat_cm=Decimal(f"{self.repeat_cm.value():.1f}"),
         )
 
 

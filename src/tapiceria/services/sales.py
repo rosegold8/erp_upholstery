@@ -16,7 +16,7 @@ from __future__ import annotations
 
 from collections import defaultdict
 from dataclasses import replace
-from datetime import date, datetime
+from datetime import date, datetime, timedelta
 from decimal import Decimal
 from typing import Callable
 
@@ -33,6 +33,7 @@ from ..domain.tax import compute_totals
 from ..repositories.sales import add_days
 from .billing import append_billing_record, freeze_parties, party_data, require_issuer
 from .company import get_company
+from .estimates import estimate_ids, get_defaults, price_estimates, store_estimates
 from .inventory import apply_movement
 from .ledger import ensure_open
 
@@ -50,6 +51,14 @@ class SalesService:
         permissions.require(actor.role, "ventas.ver")
         with self._uow() as uow:
             return uow.sales.search(doc_type, status, customer_id, text, date_from, date_to)
+
+    def unanswered_quotes(self, actor: User) -> tuple[int, list[SalesDocument]]:
+        """(días, presupuestos emitidos hace más de esos días y sin aceptar ni anular), el más antiguo primero."""
+        permissions.require(actor.role, "ventas.ver")
+        with self._uow() as uow:
+            days = get_defaults(uow).followup_days
+            docs = uow.sales.search("presupuesto", "emitido", date_to=self._today() - timedelta(days=days + 1))
+        return days, sorted(docs, key=lambda d: (d.issue_date, d.id))
 
     def get(self, actor: User, doc_id: int) -> SalesDocument:
         permissions.require(actor.role, "ventas.ver")
@@ -91,12 +100,16 @@ class SalesService:
             raise ConflictError("Las rectificativas se generan desde la factura original.")
         if doc.operation_date and doc.doc_type != "factura":
             raise ValidationError("La fecha de entrega solo se indica en las facturas.")
-        clean = clean_document(replace(doc, lines=[ln for ln in doc.lines if not ln.advance_id]))
+        if any(ln.estimate for ln in doc.lines):
+            permissions.require(actor.role, "presupuestos.ver_margen")
+        lines = price_estimates([ln for ln in doc.lines if not ln.advance_id])
+        clean = clean_document(replace(doc, lines=lines))
         with self._uow() as uow:
             self._check_customer(uow, clean.customer_id)
             if clean.id is None:
                 clean = replace(clean, status="borrador", created_by=actor.id, series=None,
-                                year=None, number=None, full_number=None)
+                                year=None, number=None, full_number=None,
+                                lines=store_estimates(uow, clean.lines, []))
                 new_id = uow.sales.insert(clean)
                 uow.audit.log(actor.id, "venta_borrador_alta", "sales_documents", new_id,
                               clean.doc_type)
@@ -106,8 +119,11 @@ class SalesService:
                 raise ConflictError("Solo se pueden modificar documentos en borrador.")
             if current.doc_type != clean.doc_type:
                 raise ValidationError("No se puede cambiar el tipo de un documento.")
-            clean = self._with_deductions(uow, replace(clean, parent_id=current.parent_id))
+            clean = clean_document(replace(clean, parent_id=current.parent_id,
+                                           lines=store_estimates(uow, clean.lines, current.lines)))
+            clean = self._with_deductions(uow, clean)
             uow.sales.replace_draft(clean)
+            uow.estimates.delete_unused(estimate_ids(current.lines) - estimate_ids(clean.lines))
             uow.audit.log(actor.id, "venta_borrador_edicion", "sales_documents", clean.id,
                           clean.doc_type,
                           changes=diff(current, clean, ("customer_id", "subtotal", "vat_total",
@@ -122,6 +138,7 @@ class SalesService:
             if doc.status != "borrador":
                 raise ConflictError("Solo se pueden eliminar borradores.")
             uow.sales.delete_draft(doc_id)
+            uow.estimates.delete_unused(estimate_ids(doc.lines))
             uow.audit.log(actor.id, "venta_borrador_baja", "sales_documents", doc_id, doc.doc_type)
 
     # ---------- emisión ----------

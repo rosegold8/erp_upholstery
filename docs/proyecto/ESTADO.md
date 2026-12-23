@@ -1,7 +1,7 @@
 # Estado del proyecto
 
-Versión publicada: **1.0.0**. Fase actual: **3, contabilidad y tesorería**.
-La **1.1.0** (fase 1), la **1.2.0** (facturación), la **1.3.0** (gastos), la **1.4.0** (diseño de factura), la **1.5.0** (contabilidad) y la **1.6.0** (tesorería) están programadas; falta generar el instalador en Windows y publicar.
+Versión publicada: **1.0.0**. Fase actual: **4, operativa de tapicería**; de la 3 quedan los impuestos.
+La **1.1.0** (fase 1), la **1.2.0** (facturación), la **1.3.0** (gastos), la **1.4.0** (diseño de factura), la **1.5.0** (contabilidad), la **1.6.0** (tesorería) y la **1.7.0** (presupuestos de tapicería) están programadas; falta generar el instalador en Windows y publicar.
 Se actualiza en el mismo PR que cierra o empieza una tarea.
 
 ## Avisos
@@ -18,6 +18,9 @@ Se actualiza en el mismo PR que cierra o empieza una tarea.
 - La cuenta 400 solo recoge facturas registradas. Lo recibido en pedidos sin factura aparece en el saldo del proveedor,
   no en los libros.
 - La lectura de Norma 43, Excel y CSV se ha probado con ficheros de ejemplo. Falta probarla con un extracto real del banco.
+- **El material de un trabajo de tapicería no sale solo del almacén** al facturar: hasta que existan las órdenes de trabajo
+  (OT-03), se descuenta a mano en Inventario.
+- El margen propuesto del 40 % es el del ejemplo C, no un dato del taller: hay que ajustarlo.
 - El registro de cambios (SEG-04) se guarda en la base, pero todavía no hay una pantalla para consultarlo.
 
 ## Fases
@@ -28,8 +31,8 @@ Una fase se cierra cuando pasan todas las pruebas, no quedan fallos graves y se 
 | 0. Decisiones y requisitos | Base de datos decidida y requisitos aprobados | Cerrada el 22/12/2026 |
 | 1. Núcleo de datos y seguridad | Una base 1.0.0 se actualiza sin perder datos y una copia cifrada se restaura | Programada; falta probar el instalador en Windows |
 | 2. Facturación y gastos | Factura completa, inalterable y revisada por la gestoría | Programada; falta la revisión de la gestoría |
-| 3. Contabilidad, fiscalidad y tesorería | Un trimestre real coincide al céntimo con la gestoría | En curso |
-| 4. Operativa de tapicería | Un encargo real recorre todo el programa y muestra su margen | Por empezar |
+| 3. Contabilidad, fiscalidad y tesorería | Un trimestre real coincide al céntimo con la gestoría | Contabilidad y tesorería programadas; los impuestos esperan a la gestoría |
+| 4. Operativa de tapicería | Un encargo real recorre todo el programa y muestra su margen | En curso |
 | 5. Entrega de la 2.0 | Instalar, actualizar y restaurar solo con el manual | Por empezar |
 | 6. Asistentes (opcional) | Responden bien y no cambian nada sin confirmación | Por empezar |
 
@@ -58,13 +61,24 @@ Una fase se cierra cuando pasan todas las pruebas, no quedan fallos graves y se 
 | N.º | Tarea | Requisitos | Cambia el esquema | Estado |
 |---|---|---|---|---|
 | 1 | Libros registro, asientos, diario, mayor y cierre | CON-01, CON-02, CON-03 | Sí (`0006`) | Integrada |
-| 2 | Conciliación con el banco y previsión de cobros y pagos | TES-01, TES-02 | Sí (`0007`) | En revisión |
+| 2 | Conciliación con el banco y previsión de cobros y pagos | TES-01, TES-02 | Sí (`0007`) | Integrada |
 | 3 | Parámetros por fecha, resúmenes de modelos y calendario | FIS-01 a FIS-07 | Sí | En espera de P-01 y P-02; lo avanzado está en la rama `feature/fase-3-impuestos` |
 | 4 | Remesas SEPA e IBAN de clientes cifrado | TES-03, SEG-03 | Sí | Solo si se cobra con recibo domiciliado (P-06) |
+
+## Tareas de la fase 4, en orden
+| N.º | Tarea | Requisitos | Cambia el esquema | Estado |
+|---|---|---|---|---|
+| 1 | Presupuestos: tela, espuma, mano de obra, margen y seguimiento | PRE-01 a PRE-05 | Sí (`0008`) | En revisión |
+| 2 | Rollos, retales y reservas | INV-01 a INV-03 | Sí | Por empezar |
+| 3 | Muebles y fotos | MUE-01, MUE-02 | Sí | Por empezar |
+| 4 | Órdenes de trabajo, tiempos, consumos y tablero | OT-01 a OT-04 | Sí | Por empezar |
+| 5 | Rentabilidad por encargo y por tipo de trabajo | INF-01 | No | Por empezar |
 
 ## Decisiones
 | Fecha | Decisión |
 |---|---|
+| 23/12/2026 | La mano de obra por pieza es lo que se cobra al cliente; el margen se aplica solo a los materiales |
+| 23/12/2026 | La espuma por plancha cuenta la parte de plancha gastada, no planchas enteras |
 | 23/12/2026 | De las cuentas bancarias solo se guardan las cuatro últimas cifras: bastan para no equivocarse de extracto |
 | 23/12/2026 | Ningún movimiento del banco se concilia solo, aunque la coincidencia sea exacta |
 | 23/12/2026 | Contabilidad y tesorería avanzan sin las respuestas de la gestoría; los impuestos esperan a P-01 y P-02 |
