@@ -26,15 +26,15 @@ src/tapiceria/
 ├─ main.py · cli.py           aplicación de escritorio · TapiceriaERP-Admin (init-db, migrate, check, backup)
 ├─ core/                      config, db (conexión + UnitOfWork), errors, models, permissions, security, crypto
 ├─ domain/                    tax, validators, party, product, stock, sales, purchases, accounting, reports, company, changes,
-│                             billing, expenses, attachments, ledger, books
+│                             billing, expenses, attachments, ledger, books, bank
 ├─ repositories/              users, audit, company, billing, parties, products, stock, sales, purchases, payments, backups,
-│                             expenses, attachments, ledger
+│                             expenses, attachments, ledger, bank
 ├─ services/                  auth, parties, catalog, inventory, sales, billing, purchases, accounting, reports, backup, company,
-│                             expenses, attachments, ledger
+│                             expenses, attachments, ledger, treasury
 ├─ reports/                   document_pdf (facturas) · pdf_report · excel_report (informes)
 ├─ tools/                     init_db (instalación inicial) · migrations
 └─ ui/                        login, main_window, users/parties/products/inventory/sales/purchases/
-                              expenses/accounting/ledger/reports/backup/company _view · widgets
+                              expenses/accounting/treasury/ledger/reports/backup/company _view · widgets
 tests/unit/                   lógica de negocio sin BD (rápidas)
 tests/integration/            contra MariaDB real: SQL, transacciones, concurrencia, copias reales
 ```
@@ -55,6 +55,7 @@ tests/integration/            contra MariaDB real: SQL, transacciones, concurren
 | 12 | Registro de facturas | `billing` | datos fijos al emitir y huella encadenada; `BillingService.verify` busca alteraciones |
 | 13 | Gastos | `expenses` | facturas recibidas y recibos, sin duplicados; porcentajes deducibles; bienes de inversión |
 | 15 | Libros contables | `ledger` | asientos calculados de los documentos; cierre que los fija y bloquea el periodo; libros registro |
+| 16 | Tesorería | `treasury` | extractos Norma 43, Excel y CSV; conciliación confirmada por una persona; previsión |
 | 14 | Adjuntos | `attachments` | PDF y fotos dentro de la base; los permisos los comprueba el servicio que lo usa |
 | 11 | Migraciones | `tools/migrations` | cada fichero se aplica una vez, con copia previa y vuelta atrás |
 
@@ -92,6 +93,7 @@ suppliers ──< purchase_orders ──< purchase_order_lines >── products
    └──< payments (cobro: customer_id · pago: supplier_id, exactamente uno)
 number_series (serie, año, último número) · settings · company_logo · schema_version · backups_log
 accounts ──< journal_lines >── journal_entries >── fiscal_periods (cierres)
+bank_accounts ──< bank_transactions ──< payments (bank_transaction_id) · bank_transactions ── journal_entries
 v_customer_balance · v_supplier_balance   (vistas de saldo)
 ```
 
@@ -101,7 +103,7 @@ v_customer_balance · v_supplier_balance   (vistas de saldo)
 atomicidad con rollback, concurrencia, copia y restauración reales con `mariadb-dump`.
 
 ## Ampliación hacia la versión 2.0
-Las fases 1 y 2 y la contabilidad de la fase 3 ya están programadas. El resto es diseño.
+Las fases 1 y 2 y la contabilidad y la tesorería de la fase 3 ya están programadas. El resto es diseño.
 
 Los códigos remiten a [los requisitos](proyecto/REQUISITOS.md). Los nombres de tablas y servicios son los que deben
 usar los módulos nuevos; si uno cambia, se corrige aquí en el mismo PR.
@@ -125,7 +127,7 @@ usar los módulos nuevos; si uno cambia, se corrige aquí en el mismo PR.
 | Adjuntos | `attachments` | `attachments` | | 2 |
 | Contabilidad | `ledger` | `accounts`, `journal_entries`, `journal_lines`, `fiscal_periods` | `sales`, `expenses`, `payments` | 3 |
 | Fiscal | `taxes` | `tax_parameters` | `sales`, `expenses` | 3 |
-| Tesorería | `treasury` | `bank_accounts`, `bank_transactions`, `sepa_mandates` | `payments` | 3 |
+| Tesorería | `treasury` | `bank_accounts`, `bank_transactions`; con las remesas, `sepa_mandates` | `accounting`, `ledger` | 3 |
 | Presupuestos | `estimates` | `estimate_items` | `sales`, `catalog` | 4 |
 | Rollos y retales | `inventory` (ampliado) | `stock_lots`, `stock_reservations` | | 4 |
 | Muebles | `furniture` | `furniture_items` | `parties`, `attachments` | 4 |
@@ -153,6 +155,8 @@ for_pdf(actor, doc_id) -> (SalesDocument, cabecera)      # lo emitido, con sus d
 vat_deductible(uow, date_from, date_to) -> list[(tipo, base, cuota)]
 
 # Contabilidad
+collect(uow, actor, payment, today) -> int               # cobro; pay(...) para un pago
+insert_manual(uow, actor, entry, today) -> int           # asiento manual
 ensure_open(uow, *dates)                                 # error si alguna fecha está en un periodo cerrado
 
 # Fiscal: cálculo puro, sin base de datos; `params` ya viene resuelto para la fecha
@@ -206,6 +210,9 @@ price_from_margin(cost, margin_pct) -> Decimal
   debe llamarlo **todo servicio nuevo que registre, corrija o anule algo con efecto contable**. Comparte un bloqueo con el
   cierre, que espera a que terminen los demás. No se puede saltar un final de año, porque diciembre lleva la regularización.
   Solo un administrador reabre, de uno en uno y con motivo.
+- **Conciliación** (TES-01): `payments.bank_transaction_id` enlaza uno o varios cobros o pagos con un movimiento, y siempre
+  suman su importe. Un cobro conciliado no se anula sin deshacer antes la conciliación. Lo que no es de un cliente ni de un
+  proveedor genera un asiento manual. La huella del movimiento impide importarlo dos veces.
 - **Adelantos en los libros**: van a la cuenta 438 y pasan a ingresos con la factura final.
 
 ### Permisos nuevos

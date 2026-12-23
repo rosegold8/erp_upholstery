@@ -84,7 +84,7 @@ Ejecute `TapiceriaERP-Setup-<versión>.exe` (pide permisos de administrador; ins
 3. Crea `config\app.ini` con esos datos, los accesos directos (menú Inicio y escritorio) y la entrada en *Aplicaciones instaladas*. En el menú Inicio hay un acceso **«Comprobar la instalación»** que ejecuta `check`.
 4. La carpeta `backups` queda con permiso de escritura para los usuarios del equipo; `config\app.ini` solo lo modifica un administrador.
 
-**Actualizar:** ejecute el instalador nuevo encima; **conserva** `config\app.ini` y `backups` (no vuelve a preguntar la conexión). Después actualice la base de datos (apartado 11).
+**Actualizar:** ejecute el instalador nuevo encima; **conserva** `config\app.ini` y `backups` (no vuelve a preguntar la conexión). Después actualice la base de datos (apartado 12).
 El programa se llama **Tapicerías Perales** (antes, Tapicería ERP). La carpeta, los ejecutables y la base de datos conservan su nombre para que
 las actualizaciones encuentren la instalación anterior. El nombre que sale en las facturas se cambia en *Datos de la empresa*.
 
@@ -181,7 +181,20 @@ Las ventas, los gastos, los cobros, los pagos y la amortización se anotan solos
 
 La amortización del año aparece el 31 de diciembre.
 
-## 11. Actualizar a una versión nueva
+## 11. Conciliar con el banco
+En «Tesorería»:
+
+1. Cree su cuenta en «Cuentas bancarias», con sus cuatro últimas cifras.
+2. Descargue de la web del banco el extracto en **Norma 43** (también llamado Cuaderno 43). Si no lo ofrece, sirve un Excel
+   (.xlsx) o un CSV con fecha, concepto e importe. Use siempre el mismo formato, para no repetir movimientos.
+3. Pulse «Importar extracto…». Puede repetir fechas: lo que ya estaba no se duplica.
+4. Elija un movimiento. Abajo aparece a qué puede corresponder, con «Coincide» si cuadran el importe y la fecha. Pulse
+   «Confirmar lo elegido»; si el cobro o el pago no estaba registrado, se registra.
+5. Comisiones, impuestos y dinero suyo: «Anotar en una cuenta…». «Deshacer» devuelve el movimiento a pendiente.
+
+En «Previsión» verá lo que se espera cobrar y pagar a 30, 60 y 90 días.
+
+## 12. Actualizar a una versión nueva
 1. Que todos cierren la aplicación y haga una copia manual.
 2. En el servidor, ejecute el instalador nuevo o sustituya la carpeta de la aplicación **conservando `config\app.ini`**.
 3. Abra el programa y entre como administrador: si hace falta, le propondrá **actualizar la base de datos**. También
@@ -193,7 +206,7 @@ La amortización del año aparece el 31 de diciembre.
 Desde la 1.1.0, el programa no deja trabajar si su versión y la de la base de datos no coinciden. **La 1.0.0 no hace esa
 comprobación**: actualice todos los equipos antes de volver a usarlos.
 
-## 12. Generar el ejecutable desde el código
+## 13. Generar el ejecutable desde el código
 ```powershell
 git clone https://github.com/rosegold8/upholstery.git ; cd upholstery
 python -m venv .venv
@@ -223,7 +236,7 @@ pytest                                    # pruebas unitarias (sin base de datos
 $env:TAPICERIA_TEST_PASSWORD = "..."; pytest   # + integración contra la BD tapiceria_test (¡se vacía!)
 ```
 
-## 13. Atajos de teclado
+## 14. Atajos de teclado
 | Atajo | Acción |
 |---|---|
 | Ctrl+N / Ctrl+E / Supr | Nuevo / editar / dar de baja o eliminar borrador |
@@ -236,7 +249,7 @@ $env:TAPICERIA_TEST_PASSWORD = "..."; pytest   # + integración contra la BD tap
 | F9 · Ins | Generar informe · añadir línea |
 | Ctrl+Q | Salir |
 
-## 14. Problemas frecuentes
+## 15. Problemas frecuentes
 | Síntoma | Causa y solución |
 |---|---|
 | «No se puede conectar con la base de datos» | Servicio MariaDB parado, IP/puerto erróneos, `bind-address` sin cambiar o cortafuegos cerrado |

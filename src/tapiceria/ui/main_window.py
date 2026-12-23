@@ -23,6 +23,7 @@ from ..services.purchases import PurchasesService
 from ..services.reports import ReportsService
 from ..services.sales import SalesService
 from ..services.parties import PartiesService
+from ..services.treasury import TreasuryService
 from .accounting_view import AccountingView
 from .backup_view import BackupScheduler, BackupsView
 from .company_view import CompanyView
@@ -35,6 +36,7 @@ from .purchases_view import PurchasesView
 from .reports_view import ReportsView
 from .sales_view import SalesView
 from .products_view import ProductsView
+from .treasury_view import TreasuryView
 from .users_view import UsersView
 
 
@@ -57,6 +59,7 @@ class MainWindow(QMainWindow):
         ("Compras", "compras.ver"),
         ("Gastos", "gastos.ver"),
         ("Contabilidad", "contabilidad.ver"),
+        ("Tesorería", "contabilidad.ver"),
         ("Libros contables", "contabilidad.ver"),
         ("Informes", "informes.ver"),
         ("Datos de la empresa", "empresa.editar"),
@@ -106,6 +109,8 @@ class MainWindow(QMainWindow):
                                                   PartiesService(uow_factory, "supplier"), user))
             elif title == "Contabilidad" and uow_factory:
                 self.stack.addWidget(AccountingView(AccountingService(uow_factory), user))
+            elif title == "Tesorería" and uow_factory:
+                self.stack.addWidget(TreasuryView(TreasuryService(uow_factory), user))
             elif title == "Libros contables" and uow_factory:
                 self.stack.addWidget(LedgerView(LedgerService(uow_factory), user))
             elif title == "Informes" and uow_factory:

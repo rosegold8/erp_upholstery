@@ -38,6 +38,15 @@ def ensure_open(uow, *dates: date | None) -> None:
                 "posterior o pida que se reabra en «Libros contables», pestaña «Cierre».")
 
 
+def insert_manual(uow, actor: User, entry: JournalEntry, today: date) -> int:
+    """Guarda un asiento manual dentro de la transacción de quien llama."""
+    clean = clean_manual(entry, {a.code: a for a in uow.ledger.accounts()}, today)
+    ensure_open(uow, clean.entry_date)
+    eid = uow.ledger.insert(clean, actor.id)
+    uow.audit.log(actor.id, "asiento_alta", "journal_entries", eid, f"{clean.concept} {clean.total}"[:250])
+    return eid
+
+
 class LedgerService:
     def __init__(self, uow_factory: Callable, today: Callable[[], date] = date.today):
         self._uow = uow_factory
@@ -82,11 +91,7 @@ class LedgerService:
         """Para lo que no nace de un documento: aportaciones, retiradas, impuestos pagados o saldos iniciales."""
         permissions.require(actor.role, "asientos.editar")
         with self._uow() as uow:
-            clean = clean_manual(entry, {a.code: a for a in uow.ledger.accounts()}, self._today())
-            ensure_open(uow, clean.entry_date)
-            eid = uow.ledger.insert(clean, actor.id)
-            uow.audit.log(actor.id, "asiento_alta", "journal_entries", eid, f"{clean.concept} {clean.total}"[:250])
-            return eid
+            return insert_manual(uow, actor, entry, self._today())
 
     def delete_manual(self, actor: User, entry_id: int) -> None:
         permissions.require(actor.role, "asientos.editar")
@@ -95,6 +100,8 @@ class LedgerService:
             if not found or found[0].source != MANUAL:
                 raise NotFoundError("Ese asiento manual no existe. Actualice la lista.")
             e = found[0]
+            if uow.bank.has_entry(entry_id):
+                raise ConflictError("Este asiento viene de un movimiento del banco. Deshágalo en Tesorería.")
             ensure_open(uow, e.entry_date)
             uow.ledger.delete(entry_id)
             text = "; ".join(f"{ln.account} {ln.debit}/{ln.credit}" for ln in e.lines)

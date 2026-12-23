@@ -4,10 +4,9 @@ from __future__ import annotations
 from datetime import date, timedelta
 from decimal import Decimal
 
-from PySide6.QtCore import QDate
-from PySide6.QtWidgets import (QCheckBox, QComboBox, QDateEdit, QDialog, QDialogButtonBox, QDoubleSpinBox,
-                               QFormLayout, QHBoxLayout, QHeaderView, QInputDialog, QLabel, QLineEdit, QMessageBox,
-                               QPushButton, QTableWidget, QTabWidget, QVBoxLayout, QWidget)
+from PySide6.QtWidgets import (QCheckBox, QComboBox, QDialog, QDialogButtonBox, QDoubleSpinBox, QFormLayout,
+                               QHeaderView, QInputDialog, QLabel, QLineEdit, QMessageBox, QTableWidget, QTabWidget,
+                               QVBoxLayout, QWidget)
 
 from ..core import permissions
 from ..core.errors import AppError
@@ -18,40 +17,11 @@ from ..domain.reports import Report
 from ..reports.document_pdf import money
 from ..services.ledger import LedgerService
 from .accounting_view import fill, make_table
-from .widgets import export_report, show_report
+from .widgets import button, date_edit, export_report, note, row_of, show_report
 
 TITLE = "Libros contables"
 VIEWS = {"trial": "Balance de sumas y saldos", "result": "Resultado: ingresos y gastos", "journal": "Libro diario",
          "ledger": "Mayor de una cuenta", **BOOKS}
-
-
-def _date(value: date) -> QDateEdit:
-    d = QDateEdit(QDate(value))
-    d.setCalendarPopup(True)
-    d.setDisplayFormat("dd/MM/yyyy")
-    return d
-
-
-def _button(text: str, slot, enabled: bool = True) -> QPushButton:
-    b = QPushButton(text)
-    b.setAutoDefault(False)
-    b.clicked.connect(slot)
-    b.setEnabled(enabled)
-    return b
-
-
-def _row(*widgets) -> QHBoxLayout:
-    row = QHBoxLayout()
-    for w in widgets:
-        row.addWidget(w)
-    row.addStretch()
-    return row
-
-
-def _note(text: str) -> QLabel:
-    label = QLabel(text)
-    label.setWordWrap(True)
-    return label
 
 
 class EntryDialog(QDialog):
@@ -63,7 +33,7 @@ class EntryDialog(QDialog):
         super().__init__(parent)
         self.setWindowTitle("Asiento manual")
         self.resize(720, 420)
-        self.when, self.concept = _date(date.today()), QLineEdit()
+        self.when, self.concept = date_edit(date.today()), QLineEdit()
         self.concept.setMaxLength(250)
         form = QFormLayout()
         form.addRow("&Fecha:", self.when)
@@ -168,20 +138,20 @@ class LedgerView(QWidget):
         self.what = QComboBox()
         for key, text in VIEWS.items():
             self.what.addItem(text, key)
-        self.date_from, self.date_to = _date(date(today.year, 1, 1)), _date(today)
+        self.date_from, self.date_to = date_edit(date(today.year, 1, 1)), date_edit(today)
         self.account = QComboBox()
         self.account.setMinimumWidth(260)
-        self.title, self.subtitle, self.summary = QLabel(), QLabel(), _note("")
+        self.title, self.subtitle, self.summary = QLabel(), QLabel(), note("")
         self.title.setStyleSheet("font-size:14pt; font-weight:bold;")
         self.table = make_table(())
         self.table.setAlternatingRowColors(True)
         page = QWidget()
         lay = QVBoxLayout(page)
-        lay.addLayout(_row(QLabel("Ver:"), self.what, QLabel("Desde:"), self.date_from, QLabel("Hasta:"),
+        lay.addLayout(row_of(QLabel("Ver:"), self.what, QLabel("Desde:"), self.date_from, QLabel("Hasta:"),
                            self.date_to))
-        lay.addLayout(_row(self.account, _button("Actualizar", self.refresh),
-                           _button("Exportar PDF", lambda: self.export("pdf")),
-                           _button("Exportar Excel", lambda: self.export("xlsx"))))
+        lay.addLayout(row_of(self.account, button("Actualizar", self.refresh),
+                           button("Exportar PDF", lambda: self.export("pdf")),
+                           button("Exportar Excel", lambda: self.export("xlsx"))))
         for w in (self.title, self.subtitle):
             lay.addWidget(w)
         lay.addWidget(self.table, 1)
@@ -232,10 +202,10 @@ class LedgerView(QWidget):
         self.manual_table = make_table(("Fecha", "Concepto", "Importe", "Cuentas", "Estado"))
         page = QWidget()
         lay = QVBoxLayout(page)
-        lay.addWidget(_note("Las ventas, los gastos, los cobros, los pagos y la amortización se anotan solos. Aquí va lo "
+        lay.addWidget(note("Las ventas, los gastos, los cobros, los pagos y la amortización se anotan solos. Aquí va lo "
                             "demás: dinero que aporta o retira, impuestos pagados y saldos iniciales."))
-        lay.addLayout(_row(_button("Nuevo asiento…", self.new_entry, self._can_edit),
-                           _button("Borrar asiento", self.delete_entry, self._can_edit)))
+        lay.addLayout(row_of(button("Nuevo asiento…", self.new_entry, self._can_edit),
+                           button("Borrar asiento", self.delete_entry, self._can_edit)))
         lay.addWidget(self.manual_table, 1)
         return page
 
@@ -268,18 +238,18 @@ class LedgerView(QWidget):
         self.closed = QLabel()
         self.closed.setStyleSheet("font-size:12pt; font-weight:bold; padding:4px;")
         first = date.today().replace(day=1)
-        self.close_date = _date(first - timedelta(days=1))
-        self.close_btn = _button("Cerrar el periodo", self.close_period, self._can_edit)
-        self.reopen_btn = _button("Reabrir el último cierre…", self.reopen)
+        self.close_date = date_edit(first - timedelta(days=1))
+        self.close_btn = button("Cerrar el periodo", self.close_period, self._can_edit)
+        self.reopen_btn = button("Reabrir el último cierre…", self.reopen)
         self.reopen_btn.setVisible(permissions.can(self._actor.role, "contabilidad.reabrir"))
         page = QWidget()
         lay = QVBoxLayout(page)
         lay.addWidget(self.closed)
-        lay.addWidget(_note("Cierre un periodo cuando ya lo haya revisado con su gestoría. A partir de entonces no se podrá "
+        lay.addWidget(note("Cierre un periodo cuando ya lo haya revisado con su gestoría. A partir de entonces no se podrá "
                             "registrar, corregir ni anular nada con fecha de ese periodo. El cierre de diciembre pasa los "
                             "ingresos y los gastos del año a resultados."))
-        lay.addLayout(_row(QLabel("Cerrar hasta el:"), self.close_date, self.close_btn))
-        lay.addLayout(_row(self.reopen_btn))
+        lay.addLayout(row_of(QLabel("Cerrar hasta el:"), self.close_date, self.close_btn))
+        lay.addLayout(row_of(self.reopen_btn))
         lay.addStretch()
         return page
 
@@ -314,8 +284,8 @@ class LedgerView(QWidget):
         lay = QVBoxLayout(page)
         lay.addWidget(self.acc_table, 1)
         lay.addLayout(form)
-        lay.addWidget(_note("Si escribe una cuenta que ya existe, se cambia su nombre. Si no existe, se crea."))
-        lay.addLayout(_row(_button("Guardar cuenta", self.save_account, self._can_edit)))
+        lay.addWidget(note("Si escribe una cuenta que ya existe, se cambia su nombre. Si no existe, se crea."))
+        lay.addLayout(row_of(button("Guardar cuenta", self.save_account, self._can_edit)))
         return page
 
     def _select_account(self, row: int, *_) -> None:
