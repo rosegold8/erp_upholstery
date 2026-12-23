@@ -30,6 +30,7 @@ from datetime import datetime, timedelta
 from pathlib import Path
 from typing import Callable
 
+from ..core.branding import APP_NAME
 from ..core import crypto, permissions
 from ..core.config import DbConfig
 from ..core.db import Database
@@ -297,7 +298,7 @@ class BackupService:
         except (OSError, EOFError, zlib.error) as exc:
             raise ValidationError(f"El fichero está dañado o incompleto: {exc}") from exc
         if not has_users:
-            raise ValidationError("El fichero no parece una copia de Tapicería ERP.")
+            raise ValidationError(f"El fichero no parece una copia de {APP_NAME}.")
         if not completed:
             raise ValidationError("La copia está incompleta (el volcado no terminó correctamente).")
 

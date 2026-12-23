@@ -1,4 +1,4 @@
-# Tapicería ERP — Instalación y puesta en marcha
+# Tapicerías Perales — Instalación y puesta en marcha
 
 Despliegue típico (hasta 10 usuarios en red local):
 
@@ -85,7 +85,10 @@ Ejecute `TapiceriaERP-Setup-<versión>.exe` (pide permisos de administrador; ins
 4. La carpeta `backups` queda con permiso de escritura para los usuarios del equipo; `config\app.ini` solo lo modifica un administrador.
 
 **Actualizar:** ejecute el instalador nuevo encima; **conserva** `config\app.ini` y `backups` (no vuelve a preguntar la conexión). Después actualice la base de datos (apartado 10).
-**Desinstalar:** *Aplicaciones instaladas* → Tapicería ERP. Borra el programa pero **conserva** `config\app.ini` y `backups` (sus datos).
+El programa se llama **Tapicerías Perales** (antes, Tapicería ERP). La carpeta, los ejecutables y la base de datos conservan su nombre para que
+las actualizaciones encuentren la instalación anterior. El nombre que sale en las facturas se cambia en *Datos de la empresa*.
+
+**Desinstalar:** *Aplicaciones instaladas* → Tapicerías Perales. Borra el programa pero **conserva** `config\app.ini` y `backups` (sus datos).
 
 **Instalación silenciosa** (varios PCs, sin ventanas; el parámetro `/D=` debe ir el último):
 ```

@@ -7,6 +7,7 @@ from PySide6.QtCore import Qt
 from PySide6.QtWidgets import QApplication, QDialog, QMessageBox
 
 from .core import permissions
+from .core.branding import APP_NAME
 from .core.config import load_config
 from .core.db import Database, UnitOfWork
 from .core.errors import AppError
@@ -68,7 +69,7 @@ def _update_database(db: Database, backups: BackupService, user) -> bool:
 
 def main() -> int:
     app = QApplication(sys.argv)
-    app.setApplicationName("Tapicería ERP")
+    app.setApplicationName(APP_NAME)
     if "--selftest" in sys.argv:
         return _selftest(app)
     try:
@@ -87,7 +88,7 @@ def main() -> int:
         if login.exec() != QDialog.DialogCode.Accepted:
             return 0
     except (AppError, FileNotFoundError) as exc:
-        QMessageBox.critical(None, "Tapicería ERP", str(exc))
+        QMessageBox.critical(None, APP_NAME, str(exc))
         return 1
 
     user = login.user

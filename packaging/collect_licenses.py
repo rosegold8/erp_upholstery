@@ -78,7 +78,7 @@ def main(argv: list[str]) -> int:
         return 1
     dest = Path(argv[0])
     dest.mkdir(parents=True, exist_ok=True)
-    lines = ["Componentes de terceros incluidos en Tapicería ERP", "=" * 52, ""]
+    lines = ["Componentes de terceros incluidos en Tapicerías Perales", "=" * 52, ""]
     for dist in runtime_distributions().values():
         name = dist.metadata["Name"]
         lines.append(f"{name} {dist.version} — {license_of(dist)}")

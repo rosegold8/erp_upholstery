@@ -1,4 +1,4 @@
-# Tapicería ERP — Arquitectura
+# Tapicerías Perales — Arquitectura
 
 ## Capas
 ```

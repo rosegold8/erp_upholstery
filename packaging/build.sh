@@ -5,7 +5,7 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 PY="${1:-./.venv/bin/python}"
 VERSION="$("$PY" -c "import sys; sys.path.insert(0,'src'); import tapiceria; print(tapiceria.__version__)")"
-echo "== Tapicería ERP $VERSION =="
+echo "== Tapicerías Perales $VERSION =="
 "$PY" -m pip install --quiet -r requirements.txt
 "$PY" -m PyInstaller packaging/tapiceria.spec --noconfirm --clean --distpath dist --workpath build
 OUT="dist/TapiceriaERP"
