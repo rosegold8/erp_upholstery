@@ -1,7 +1,7 @@
 # Estado del proyecto
 
 Versión publicada: **1.0.0**. Fase actual: **4, operativa de tapicería**; de la 3 quedan los impuestos.
-La **1.1.0** (fase 1), la **1.2.0** (facturación), la **1.3.0** (gastos), la **1.4.0** (diseño de factura), la **1.5.0** (contabilidad), la **1.6.0** (tesorería) y la **1.7.0** (presupuestos de tapicería) están programadas; falta generar el instalador en Windows y publicar.
+La **1.1.0** (fase 1), la **1.2.0** (facturación), la **1.3.0** (gastos), la **1.4.0** (diseño de factura), la **1.5.0** (contabilidad), la **1.6.0** (tesorería), la **1.7.0** (presupuestos de tapicería) y la **1.8.0** (rollos y reservas) están programadas; falta generar el instalador en Windows y publicar.
 Se actualiza en el mismo PR que cierra o empieza una tarea.
 
 ## Avisos
@@ -19,7 +19,7 @@ Se actualiza en el mismo PR que cierra o empieza una tarea.
   no en los libros.
 - La lectura de Norma 43, Excel y CSV se ha probado con ficheros de ejemplo. Falta probarla con un extracto real del banco.
 - **El material de un trabajo de tapicería no sale solo del almacén** al facturar: hasta que existan las órdenes de trabajo
-  (OT-03), se descuenta a mano en Inventario.
+  (OT-03), la tela se descuenta con «Cortar…», indicando el pedido, y lo demás con una salida en Inventario.
 - El margen propuesto del 40 % es el del ejemplo C, no un dato del taller: hay que ajustarlo.
 - El registro de cambios (SEG-04) se guarda en la base, pero todavía no hay una pantalla para consultarlo.
 
@@ -68,8 +68,8 @@ Una fase se cierra cuando pasan todas las pruebas, no quedan fallos graves y se 
 ## Tareas de la fase 4, en orden
 | N.º | Tarea | Requisitos | Cambia el esquema | Estado |
 |---|---|---|---|---|
-| 1 | Presupuestos: tela, espuma, mano de obra, margen y seguimiento | PRE-01 a PRE-05 | Sí (`0008`) | En revisión |
-| 2 | Rollos, retales y reservas | INV-01 a INV-03 | Sí | Por empezar |
+| 1 | Presupuestos: tela, espuma, mano de obra, margen y seguimiento | PRE-01 a PRE-05 | Sí (`0008`) | Integrada |
+| 2 | Rollos, retales y reservas | INV-01 a INV-03 | Sí (`0009`) | En revisión |
 | 3 | Muebles y fotos | MUE-01, MUE-02 | Sí | Por empezar |
 | 4 | Órdenes de trabajo, tiempos, consumos y tablero | OT-01 a OT-04 | Sí | Por empezar |
 | 5 | Rentabilidad por encargo y por tipo de trabajo | INF-01 | No | Por empezar |
@@ -77,6 +77,9 @@ Una fase se cierra cuando pasan todas las pruebas, no quedan fallos graves y se 
 ## Decisiones
 | Fecha | Decisión |
 |---|---|
+| 23/12/2026 | El material se reserva al emitir el pedido, aunque no haya bastante, para ver lo que falta comprar |
+| 23/12/2026 | Gastar material reservado para otro pedido pide confirmación; facturar no, porque lo entregado hay que cobrarlo |
+| 23/12/2026 | Un retal más estrecho que la tela cuenta en las existencias en proporción a su superficie |
 | 23/12/2026 | La mano de obra por pieza es lo que se cobra al cliente; el margen se aplica solo a los materiales |
 | 23/12/2026 | La espuma por plancha cuenta la parte de plancha gastada, no planchas enteras |
 | 23/12/2026 | De las cuentas bancarias solo se guardan las cuatro últimas cifras: bastan para no equivocarse de extracto |

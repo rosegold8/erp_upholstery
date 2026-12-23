@@ -18,13 +18,13 @@ class StockRepository:
 
     def add_movement(self, product_id: int, movement_type: str, quantity: Decimal,
                      unit_cost: Decimal | None, reason: str | None, ref_type: str | None,
-                     ref_id: int | None, user_id: int) -> int:
+                     ref_id: int | None, user_id: int, lot_id: int | None = None) -> int:
         with self._conn.cursor() as cur:
             cur.execute(
                 "INSERT INTO stock_movements (product_id, movement_type, quantity, unit_cost,"
-                " reason, ref_type, ref_id, user_id) VALUES (%s,%s,%s,%s,%s,%s,%s,%s)",
+                " reason, ref_type, ref_id, user_id, lot_id) VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s)",
                 (product_id, movement_type, quantity, unit_cost, reason, ref_type, ref_id,
-                 user_id))
+                 user_id, lot_id))
             return cur.lastrowid
 
     def list_movements(self, product_id: int | None = None, movement_type: str | None = None,
@@ -32,7 +32,7 @@ class StockRepository:
                        limit: int = 500) -> list[StockMovement]:
         sql = ("SELECT m.id, m.product_id, p.reference, p.name AS product_name, m.movement_type,"
                " m.quantity, m.unit_cost, m.reason, m.ref_type, m.ref_id,"
-               " u.full_name AS user_name, m.created_at"
+               " u.full_name AS user_name, m.created_at, m.lot_id"
                " FROM stock_movements m JOIN products p ON p.id=m.product_id"
                " JOIN users u ON u.id=m.user_id WHERE 1=1")
         params: list = []

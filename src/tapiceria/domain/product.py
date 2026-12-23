@@ -37,11 +37,18 @@ class Product:
     id: int | None = None
     usable_width_cm: Decimal | None = None      # solo telas; se proponen al presupuestar
     pattern_repeat_cm: Decimal | None = None
+    by_roll: bool = False                       # tela que se guarda por rollos y retales
+    reserved: Decimal = Decimal("0")            # por pedidos emitidos y sin facturar
+
+    @property
+    def available(self) -> Decimal:
+        return self.stock - self.reserved
 
     @property
     def is_low_stock(self) -> bool:
-        """Alerta: solo productos físicos con mínimo definido y stock en o bajo el mínimo."""
-        return self.kind == "producto" and self.min_stock > 0 and self.stock <= self.min_stock
+        """Alerta: productos físicos cuyo disponible no cubre los pedidos o no supera el mínimo definido."""
+        return self.kind == "producto" and (
+            self.available < 0 or (self.min_stock > 0 and self.available <= self.min_stock))
 
     @classmethod
     def from_row(cls, row: dict) -> "Product":
@@ -52,7 +59,8 @@ class Product:
             sale_price=row["sale_price"], cost_price=row["cost_price"],
             vat_rate=row["vat_rate"], stock=row["stock"], min_stock=row["min_stock"],
             active=bool(row["active"]), usable_width_cm=row["usable_width_cm"],
-            pattern_repeat_cm=row["pattern_repeat_cm"],
+            pattern_repeat_cm=row["pattern_repeat_cm"], by_roll=bool(row["by_roll"]),
+            reserved=row["reserved"],
         )
 
 
@@ -96,6 +104,9 @@ def clean_product(p: Product) -> Product:
     min_stock = _to_decimal(p.min_stock, "El stock mínimo", "0.001", Decimal("999999999.999"))
     if p.kind == "servicio":
         min_stock = Decimal("0.000")  # los servicios no tienen stock
+    width = _measure(p.usable_width_cm, "El ancho útil")
+    if p.by_roll and (p.kind != "producto" or p.unit != "m" or not width):
+        raise ValidationError("Para guardar una tela por rollos, su unidad debe ser «m» y hay que indicar el ancho útil.")
     return replace(
         p,
         reference=reference,
@@ -105,7 +116,8 @@ def clean_product(p: Product) -> Product:
         cost_price=_to_decimal(p.cost_price, "El precio de coste", "0.01", MAX_PRICE),
         vat_rate=vat,
         min_stock=min_stock,
-        usable_width_cm=_measure(p.usable_width_cm, "El ancho útil"),
+        usable_width_cm=width,
+        by_roll=bool(p.by_roll),
         pattern_repeat_cm=_measure(p.pattern_repeat_cm, "La repetición del dibujo"),
     )
 

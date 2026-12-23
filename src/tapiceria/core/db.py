@@ -56,6 +56,7 @@ class UnitOfWork:
         from ..repositories.payments import PaymentsRepository
         from ..repositories.products import CategoriesRepository, ProductsRepository
         from ..repositories.purchases import PurchasesRepository
+        from ..repositories.rolls import RollsRepository
         from ..repositories.sales import SalesRepository, SeriesRepository
         from ..repositories.stock import SettingsRepository, StockRepository
         from ..repositories.bank import BankRepository
@@ -69,6 +70,7 @@ class UnitOfWork:
         self.products = ProductsRepository(self.conn)
         self.categories = CategoriesRepository(self.conn)
         self.stock = StockRepository(self.conn)
+        self.rolls = RollsRepository(self.conn)
         self.settings = SettingsRepository(self.conn)
         self.company = CompanyRepository(self.conn)
         self.sales = SalesRepository(self.conn)

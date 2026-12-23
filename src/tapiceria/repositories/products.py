@@ -3,7 +3,8 @@ from __future__ import annotations
 
 from ..domain.product import Category, Product
 
-_SELECT = ("SELECT p.*, c.name AS category_name FROM products p "
+_RESERVED = "COALESCE((SELECT SUM(r.quantity) FROM stock_reservations r WHERE r.product_id=p.id),0)"
+_SELECT = (f"SELECT p.*, {_RESERVED} AS reserved, c.name AS category_name FROM products p "
            "LEFT JOIN categories c ON c.id = p.category_id")
 
 
@@ -19,7 +20,7 @@ class ProductsRepository:
 
     def get(self, product_id: int, for_update: bool = False) -> Product | None:
         if for_update:  # sin JOIN, para bloquear únicamente la fila del producto
-            return self._one("SELECT p.*, NULL AS category_name FROM products p"
+            return self._one(f"SELECT p.*, {_RESERVED} AS reserved, NULL AS category_name FROM products p"
                              " WHERE p.id=%s FOR UPDATE", (product_id,))
         return self._one(_SELECT + " WHERE p.id=%s", (product_id,))
 
@@ -36,7 +37,8 @@ class ProductsRepository:
             sql += " AND p.category_id=%s"
             params.append(category_id)
         if low_stock_only:
-            sql += " AND p.kind='producto' AND p.min_stock>0 AND p.stock<=p.min_stock"
+            sql += (f" AND p.kind='producto' AND (p.stock<{_RESERVED}"
+                    f" OR (p.min_stock>0 AND p.stock-{_RESERVED}<=p.min_stock))")
         text = (text or "").strip()
         if text:
             like = f"%{text}%"
@@ -52,10 +54,11 @@ class ProductsRepository:
         with self._conn.cursor() as cur:
             cur.execute(
                 "INSERT INTO products (reference, name, description, category_id, kind, unit,"
-                " sale_price, cost_price, vat_rate, min_stock, usable_width_cm, pattern_repeat_cm)"
-                " VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)",
+                " sale_price, cost_price, vat_rate, min_stock, usable_width_cm, pattern_repeat_cm, by_roll)"
+                " VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)",
                 (p.reference, p.name, p.description, p.category_id, p.kind, p.unit,
-                 p.sale_price, p.cost_price, p.vat_rate, p.min_stock, p.usable_width_cm, p.pattern_repeat_cm))
+                 p.sale_price, p.cost_price, p.vat_rate, p.min_stock, p.usable_width_cm, p.pattern_repeat_cm,
+                 p.by_roll))
             return cur.lastrowid
 
     def update(self, p: Product) -> None:
@@ -64,11 +67,11 @@ class ProductsRepository:
             cur.execute(
                 "UPDATE products SET reference=%s, name=%s, description=%s, category_id=%s,"
                 " kind=%s, unit=%s, sale_price=%s, cost_price=%s, vat_rate=%s, min_stock=%s,"
-                " usable_width_cm=%s, pattern_repeat_cm=%s"
+                " usable_width_cm=%s, pattern_repeat_cm=%s, by_roll=%s"
                 " WHERE id=%s",
                 (p.reference, p.name, p.description, p.category_id, p.kind, p.unit,
                  p.sale_price, p.cost_price, p.vat_rate, p.min_stock, p.usable_width_cm,
-                 p.pattern_repeat_cm, p.id))
+                 p.pattern_repeat_cm, p.by_roll, p.id))
 
     def set_active(self, product_id: int, active: bool) -> None:
         with self._conn.cursor() as cur:
