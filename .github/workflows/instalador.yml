@@ -1,0 +1,57 @@
+name: Instalador
+
+# Genera el instalador de Windows y prueba con él la actualización de una 1.0.0. No publica nada: el resultado queda como
+# fichero de la ejecución.
+on:
+  workflow_dispatch:
+  pull_request:
+    paths: ["packaging/**", "requirements.txt", ".github/workflows/instalador.yml", "src/tapiceria/__init__.py"]
+
+permissions:
+  contents: read
+
+env:
+  # Última revisión de la 1.0.0, con su instalador
+  ANTERIOR: 9d23b3e
+
+jobs:
+  windows:
+    name: Generar y probar el instalador
+    runs-on: windows-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.13"
+          cache: pip
+      - name: NSIS y MariaDB
+        run: |
+          if (-not (Test-Path "${env:ProgramFiles(x86)}\NSIS\makensis.exe")) { choco install nsis -y --no-progress }
+          choco install mariadb -y --no-progress
+          if ($LASTEXITCODE -ne 0) { throw "No se ha podido instalar MariaDB" }
+      - name: Generar la versión nueva
+        run: |
+          python -m venv .venv
+          .\packaging\build.ps1
+          .\packaging\build_installer.ps1
+      - name: Generar la 1.0.0, para probar la actualización
+        run: |
+          $python = "$pwd\.venv\Scripts\python.exe"
+          git worktree add ..\anterior $env:ANTERIOR
+          ..\anterior\packaging\build.ps1 -Python $python
+          ..\anterior\packaging\build_installer.ps1 -Python $python
+      - name: Actualizar una 1.0.0 en uso
+        run: |
+          $version = & .\.venv\Scripts\python.exe -c "import sys; sys.path.insert(0,'src'); import tapiceria; print(tapiceria.__version__)"
+          .\packaging\test_upgrade.ps1 -Old "..\anterior\dist\TapiceriaERP-Setup-1.0.0.exe" -OldVersion 1.0.0 `
+            -New "dist\TapiceriaERP-Setup-$version.exe" -NewVersion $version
+      - uses: actions/upload-artifact@v7
+        with:
+          name: instalador
+          path: |
+            dist/TapiceriaERP-Setup-*.exe
+            dist/TapiceriaERP-Setup-*.exe.sha256
+          if-no-files-found: error

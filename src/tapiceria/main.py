@@ -19,8 +19,19 @@ from .ui.main_window import MainWindow
 
 
 def _selftest(app: QApplication) -> int:
-    """`--selftest`: arranca la interfaz sin base de datos y sale (verifica el ejecutable)."""
+    """`--selftest`: genera un PDF, arranca la interfaz sin base de datos y sale (verifica el ejecutable)."""
+    import tempfile
+    from decimal import Decimal
+    from pathlib import Path
     from PySide6.QtCore import QTimer
+    from .domain.sales import DocLine, SalesDocument, clean_document
+    from .reports.document_pdf import build_document_pdf
+    try:                                 # sin consola, un error sin capturar dejaría una ventana esperando
+        with tempfile.TemporaryDirectory() as folder:
+            doc = clean_document(SalesDocument("presupuesto", 1, [DocLine("Prueba", Decimal(1), Decimal(10))]))
+            build_document_pdf(doc, {}, Path(folder) / "prueba.pdf")
+    except Exception:                    # noqa: BLE001
+        return 1
     from .core.db import Database
     from .core.config import DbConfig
     dlg = LoginDialog(AuthService(lambda: UnitOfWork(Database(DbConfig()))))
