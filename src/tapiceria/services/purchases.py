@@ -16,7 +16,8 @@ from ..core import permissions
 from ..core.errors import ConflictError, NotFoundError, ValidationError
 from ..core.models import User
 from ..domain.changes import diff
-from ..domain.purchases import SERIES, GoodsReceipt, PurchaseOrder, clean_order, received_value
+from ..domain.purchases import (SERIES, GoodsReceipt, PurchaseOrder, SupplierPrice, clean_order,
+                                received_value)
 from ..domain.stock import parse_quantity
 from ..repositories.sales import add_days
 from .inventory import apply_movement
@@ -47,6 +48,12 @@ class PurchasesService:
         permissions.require(actor.role, "compras.ver")
         with self._uow() as uow:
             return uow.purchases.list_receipts(order_id)
+
+    def compare_prices(self, actor: User, product_id: int) -> list[SupplierPrice]:
+        """Último precio de un material en cada proveedor, sin IVA, del más barato al más caro."""
+        permissions.require(actor.role, "compras.ver")
+        with self._uow() as uow:
+            return uow.purchases.latest_prices(product_id)
 
     # ---------- borradores ----------
     def save_draft(self, actor: User, order: PurchaseOrder) -> int:

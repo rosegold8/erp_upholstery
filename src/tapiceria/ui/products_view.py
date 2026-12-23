@@ -13,8 +13,9 @@ from PySide6.QtWidgets import (QAbstractItemView, QCheckBox, QComboBox, QDialog,
 from ..core import permissions
 from ..core.errors import AppError
 from ..core.models import User
-from ..domain.product import UNITS, VAT_RATES, Product
+from ..domain.product import UNITS, Product
 from ..services.catalog import CatalogService
+from .widgets import VatCombo
 
 
 def _dec(spin: QDoubleSpinBox) -> Decimal:
@@ -53,10 +54,7 @@ class ProductDialog(QDialog):
         self.unit.setCurrentText(p.unit)
         self.sale = self._money(p.sale_price)
         self.cost = self._money(p.cost_price)
-        self.vat = QComboBox()
-        for r in VAT_RATES:
-            self.vat.addItem(f"{r:.0f} %", r)
-        self.vat.setCurrentIndex(max(0, self.vat.findData(p.vat_rate)))
+        self.vat = VatCombo(p.vat_rate)
         self.min_stock = QDoubleSpinBox()
         self.min_stock.setDecimals(3)
         self.min_stock.setRange(0, 999999999)

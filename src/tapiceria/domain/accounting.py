@@ -24,6 +24,7 @@ class Payment:
     supplier_id: int | None = None
     sales_document_id: int | None = None
     purchase_order_id: int | None = None
+    supplier_invoice_id: int | None = None
     notes: str | None = None
     user_id: int = 0
     voided: bool = False
@@ -39,6 +40,7 @@ class Payment:
             id=r["id"], direction=r["direction"], amount=r["amount"], method=r["method"],
             paid_on=r["paid_on"], customer_id=r["customer_id"], supplier_id=r["supplier_id"],
             sales_document_id=r["sales_document_id"], purchase_order_id=r["purchase_order_id"],
+            supplier_invoice_id=r["supplier_invoice_id"],
             notes=r["notes"], user_id=r["user_id"], voided=bool(r["voided"]),
             void_reason=r["void_reason"], party_name=r.get("party_name"),
             document_number=r.get("document_number"), user_name=r.get("user_name"))
@@ -58,7 +60,7 @@ class BalanceRow:
 
 @dataclass
 class OpenItem:
-    """Factura pendiente de cobro o pedido pendiente de pago."""
+    """Factura pendiente de cobro o de pago, o pedido recibido que aún no tiene factura."""
     doc_id: int
     number: str
     party_id: int
@@ -67,6 +69,7 @@ class OpenItem:
     due_date: date | None
     amount: Decimal      # total de la factura / importe recibido del pedido
     paid: Decimal
+    kind: str = "factura"    # factura | pedido
 
     @property
     def pending(self) -> Decimal:

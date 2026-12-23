@@ -4,9 +4,9 @@ from __future__ import annotations
 from datetime import date
 from decimal import Decimal
 
-from PySide6.QtCore import QDate
+from PySide6.QtCore import QDate, Qt
 from PySide6.QtGui import QColor, QKeySequence, QShortcut
-from PySide6.QtWidgets import (QAbstractItemView, QCheckBox, QComboBox, QDateEdit, QDialog,
+from PySide6.QtWidgets import (QAbstractItemView, QCheckBox, QComboBox, QCompleter, QDateEdit, QDialog,
                                QDialogButtonBox, QDoubleSpinBox, QFormLayout, QHBoxLayout,
                                QLabel, QLineEdit, QMessageBox, QPlainTextEdit, QPushButton,
                                QTableWidget, QTableWidgetItem, QVBoxLayout, QWidget)
@@ -14,13 +14,13 @@ from PySide6.QtWidgets import (QAbstractItemView, QCheckBox, QComboBox, QDateEdi
 from ..core import permissions
 from ..core.errors import AppError
 from ..core.models import User
-from ..domain.product import VAT_RATES
 from ..domain.purchases import STATUS_LABELS, PurchaseLine, PurchaseOrder, clean_purchase_line
 from ..domain.tax import compute_totals
 from ..reports.document_pdf import money, qty
 from ..services.catalog import CatalogService
 from ..services.parties import PartiesService
 from ..services.purchases import PurchasesService
+from .widgets import VatCombo
 
 
 class PurchaseLineDialog(QDialog):
@@ -43,10 +43,7 @@ class PurchaseLineDialog(QDialog):
         self.cost.setRange(0, 9999999.99)
         self.cost.setSuffix(" €")
         self.cost.setValue(float(ln.unit_cost))
-        self.vat = QComboBox()
-        for r in VAT_RATES:
-            self.vat.addItem(f"{r:.0f} %", r)
-        self.vat.setCurrentIndex(max(0, self.vat.findData(ln.vat_rate)))
+        self.vat = VatCombo(ln.vat_rate)
         if line is None:
             self.product.currentIndexChanged.connect(self._defaults)
             self._defaults()
@@ -67,7 +64,7 @@ class PurchaseLineDialog(QDialog):
         p = self._products.get(self.product.currentData())
         if p:
             self.cost.setValue(float(p.cost_price))
-            self.vat.setCurrentIndex(max(0, self.vat.findData(p.vat_rate)))
+            self.vat.set_rate(p.vat_rate)
 
     def value(self) -> PurchaseLine:
         return PurchaseLine(
@@ -251,6 +248,53 @@ class ReceiveDialog(QDialog):
         return {ln.id: Decimal(f"{sp.value():.3f}") for ln, sp in zip(self._lines, self.spins)}
 
 
+class PricesDialog(QDialog):
+    """Último precio de un material en cada proveedor."""
+
+    def __init__(self, purchases: PurchasesService, actor: User, products, parent=None):
+        super().__init__(parent)
+        self._svc, self._actor = purchases, actor
+        self.setWindowTitle("Comparar precios")
+        self.resize(620, 360)
+        self.product = QComboBox()
+        self.product.setEditable(True)                     # se puede teclear para buscar
+        self.product.setInsertPolicy(QComboBox.InsertPolicy.NoInsert)
+        self.product.completer().setFilterMode(Qt.MatchFlag.MatchContains)
+        self.product.completer().setCompletionMode(QCompleter.CompletionMode.PopupCompletion)
+        for p in products:
+            self.product.addItem(f"{p.reference} — {p.name}", p.id)
+        self.table = QTableWidget(0, 4)
+        self.table.setHorizontalHeaderLabels(("Proveedor", "Precio sin IVA", "Fecha", "Pedido"))
+        self.table.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
+        self.table.horizontalHeader().setStretchLastSection(True)
+        self.empty = QLabel("Todavía no se ha pedido este material a ningún proveedor.")
+        bb = QDialogButtonBox(QDialogButtonBox.StandardButton.Close)
+        bb.button(QDialogButtonBox.StandardButton.Close).setText("Cerrar")
+        bb.rejected.connect(self.reject)
+        lay = QVBoxLayout(self)
+        lay.addWidget(self.product)
+        lay.addWidget(QLabel("Último precio de cada proveedor, del más barato al más caro:"))
+        lay.addWidget(self.table)
+        lay.addWidget(self.empty)
+        lay.addWidget(bb)
+        self.product.currentIndexChanged.connect(self.refresh)
+        self.refresh()
+
+    def refresh(self) -> None:
+        try:
+            prices = self._svc.compare_prices(self._actor, self.product.currentData() or 0)
+        except AppError as exc:
+            QMessageBox.warning(self, "Compras", str(exc))
+            return
+        self.table.setRowCount(len(prices))
+        for i, p in enumerate(prices):
+            for j, v in enumerate((p.supplier_name, money(p.unit_cost), f"{p.order_date:%d/%m/%Y}", p.order_number)):
+                self.table.setItem(i, j, QTableWidgetItem(v))
+        self.table.resizeColumnsToContents()
+        self.table.horizontalHeader().setStretchLastSection(True)
+        self.empty.setVisible(not prices)
+
+
 class PurchasesView(QWidget):
     COLUMNS = ("Número", "Fecha", "Proveedor", "Total", "Recibido", "Estado", "Factura prov.",
                "Vencimiento")
@@ -284,6 +328,10 @@ class PurchasesView(QWidget):
         top.addWidget(self.search, 1)
         top.addWidget(self.status)
         lay = QVBoxLayout(self)
+        if permissions.can(actor.role, "productos.ver"):
+            prices = QPushButton("Comparar precios…")
+            prices.clicked.connect(self.compare_prices)
+            top.addWidget(prices)
         lay.addLayout(top)
         if can_edit:
             row = QHBoxLayout()
@@ -294,7 +342,7 @@ class PurchasesView(QWidget):
                 ("Recibir mercancía (Ctrl+R)", self.receive, "Ctrl+R"),
                 ("Cerrar parcial", self.close_partial, None),
                 ("Cancelar pedido", self.cancel, None),
-                ("Factura proveedor…", self.supplier_invoice, None),
+                ("Nº de factura y vencimiento…", self.supplier_invoice, None),
                 ("Eliminar borrador (Supr)", self.delete_draft, "Del"),
             ):
                 b = QPushButton(text)
@@ -321,7 +369,7 @@ class PurchasesView(QWidget):
         for i, o in enumerate(self._orders):
             vals = (o.display_number, f"{o.order_date:%d/%m/%Y}" if o.order_date else "",
                     o.supplier_name or "", money(o.total), money(o.received_total),
-                    STATUS_LABELS[o.status], o.supplier_invoice_ref or "",
+                    STATUS_LABELS[o.status], o.invoices or o.supplier_invoice_ref or "",
                     f"{o.due_date:%d/%m/%Y}" if o.due_date else "")
             for j, v in enumerate(vals):
                 item = QTableWidgetItem(v)
@@ -352,6 +400,14 @@ class PurchasesView(QWidget):
 
     def _products(self):
         return [p for p in self._catalog.search(self._actor) if p.kind == "producto"]
+
+    def compare_prices(self) -> None:
+        try:
+            products = self._products()
+        except AppError as exc:
+            QMessageBox.warning(self, "Compras", str(exc))
+            return
+        PricesDialog(self._svc, self._actor, products, self).exec()
 
     # ---------- acciones ----------
     def _edit_loop(self, order: PurchaseOrder) -> None:
