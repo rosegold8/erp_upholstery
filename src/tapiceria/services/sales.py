@@ -34,6 +34,7 @@ from ..repositories.sales import add_days
 from .billing import append_billing_record, freeze_parties, party_data, require_issuer
 from .company import get_company
 from .inventory import apply_movement
+from .ledger import ensure_open
 
 
 class SalesService:
@@ -149,6 +150,7 @@ class SalesService:
 
     def _issue_invoice(self, uow, actor: User, doc: SalesDocument, customer, when: date) -> str:
         """Número, datos fijos, existencias, pedido de origen y registro encadenado."""
+        ensure_open(uow, when)
         if doc.operation_date and doc.operation_date > when:
             raise ValidationError("La fecha de entrega no puede ser posterior a la de la factura. Si el trabajo "
                                   "aún no se ha entregado, quítela.")
@@ -352,6 +354,7 @@ class SalesService:
                 raise ConflictError(f"Falta en la ficha de «{recipient.name}»: "
                                     f"{', '.join(missing_data(recipient))}. Complétela antes de rectificar.")
             when = self._today()
+            ensure_open(uow, when)
             before = uow.sales.rectified_lines(invoice_id)
             rect = with_lines(SalesDocument(
                 doc_type="rectificativa", customer_id=inv.customer_id,

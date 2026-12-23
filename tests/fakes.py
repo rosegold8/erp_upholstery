@@ -573,6 +573,19 @@ class FakeAudit:
         self.changes.append(changes)
 
 
+class FakeLedger:
+    """Solo el cierre: los asientos se prueban con la base real (test_ledger_db)."""
+
+    def __init__(self):
+        self.closed = None
+
+    def lock(self, exclusive):
+        pass
+
+    def closed_until(self):
+        return self.closed
+
+
 class FakeUow:
     """Un único almacén compartido entre «transacciones». Si la transacción termina con
     una excepción se restaura el estado anterior (como un rollback real)."""
@@ -592,6 +605,7 @@ class FakeUow:
         self.billing = FakeBilling(self.sales)
         self.purchases = FakePurchasesRepo(self.suppliers, self.products, self.users)
         self.expenses = FakeExpenses()
+        self.ledger = FakeLedger()
         self.payments = FakePaymentsRepo(self.sales, self.purchases, self.customers,
                                          self.suppliers, self.users)
 

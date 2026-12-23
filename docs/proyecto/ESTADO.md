@@ -1,7 +1,7 @@
 # Estado del proyecto
 
-Versión publicada: **1.0.0**. Fase actual: **2, facturación y gastos**.
-La **1.1.0** (fase 1), la **1.2.0** (facturación), la **1.3.0** (gastos) y la **1.4.0** (diseño de factura) están programadas; falta generar el instalador en Windows y publicar.
+Versión publicada: **1.0.0**. Fase actual: **3, contabilidad y tesorería**.
+La **1.1.0** (fase 1), la **1.2.0** (facturación), la **1.3.0** (gastos), la **1.4.0** (diseño de factura) y la **1.5.0** (contabilidad) están programadas; falta generar el instalador en Windows y publicar.
 Se actualiza en el mismo PR que cierra o empieza una tarea.
 
 ## Avisos
@@ -14,6 +14,9 @@ Se actualiza en el mismo PR que cierra o empieza una tarea.
 - Los 400 € de la factura simplificada siguen en `domain/sales.py` hasta que existan los parámetros por fecha (FIS-01).
 - Los informes de IVA usan la fecha de la factura. Si la entrega cae en otro trimestre, hay que decidir con la gestoría en
   cuál se declara: queda para la fase 3 (FIS), que ya dispone de `sales_documents.operation_date`.
+- La gestoría debe revisar el plan de cuentas y la cuenta de cada categoría de gasto antes del primer cierre.
+- La cuenta 400 solo recoge facturas registradas. Lo recibido en pedidos sin factura aparece en el saldo del proveedor,
+  no en los libros.
 - El registro de cambios (SEG-04) se guarda en la base, pero todavía no hay una pantalla para consultarlo.
 
 ## Fases
@@ -23,8 +26,8 @@ Una fase se cierra cuando pasan todas las pruebas, no quedan fallos graves y se 
 |---|---|---|
 | 0. Decisiones y requisitos | Base de datos decidida y requisitos aprobados | Cerrada el 22/12/2026 |
 | 1. Núcleo de datos y seguridad | Una base 1.0.0 se actualiza sin perder datos y una copia cifrada se restaura | Programada; falta probar el instalador en Windows |
-| 2. Facturación y gastos | Factura completa, inalterable y revisada por la gestoría | En curso |
-| 3. Contabilidad, fiscalidad y tesorería | Un trimestre real coincide al céntimo con la gestoría | Por empezar |
+| 2. Facturación y gastos | Factura completa, inalterable y revisada por la gestoría | Programada; falta la revisión de la gestoría |
+| 3. Contabilidad, fiscalidad y tesorería | Un trimestre real coincide al céntimo con la gestoría | En curso |
 | 4. Operativa de tapicería | Un encargo real recorre todo el programa y muestra su margen | Por empezar |
 | 5. Entrega de la 2.0 | Instalar, actualizar y restaurar solo con el manual | Por empezar |
 | 6. Asistentes (opcional) | Responden bien y no cambian nada sin confirmación | Por empezar |
@@ -48,11 +51,22 @@ Una fase se cierra cuando pasan todas las pruebas, no quedan fallos graves y se 
 | 4 | Registro encadenado y hueco para el QR | FAC-07, FAC-08 | Sí (`0003`) | Integrada |
 | 5 | Facturas recibidas, gastos, inversiones y adjuntos | GAS-01 a GAS-05 | Sí (`0004`) | Integrada |
 | 6 | Comparación de precios | COM-01 | No | Integrada |
-| 7 | Diseño de los documentos, datos de pago, web y fecha de entrega | FAC-01, FAC-09 | Sí (`0005`) | En revisión |
+| 7 | Diseño de los documentos, datos de pago, web y fecha de entrega | FAC-01, FAC-09 | Sí (`0005`) | Integrada |
+
+## Tareas de la fase 3, en orden
+| N.º | Tarea | Requisitos | Cambia el esquema | Estado |
+|---|---|---|---|---|
+| 1 | Libros registro, asientos, diario, mayor y cierre | CON-01, CON-02, CON-03 | Sí (`0006`) | En revisión |
+| 2 | Conciliación con el banco y previsión de cobros y pagos | TES-01, TES-02, SEG-03 | Sí (`0007`) | Por empezar |
+| 3 | Parámetros por fecha, resúmenes de modelos y calendario | FIS-01 a FIS-07 | Sí | En espera de P-01 y P-02; lo avanzado está en la rama `feature/fase-3-impuestos` |
+| 4 | Remesas SEPA | TES-03 | Sí | Solo si se cobra con recibo domiciliado (P-06) |
 
 ## Decisiones
 | Fecha | Decisión |
 |---|---|
+| 23/12/2026 | Contabilidad y tesorería avanzan sin las respuestas de la gestoría; los impuestos esperan a P-01 y P-02 |
+| 23/12/2026 | Los asientos de un periodo abierto se calculan de sus documentos; al cerrarlo se guardan numerados |
+| 23/12/2026 | Una sola cuenta 400 para proveedores y acreedores, y una 213 para los bienes de inversión |
 | 22/12/2026 | Seguir con MariaDB; se descarta SQLite |
 | 22/12/2026 | Mano de obra por pieza, tela siempre del taller y un ordenador ampliable |
 | 23/12/2026 | Diseño de presupuestos, pedidos y facturas elegido: crema y mostaza, letra monoespaciada y logotipo a la izquierda |

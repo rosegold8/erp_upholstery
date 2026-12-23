@@ -411,16 +411,20 @@ class CategoriesDialog(QDialog):
         super().__init__(parent)
         self._svc, self._actor = svc, actor
         self.setWindowTitle("Categorías de gasto")
-        self.resize(560, 420)
-        self.table = _table(("Categoría", "IVA que se deduce", "Gasto que se deduce", "En uso"))
+        self.resize(680, 460)
+        self.table = _table(("Categoría", "IVA que se deduce", "Gasto que se deduce", "Cuenta", "En uso"))
         self.table.currentCellChanged.connect(self._load)
         self.name = QLineEdit()
         self.vat_pct, self.expense_pct = _spin(100, 100, " %"), _spin(100, 100, " %")
+        self.account = QComboBox()
+        for a in svc.expense_accounts(actor):
+            self.account.addItem(f"{a.code} {a.name}", a.code)
         self.active = QCheckBox("En uso")
         form = QFormLayout()
         form.addRow("&Nombre:", self.name)
         form.addRow("&IVA que se deduce:", self.vat_pct)
         form.addRow("&Gasto que se deduce:", self.expense_pct)
+        form.addRow("&Cuenta contable:", self.account)
         form.addRow(self.active)
         row = QHBoxLayout()
         for text, slot in (("Nueva", self.new), ("Guardar categoría", self.save)):
@@ -432,7 +436,8 @@ class CategoriesDialog(QDialog):
         lay = QVBoxLayout(self)
         lay.addWidget(self.table)
         lay.addLayout(form)
-        lay.addWidget(QLabel("Los cambios se aplican a los gastos nuevos, no a los ya registrados."))
+        lay.addWidget(QLabel("Los porcentajes se aplican a los gastos nuevos, no a los ya registrados. La cuenta "
+                             "contable cambia en todos los periodos sin cerrar."))
         lay.addLayout(row)
         lay.addWidget(_buttons(self, False))
         self._id = None
@@ -441,7 +446,8 @@ class CategoriesDialog(QDialog):
 
     def refresh(self) -> None:
         self._rows = self._svc.categories(self._actor, include_inactive=True)
-        _fill(self.table, [(c.name, f"{c.vat_pct:.0f} %", f"{c.expense_pct:.0f} %", "Sí" if c.active else "No")
+        _fill(self.table, [(c.name, f"{c.vat_pct:.0f} %", f"{c.expense_pct:.0f} %", c.account,
+                            "Sí" if c.active else "No")
                            for c in self._rows], (1, 2))
 
     def _load(self, row: int, *_) -> None:
@@ -451,6 +457,7 @@ class CategoriesDialog(QDialog):
             self.name.setText(c.name)
             self.vat_pct.setValue(float(c.vat_pct))
             self.expense_pct.setValue(float(c.expense_pct))
+            self.account.setCurrentIndex(self.account.findData(c.account))
             self.active.setChecked(c.active)
 
     def new(self) -> None:
@@ -459,12 +466,14 @@ class CategoriesDialog(QDialog):
         self.name.clear()
         self.vat_pct.setValue(100)
         self.expense_pct.setValue(100)
+        self.account.setCurrentIndex(self.account.findData("629"))
         self.active.setChecked(True)
 
     def save(self) -> None:
         try:
             self._svc.save_category(self._actor, ExpenseCategory(
-                self.name.text(), _dec(self.vat_pct), _dec(self.expense_pct), self.active.isChecked(), self._id))
+                self.name.text(), _dec(self.vat_pct), _dec(self.expense_pct), self.active.isChecked(), self._id,
+                self.account.currentData()))
         except AppError as exc:
             QMessageBox.warning(self, TITLE, str(exc))
             return

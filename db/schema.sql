@@ -260,12 +260,20 @@ CREATE TABLE goods_receipt_lines (
   FOREIGN KEY (order_line_id) REFERENCES purchase_order_lines(id)
 ) ENGINE=InnoDB;
 
+CREATE TABLE accounts (
+  code VARCHAR(10) PRIMARY KEY,
+  name VARCHAR(120) NOT NULL,
+  active TINYINT(1) NOT NULL DEFAULT 1
+) ENGINE=InnoDB;
+
 CREATE TABLE expense_categories (
   id INT AUTO_INCREMENT PRIMARY KEY,
   name VARCHAR(80) NOT NULL UNIQUE,
   vat_pct DECIMAL(5,2) NOT NULL DEFAULT 100,
   expense_pct DECIMAL(5,2) NOT NULL DEFAULT 100,
-  active TINYINT(1) NOT NULL DEFAULT 1
+  active TINYINT(1) NOT NULL DEFAULT 1,
+  account VARCHAR(10) NOT NULL DEFAULT '629',
+  CONSTRAINT fk_category_account FOREIGN KEY (account) REFERENCES accounts(code)
 ) ENGINE=InnoDB;
 
 -- number_key es el número normalizado. Queda vacío (NULL) si la factura se anula o no tiene número.
@@ -375,6 +383,42 @@ CREATE TABLE settings (
 CREATE TABLE company_logo (
   id TINYINT PRIMARY KEY DEFAULT 1 CHECK (id = 1),
   data MEDIUMBLOB NOT NULL
+) ENGINE=InnoDB;
+
+-- Cada fila es un cierre: hasta esa fecha, incluida, no se admiten cambios.
+CREATE TABLE fiscal_periods (
+  id INT AUTO_INCREMENT PRIMARY KEY,
+  closed_until DATE NOT NULL UNIQUE,
+  closed_by INT NOT NULL,
+  closed_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  CONSTRAINT fk_period_user FOREIGN KEY (closed_by) REFERENCES users(id)
+) ENGINE=InnoDB;
+
+-- Aquí están los asientos manuales y, de los periodos cerrados, todos. Los demás se calculan de sus documentos.
+CREATE TABLE journal_entries (
+  id BIGINT AUTO_INCREMENT PRIMARY KEY,
+  number INT NULL,
+  entry_date DATE NOT NULL,
+  concept VARCHAR(250) NOT NULL,
+  source VARCHAR(20) NOT NULL,
+  source_id BIGINT NULL,
+  period_id INT NULL,
+  created_by INT NOT NULL,
+  created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  INDEX ix_entry_date (entry_date),
+  CONSTRAINT fk_entry_period FOREIGN KEY (period_id) REFERENCES fiscal_periods(id),
+  CONSTRAINT fk_entry_user FOREIGN KEY (created_by) REFERENCES users(id)
+) ENGINE=InnoDB;
+
+CREATE TABLE journal_lines (
+  id BIGINT AUTO_INCREMENT PRIMARY KEY,
+  entry_id BIGINT NOT NULL,
+  account VARCHAR(10) NOT NULL,
+  debit DECIMAL(14,2) NOT NULL DEFAULT 0,
+  credit DECIMAL(14,2) NOT NULL DEFAULT 0,
+  CONSTRAINT fk_jline_entry FOREIGN KEY (entry_id) REFERENCES journal_entries(id) ON DELETE CASCADE,
+  CONSTRAINT fk_jline_account FOREIGN KEY (account) REFERENCES accounts(code),
+  CONSTRAINT ck_jline_side CHECK ((debit > 0 AND credit = 0) OR (credit > 0 AND debit = 0))
 ) ENGINE=InnoDB;
 
 CREATE TABLE backups_log (

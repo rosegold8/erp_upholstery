@@ -21,10 +21,12 @@ from ..domain.attachments import Attachment
 from ..domain.changes import diff
 from ..domain.expenses import (ExpenseCategory, ExpenseLine, SupplierInvoice, clean_category,
                                clean_expense, number_key)
+from ..domain.ledger import Account
 from ..domain.purchases import PurchaseOrder
 from ..domain.tax import HUNDRED, compute_totals, line_amounts, round2
 from ..repositories.sales import add_days
 from . import attachments
+from .ledger import ensure_open
 
 ENTITY = "supplier_invoice"
 _AUDITED = ("kind", "number", "invoice_date", "posted_on", "due_date", "subtotal", "vat_total",
@@ -96,12 +98,14 @@ class ExpensesService:
             permissions.require(actor.role, "contabilidad.editar")
         clean = clean_expense(inv, self._today())
         with self._uow() as uow:
+            ensure_open(uow, clean.posted_on, clean.invoice_date if paid_with else None)
             supplier = uow.suppliers.get(clean.supplier_id, for_update=True)
             if supplier is None:
                 raise ValidationError("El proveedor seleccionado no existe.")
             current = None
             if clean.id is not None:
                 current = self._must_get(uow, clean.id, for_update=True)
+                ensure_open(uow, current.posted_on)
                 if current.voided:
                     raise ConflictError("Esta factura está anulada y no se puede modificar.")
                 if current.supplier_id != clean.supplier_id:
@@ -153,6 +157,7 @@ class ExpensesService:
             raise ValidationError("Indique el motivo de la anulación (200 caracteres como máximo).")
         with self._uow() as uow:
             inv = self._must_get(uow, invoice_id)
+            ensure_open(uow, inv.posted_on)
             uow.suppliers.get(inv.supplier_id, for_update=True)
             inv = self._must_get(uow, invoice_id, for_update=True)
             if inv.voided:
@@ -193,18 +198,30 @@ class ExpensesService:
         with self._uow() as uow:
             return uow.expenses.categories(include_inactive)
 
+    @staticmethod
+    def _expense_accounts(uow) -> list[Account]:
+        return [a for a in uow.ledger.accounts() if a.code[0] == "6" and a.active]
+
+    def expense_accounts(self, actor: User) -> list[Account]:
+        """Cuentas contables que se pueden asignar a una categoría."""
+        permissions.require(actor.role, "gastos.ver")
+        with self._uow() as uow:
+            return self._expense_accounts(uow)
+
     def save_category(self, actor: User, category: ExpenseCategory) -> int:
         """Cambiar los porcentajes afecta a los gastos nuevos, no a los ya registrados."""
         permissions.require(actor.role, "gastos.editar")
         clean = clean_category(category)
         with self._uow() as uow:
             others = {c.id: c for c in uow.expenses.categories(include_inactive=True)}
+            if clean.account not in [a.code for a in self._expense_accounts(uow)]:
+                raise ValidationError("Elija una cuenta de gastos (grupo 6) del plan de cuentas.")
             if any(c.name.casefold() == clean.name.casefold() and c.id != clean.id for c in others.values()):
                 raise ConflictError(f"Ya existe la categoría «{clean.name}».")
             new_id = uow.expenses.save_category(clean)
             old = others.get(clean.id)
             uow.audit.log(actor.id, "categoria_gasto", "expense_categories", new_id, clean.name,
-                          changes=diff(old, clean, ("name", "vat_pct", "expense_pct", "active")) if old else None)
+                          changes=diff(old, clean, ("name", "vat_pct", "expense_pct", "active", "account")) if old else None)
             return new_id
 
     # ---------- utilidades ----------
