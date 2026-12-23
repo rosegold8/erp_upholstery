@@ -104,7 +104,7 @@ def test_130_de_los_cuatro_trimestres(year):
     # el último trimestre ya aplica el 10 % de difícil justificación: 330 €
     assert model(year, "130", 4, *boxes) == [4000, 1030, 2970, 594, D("760.31"), D("-166.31"), 0]
     year.tax.set_prior_net(ADMIN, 2026, "8500")
-    assert model(year, "130", 2, "13", "14", "19") == [100, D("641.05"), D("641.05")]
+    assert model(year, "130", 2, "13", "14", "19") == [100, D("641.05"), D("560.31")]  # y los 80,74 no aplicados en el 1.º
 
 
 def test_retenciones_en_el_trimestre_del_pago(year):
