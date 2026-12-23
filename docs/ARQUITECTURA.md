@@ -26,11 +26,11 @@ src/tapiceria/
 ├─ main.py · cli.py           aplicación de escritorio · TapiceriaERP-Admin (init-db, migrate, check, backup)
 ├─ core/                      config, db (conexión + UnitOfWork), errors, models, permissions, security, crypto
 ├─ domain/                    tax, validators, party, product, stock, sales, purchases, accounting, reports, company, changes,
-│                             billing, expenses, attachments, ledger, books, bank
+│                             billing, expenses, attachments, ledger, books, bank, estimates
 ├─ repositories/              users, audit, company, billing, parties, products, stock, sales, purchases, payments, backups,
-│                             expenses, attachments, ledger, bank
+│                             expenses, attachments, ledger, bank, estimates
 ├─ services/                  auth, parties, catalog, inventory, sales, billing, purchases, accounting, reports, backup, company,
-│                             expenses, attachments, ledger, treasury
+│                             expenses, attachments, ledger, treasury, estimates
 ├─ reports/                   document_pdf (facturas) · pdf_report · excel_report (informes)
 ├─ tools/                     init_db (instalación inicial) · migrations
 └─ ui/                        login, main_window, users/parties/products/inventory/sales/purchases/
@@ -56,6 +56,7 @@ tests/integration/            contra MariaDB real: SQL, transacciones, concurren
 | 13 | Gastos | `expenses` | facturas recibidas y recibos, sin duplicados; porcentajes deducibles; bienes de inversión |
 | 15 | Libros contables | `ledger` | asientos calculados de los documentos; cierre que los fija y bloquea el periodo; libros registro |
 | 16 | Tesorería | `treasury` | extractos Norma 43, Excel y CSV; conciliación confirmada por una persona; previsión |
+| 17 | Presupuestos de tapicería | `estimates` | tela por piezas y dibujo, espuma, herrajes, mano de obra por pieza, margen y seguimiento |
 | 14 | Adjuntos | `attachments` | PDF y fotos dentro de la base; los permisos los comprueba el servicio que lo usa |
 | 11 | Migraciones | `tools/migrations` | cada fichero se aplica una vez, con copia previa y vuelta atrás |
 
@@ -94,6 +95,7 @@ suppliers ──< purchase_orders ──< purchase_order_lines >── products
 number_series (serie, año, último número) · settings · company_logo · schema_version · backups_log
 accounts ──< journal_lines >── journal_entries >── fiscal_periods (cierres)
 bank_accounts ──< bank_transactions ──< payments (bank_transaction_id) · bank_transactions ── journal_entries
+piece_types ──< estimate_items ──< estimate_components >── products · estimate_items ──< sales_document_lines (estimate_id)
 v_customer_balance · v_supplier_balance   (vistas de saldo)
 ```
 
@@ -103,7 +105,7 @@ v_customer_balance · v_supplier_balance   (vistas de saldo)
 atomicidad con rollback, concurrencia, copia y restauración reales con `mariadb-dump`.
 
 ## Ampliación hacia la versión 2.0
-Las fases 1 y 2 y la contabilidad y la tesorería de la fase 3 ya están programadas. El resto es diseño.
+Las fases 1 y 2, la contabilidad y la tesorería de la fase 3 y los presupuestos de la fase 4 ya están programados. El resto es diseño.
 
 Los códigos remiten a [los requisitos](proyecto/REQUISITOS.md). Los nombres de tablas y servicios son los que deben
 usar los módulos nuevos; si uno cambia, se corrige aquí en el mismo PR.
@@ -128,7 +130,7 @@ usar los módulos nuevos; si uno cambia, se corrige aquí en el mismo PR.
 | Contabilidad | `ledger` | `accounts`, `journal_entries`, `journal_lines`, `fiscal_periods` | `sales`, `expenses`, `payments` | 3 |
 | Fiscal | `taxes` | `tax_parameters` | `sales`, `expenses` | 3 |
 | Tesorería | `treasury` | `bank_accounts`, `bank_transactions`; con las remesas, `sepa_mandates` | `accounting`, `ledger` | 3 |
-| Presupuestos | `estimates` | `estimate_items` | `sales`, `catalog` | 4 |
+| Presupuestos | `estimates` | `piece_types`, `estimate_items`, `estimate_components` | `sales`, `catalog` | 4 |
 | Rollos y retales | `inventory` (ampliado) | `stock_lots`, `stock_reservations` | | 4 |
 | Muebles | `furniture` | `furniture_items` | `parties`, `attachments` | 4 |
 | Órdenes de trabajo | `work_orders` | `work_orders`, `work_order_stages`, `work_time_entries`, `work_order_materials` | `sales`, `inventory`, `furniture` | 4 |
@@ -169,6 +171,7 @@ apply_movement(uow, user_id, product_id, tipo, cantidad, ..., lot_id=None)
 reserve(uow, product_id, cantidad, work_order_id) / release(uow, work_order_id)
 
 # Tapicería: cálculo puro
+store_estimates(uow, lines, current) -> list[DocLine]     # al guardar un borrador
 fabric_length(pieces, usable_width, pattern_repeat) -> Decimal   # metros
 foam_cost(length, width, thickness, density, price_per_kg) -> Decimal
 price_from_margin(cost, margin_pct) -> Decimal
@@ -213,6 +216,10 @@ price_from_margin(cost, margin_pct) -> Decimal
 - **Conciliación** (TES-01): `payments.bank_transaction_id` enlaza uno o varios cobros o pagos con un movimiento, y siempre
   suman su importe. Un cobro conciliado no se anula sin deshacer antes la conciliación. Lo que no es de un cliente ni de un
   proveedor genera un asiento manual. La huella del movimiento impide importarlo dos veces.
+- **Cálculo de tapicería** (PRE): cada trabajo es una línea del documento con `estimate_id`. El servicio recalcula el precio
+  desde el cálculo y no acepta el que llegue. Un cálculo guardado no se modifica: al editar se guarda otro, porque el
+  presupuesto, el pedido y la factura comparten el mismo. Los materiales guardan el coste del día. El coste y el margen no
+  llegan al PDF, que solo lee las líneas.
 - **Adelantos en los libros**: van a la cuenta 438 y pasan a ingresos con la factura final.
 
 ### Permisos nuevos
@@ -231,4 +238,4 @@ Quien trabaja en solitario usa el rol de administrador y no nota estos permisos.
 ### Orden de las migraciones
 `0001` esquema de la 1.0.0 (se marca como aplicada en las bases existentes) · `0002` empresa y registro de cambios ·
 `0003` facturación (datos fijos, adelantos, rectificativas y huella) · `0004` gastos y adjuntos · `0005` datos de pago y fecha de entrega · `0006` contabilidad · `0007` tesorería ·
-después, sin número todavía: parámetros fiscales, rollos y reservas, muebles y órdenes de trabajo, y presupuestos de tapicería.
+`0008` presupuestos de tapicería · después, sin número todavía: parámetros fiscales, rollos y reservas, muebles y órdenes de trabajo.

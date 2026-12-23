@@ -7,6 +7,7 @@ from decimal import ROUND_HALF_UP, Decimal, InvalidOperation
 
 from ..core.errors import ConflictError, ValidationError
 from .company import Company
+from .estimates import Estimate
 from .product import MAX_PRICE, VAT_RATES
 from .tax import HUNDRED, compute_totals, line_amounts, round2
 
@@ -45,12 +46,15 @@ class DocLine:
     id: int | None = None
     source_line_id: int | None = None      # línea de la factura que esta rectifica
     advance_id: int | None = None          # factura de adelanto que esta línea descuenta
+    estimate_id: int | None = None         # cálculo de tapicería guardado del que sale la línea
+    estimate: Estimate | None = None       # ídem, nuevo o cambiado y todavía sin guardar
 
     @classmethod
     def from_row(cls, r: dict) -> "DocLine":
         return cls(r["description"], r["quantity"], r["unit_price"], r["discount_pct"],
                    r["vat_rate"], r["product_id"], r["line_subtotal"], r["line_vat"],
-                   r["line_no"], r["id"], r["source_line_id"], r["advance_id"])
+                   r["line_no"], r["id"], r["source_line_id"], r["advance_id"],
+                   r["estimate_id"])
 
 
 @dataclass

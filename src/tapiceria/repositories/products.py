@@ -52,9 +52,10 @@ class ProductsRepository:
         with self._conn.cursor() as cur:
             cur.execute(
                 "INSERT INTO products (reference, name, description, category_id, kind, unit,"
-                " sale_price, cost_price, vat_rate, min_stock) VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)",
+                " sale_price, cost_price, vat_rate, min_stock, usable_width_cm, pattern_repeat_cm)"
+                " VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)",
                 (p.reference, p.name, p.description, p.category_id, p.kind, p.unit,
-                 p.sale_price, p.cost_price, p.vat_rate, p.min_stock))
+                 p.sale_price, p.cost_price, p.vat_rate, p.min_stock, p.usable_width_cm, p.pattern_repeat_cm))
             return cur.lastrowid
 
     def update(self, p: Product) -> None:
@@ -62,10 +63,12 @@ class ProductsRepository:
         with self._conn.cursor() as cur:
             cur.execute(
                 "UPDATE products SET reference=%s, name=%s, description=%s, category_id=%s,"
-                " kind=%s, unit=%s, sale_price=%s, cost_price=%s, vat_rate=%s, min_stock=%s"
+                " kind=%s, unit=%s, sale_price=%s, cost_price=%s, vat_rate=%s, min_stock=%s,"
+                " usable_width_cm=%s, pattern_repeat_cm=%s"
                 " WHERE id=%s",
                 (p.reference, p.name, p.description, p.category_id, p.kind, p.unit,
-                 p.sale_price, p.cost_price, p.vat_rate, p.min_stock, p.id))
+                 p.sale_price, p.cost_price, p.vat_rate, p.min_stock, p.usable_width_cm,
+                 p.pattern_repeat_cm, p.id))
 
     def set_active(self, product_id: int, active: bool) -> None:
         with self._conn.cursor() as cur:

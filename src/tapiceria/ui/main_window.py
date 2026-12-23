@@ -16,6 +16,7 @@ from ..services.backup import BackupService
 from ..services.billing import BillingService
 from ..services.catalog import CatalogService
 from ..services.company import CompanyService
+from ..services.estimates import EstimatesService
 from ..services.expenses import ExpensesService
 from ..services.inventory import InventoryService
 from ..services.ledger import LedgerService
@@ -99,7 +100,7 @@ class MainWindow(QMainWindow):
                 self.stack.addWidget(SalesView(SalesService(uow_factory),
                                                PartiesService(uow_factory, "customer"),
                                                CatalogService(uow_factory),
-                                               BillingService(uow_factory), user))
+                                               BillingService(uow_factory), EstimatesService(uow_factory), user))
             elif title == "Compras" and uow_factory:
                 self.stack.addWidget(PurchasesView(PurchasesService(uow_factory),
                                                    PartiesService(uow_factory, "supplier"),

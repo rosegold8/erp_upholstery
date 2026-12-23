@@ -20,8 +20,10 @@ from ..domain.tax import compute_totals
 from ..reports.document_pdf import build_document_pdf, money, qty
 from ..services.billing import BillingService
 from ..services.catalog import CatalogService
+from ..services.estimates import EstimatesService
 from ..services.parties import PartiesService
 from ..services.sales import SalesService
+from .estimate_dialog import EstimateDialog, PieceTypesDialog
 from .widgets import VatCombo
 
 
@@ -90,8 +92,9 @@ class DocumentDialog(QDialog):
     COLS = ("Descripción", "Cantidad", "Precio", "Dto.", "IVA", "Importe")
 
     def __init__(self, doc: SalesDocument, customers, products, readonly: bool = False,
-                 parent=None):
+                 parent=None, estimates: EstimatesService | None = None, actor: User | None = None):
         super().__init__(parent)
+        self._estimates, self._actor = estimates, actor
         self._doc, self._products, self._readonly = doc, products, readonly
         self.lines: list[DocLine] = list(doc.lines)
         self.setWindowTitle(f"{doc.label} {doc.display_number}")
@@ -113,6 +116,7 @@ class DocumentDialog(QDialog):
         self.table.setSelectionBehavior(QAbstractItemView.SelectionBehavior.SelectRows)
         self.table.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
         self.table.horizontalHeader().setStretchLastSection(True)
+        self.table.setColumnWidth(0, 330)
         self.totals = QLabel()
         self.totals.setStyleSheet("font-weight:bold; padding:4px;")
         form = QFormLayout()
@@ -136,7 +140,8 @@ class DocumentDialog(QDialog):
         lay.addLayout(form)
         if not readonly:
             row = QHBoxLayout()
-            for text, slot, key in (("Añadir línea (Ins)", self.add_line, "Ins"),
+            for text, slot, key in (("Añadir trabajo de tapicería (Ctrl+T)", self.add_work, "Ctrl+T"),
+                                    ("Añadir línea (Ins)", self.add_line, "Ins"),
                                     ("Editar línea", self.edit_line, None),
                                     ("Quitar línea (Supr)", self.remove_line, "Del")):
                 b = QPushButton(text)
@@ -147,6 +152,14 @@ class DocumentDialog(QDialog):
             row.addStretch()
             lay.addLayout(row)
             self.table.doubleClicked.connect(self.edit_line)
+        elif any(ln.estimate_id for ln in doc.lines) and estimates and \
+                permissions.can(actor.role, "presupuestos.ver_margen"):
+            row = QHBoxLayout()
+            b = QPushButton("Ver coste y margen de la línea…")
+            b.clicked.connect(self.show_work)
+            row.addWidget(b)
+            row.addStretch()
+            lay.addLayout(row)
         lay.addWidget(self.table, 1)
         lay.addWidget(self.totals)
         bb = QDialogButtonBox(QDialogButtonBox.StandardButton.Close if readonly else
@@ -197,9 +210,39 @@ class DocumentDialog(QDialog):
         r = self.table.currentRow()
         if r < 0 or self._is_advance(r):
             return
+        if self.lines[r].estimate_id or self.lines[r].estimate:
+            self._work(r)
+            return
         dlg = LineDialog(self._products, self.lines[r], self)
         if dlg.exec() == QDialog.DialogCode.Accepted:
             self.lines[r] = dlg.value()
+            self._fill()
+
+    def add_work(self) -> None:
+        self._work(None)
+
+    def show_work(self) -> None:
+        r = self.table.currentRow()
+        if r < 0 or not self.lines[r].estimate_id:
+            QMessageBox.information(self, "Coste y margen", "Seleccione una línea de un trabajo de tapicería. Las "
+                                    "demás no guardan su cálculo.")
+            return
+        self._work(r)
+
+    def _work(self, r: int | None) -> None:
+        """Abre el cálculo de tapicería de una línea, o uno nuevo."""
+        ln = self.lines[r] if r is not None else DocLine()
+        try:
+            e = ln.estimate or (self._estimates.get(self._actor, ln.estimate_id) if ln.estimate_id else None)
+            dlg = EstimateDialog(self._estimates, self._actor, self._products, e, ln.vat_rate, self._readonly, self)
+        except AppError as exc:
+            QMessageBox.warning(self, "Trabajo de tapicería", str(exc))
+            return
+        if dlg.exec() == QDialog.DialogCode.Accepted:
+            if r is None:
+                self.lines.append(dlg.value())
+            else:
+                self.lines[r] = dlg.value()
             self._fill()
 
     def remove_line(self) -> None:
@@ -326,10 +369,12 @@ class SalesView(QWidget):
     COLUMNS = ("Número", "Tipo", "Fecha", "Cliente", "Base", "IVA", "Total", "Estado")
     DRAFT = QColor("#666666")
     VOID = QColor("#b00020")
+    UNANSWERED = "sin_respuesta"
 
     def __init__(self, sales: SalesService, customers: PartiesService, catalog: CatalogService,
-                 billing: BillingService, actor: User, parent=None):
+                 billing: BillingService, estimates: EstimatesService, actor: User, parent=None):
         super().__init__(parent)
+        self._estimates = estimates
         self._billing = billing
         self._sales, self._customers, self._catalog, self._actor = sales, customers, catalog, actor
         self._docs: list[SalesDocument] = []
@@ -347,6 +392,7 @@ class SalesView(QWidget):
         self.status.addItem("Cualquier estado", None)
         for k, v in STATUS_LABELS.items():
             self.status.addItem(v, k)
+        self.status.addItem("Presupuestos sin respuesta", self.UNANSWERED)
         for w in (self.type, self.status):
             w.currentIndexChanged.connect(self.refresh)
         self.search.textChanged.connect(self.refresh)
@@ -409,8 +455,14 @@ class SalesView(QWidget):
         check = QPushButton("Comprobar registro de facturas")
         check.clicked.connect(self.check_records)
         row.addWidget(check)
+        if permissions.can(actor.role, "presupuestos.ver_margen"):
+            types = QPushButton("Tipos de pieza y mano de obra…")
+            types.clicked.connect(lambda: PieceTypesDialog(self._estimates, self._actor, self).exec())
+            row.addWidget(types)
         row.addStretch()
         lay.addLayout(row)
+        self.info = QLabel()
+        lay.addWidget(self.info)
         lay.addWidget(self.table)
         QShortcut(QKeySequence("Ctrl+F"), self, activated=self.search.setFocus)
         QShortcut(QKeySequence("F5"), self, activated=self.refresh)
@@ -419,8 +471,17 @@ class SalesView(QWidget):
     # ---------- utilidades ----------
     def refresh(self) -> None:
         try:
-            self._docs = self._sales.search(self._actor, self.type.currentData(),
-                                            self.status.currentData(), None, self.search.text())
+            waiting = self.status.currentData() == self.UNANSWERED
+            self.type.setEnabled(not waiting)
+            self.search.setEnabled(not waiting)
+            self.info.setVisible(waiting)
+            if waiting:
+                days, self._docs = self._sales.unanswered_quotes(self._actor)
+                self.info.setText(f"Presupuestos emitidos hace más de {days} días que nadie ha aceptado ni anulado. "
+                                  "El más antiguo sale primero.")
+            else:
+                self._docs = self._sales.search(self._actor, self.type.currentData(),
+                                                self.status.currentData(), None, self.search.text())
         except AppError as exc:
             QMessageBox.warning(self, "Ventas", str(exc))
             return
@@ -463,7 +524,7 @@ class SalesView(QWidget):
     def _edit_loop(self, doc: SalesDocument) -> None:
         customers = self._customers.search(self._actor)
         products = [p for p in self._catalog.search(self._actor)]
-        dlg = DocumentDialog(doc, customers, products, parent=self)
+        dlg = DocumentDialog(doc, customers, products, False, self, self._estimates, self._actor)
         while dlg.exec() == QDialog.DialogCode.Accepted:
             try:
                 self._sales.save_draft(self._actor, dlg.value())
@@ -484,7 +545,7 @@ class SalesView(QWidget):
         if full.status == "borrador" and permissions.can(self._actor.role, "ventas.editar"):
             self._edit_loop(full)
         else:
-            DocumentDialog(full, [], [], readonly=True, parent=self).exec()
+            DocumentDialog(full, [], [], True, self, self._estimates, self._actor).exec()
 
     def issue(self) -> None:
         d = self._selected()

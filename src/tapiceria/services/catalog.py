@@ -11,7 +11,7 @@ from ..domain.product import Category, Product, clean_category_name, clean_produ
 
 
 _AUDITED = ("reference", "name", "description", "category_id", "kind", "unit", "sale_price",
-            "cost_price", "vat_rate", "min_stock")
+            "cost_price", "vat_rate", "min_stock", "usable_width_cm", "pattern_repeat_cm")
 
 
 class CatalogService:
