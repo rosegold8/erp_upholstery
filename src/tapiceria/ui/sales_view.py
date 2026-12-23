@@ -13,7 +13,6 @@ from ..core import permissions
 from ..core.errors import AppError
 from ..core.models import User
 from ..domain.accounting import METHOD_LABELS
-from ..domain.product import VAT_RATES
 from ..domain.sales import (DOC_TYPES, LABELS, STATUS_LABELS, DocLine, SalesDocument,
                             advance_lines, clean_line)
 from ..domain.tax import compute_totals
@@ -22,6 +21,7 @@ from ..services.billing import BillingService
 from ..services.catalog import CatalogService
 from ..services.parties import PartiesService
 from ..services.sales import SalesService
+from .widgets import VatCombo
 
 
 class LineDialog(QDialog):
@@ -51,10 +51,7 @@ class LineDialog(QDialog):
         self.discount.setRange(0, 100)
         self.discount.setSuffix(" %")
         self.discount.setValue(float(ln.discount_pct))
-        self.vat = QComboBox()
-        for r in VAT_RATES:
-            self.vat.addItem(f"{r:.0f} %", r)
-        self.vat.setCurrentIndex(max(0, self.vat.findData(ln.vat_rate)))
+        self.vat = VatCombo(ln.vat_rate)
         self.product.currentIndexChanged.connect(self._on_product)
         form = QFormLayout()
         form.addRow("&Producto:", self.product)
@@ -76,7 +73,7 @@ class LineDialog(QDialog):
         if p:
             self.description.setText(p.name)
             self.price.setValue(float(p.sale_price))
-            self.vat.setCurrentIndex(max(0, self.vat.findData(p.vat_rate)))
+            self.vat.set_rate(p.vat_rate)
             if self.qty.value() == 0:
                 self.qty.setValue(1)
 

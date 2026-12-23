@@ -8,12 +8,17 @@ from ..domain.accounting import BalanceRow, OpenItem, Payment, StatementLine
 
 _PAY_SELECT = (
     "SELECT p.*, COALESCE(c.name, s.name) AS party_name,"
-    " COALESCE(d.full_number, o.number) AS document_number, u.full_name AS user_name"
+    " COALESCE(d.full_number, si.number, o.number) AS document_number, u.full_name AS user_name"
     " FROM payments p LEFT JOIN customers c ON c.id=p.customer_id"
     " LEFT JOIN suppliers s ON s.id=p.supplier_id"
     " LEFT JOIN sales_documents d ON d.id=p.sales_document_id"
     " LEFT JOIN purchase_orders o ON o.id=p.purchase_order_id"
+    " LEFT JOIN supplier_invoices si ON si.id=p.supplier_invoice_id"
     " JOIN users u ON u.id=p.user_id")
+
+# Pedidos sin factura registrada: de ellos se debe lo recibido
+_NOT_INVOICED = ("NOT EXISTS (SELECT 1 FROM supplier_invoice_orders x JOIN supplier_invoices i"
+                 " ON i.id=x.invoice_id AND i.voided=0 WHERE x.order_id=o.id)")
 
 
 class PaymentsRepository:
@@ -34,10 +39,10 @@ class PaymentsRepository:
         with self._conn.cursor() as cur:
             cur.execute(
                 "INSERT INTO payments (direction, customer_id, supplier_id, sales_document_id,"
-                " purchase_order_id, amount, method, paid_on, notes, user_id)"
-                " VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)",
+                " purchase_order_id, supplier_invoice_id, amount, method, paid_on, notes, user_id)"
+                " VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)",
                 (p.direction, p.customer_id, p.supplier_id, p.sales_document_id,
-                 p.purchase_order_id, p.amount, p.method, p.paid_on, p.notes, p.user_id))
+                 p.purchase_order_id, p.supplier_invoice_id, p.amount, p.method, p.paid_on, p.notes, p.user_id))
             return cur.lastrowid
 
     def get(self, payment_id: int, for_update: bool = False) -> Payment | None:
@@ -103,8 +108,10 @@ class PaymentsRepository:
     def supplier_balances(self) -> list[BalanceRow]:
         rows = self._all(
             "SELECT s.id, s.name,"
-            " COALESCE((SELECT SUM(o.received_total) FROM purchase_orders o"
-            "  WHERE o.supplier_id=s.id),0) AS billed,"
+            " COALESCE((SELECT SUM(i.total - i.withholding_total) FROM supplier_invoices i"
+            "  WHERE i.supplier_id=s.id AND i.voided=0),0)"
+            " + COALESCE((SELECT SUM(o.received_total) FROM purchase_orders o"
+            f"  WHERE o.supplier_id=s.id AND {_NOT_INVOICED}),0) AS billed,"
             " COALESCE((SELECT SUM(p.amount) FROM payments p WHERE p.supplier_id=s.id"
             "  AND p.direction='pago' AND p.voided=0),0) AS paid"
             " FROM suppliers s ORDER BY s.name")
@@ -130,20 +137,27 @@ class PaymentsRepository:
                 for r in self._all(sql, params)]
 
     def open_purchases(self, supplier_id: int | None = None) -> list[OpenItem]:
-        sql = ("SELECT o.id, o.number, s.id AS party_id, s.name AS party_name, o.order_date,"
-               " o.due_date, o.received_total AS total,"
-               " COALESCE((SELECT SUM(p.amount) FROM payments p WHERE p.purchase_order_id=o.id"
-               "  AND p.direction='pago' AND p.voided=0),0) AS paid"
-               " FROM purchase_orders o JOIN suppliers s ON s.id=o.supplier_id"
-               " WHERE o.status IN ('parcial','recibido')")
-        params: list = []
-        if supplier_id is not None:
-            sql += " AND o.supplier_id=%s"
-            params.append(supplier_id)
-        sql += " HAVING (o.received_total - paid) > 0 ORDER BY o.due_date, o.id"
-        return [OpenItem(r["id"], r["number"], r["party_id"], r["party_name"], r["order_date"],
-                         r["due_date"], r["total"], Decimal(r["paid"]))
-                for r in self._all(sql, params)]
+        """Facturas recibidas sin pagar y pedidos recibidos que aún no tienen factura."""
+        only = "" if supplier_id is None else " AND s.id=%s"
+        params = () if supplier_id is None else (supplier_id,)
+        rows = self._all(
+            "SELECT i.id, COALESCE(i.number,'(sin número)') AS number, s.id AS party_id, s.name AS party_name,"
+            " i.invoice_date AS doc_date, i.due_date, i.total - i.withholding_total AS total,"
+            " COALESCE((SELECT SUM(p.amount) FROM payments p WHERE p.supplier_invoice_id=i.id"
+            "  AND p.voided=0),0) AS paid, 'factura' AS kind"
+            " FROM supplier_invoices i JOIN suppliers s ON s.id=i.supplier_id"
+            " WHERE i.voided=0" + only + " HAVING (total - paid) > 0", params)
+        rows += self._all(
+            "SELECT o.id, o.number, s.id AS party_id, s.name AS party_name, o.order_date AS doc_date,"
+            " o.due_date, o.received_total AS total,"
+            " COALESCE((SELECT SUM(p.amount) FROM payments p WHERE p.purchase_order_id=o.id"
+            "  AND p.direction='pago' AND p.voided=0),0) AS paid, 'pedido' AS kind"
+            " FROM purchase_orders o JOIN suppliers s ON s.id=o.supplier_id"
+            f" WHERE o.status IN ('parcial','recibido') AND {_NOT_INVOICED}" + only
+            + " HAVING (total - paid) > 0", params)
+        rows.sort(key=lambda r: (r["due_date"] or date.max, r["kind"], r["id"]))
+        return [OpenItem(r["id"], r["number"], r["party_id"], r["party_name"], r["doc_date"],
+                         r["due_date"], r["total"], Decimal(r["paid"]), r["kind"]) for r in rows]
 
     def customer_statement_lines(self, customer_id: int) -> list[StatementLine]:
         out: list[StatementLine] = []
@@ -166,8 +180,15 @@ class PaymentsRepository:
     def supplier_statement_lines(self, supplier_id: int) -> list[StatementLine]:
         out: list[StatementLine] = []
         for r in self._all(
-                "SELECT number, order_date, received_total FROM purchase_orders"
-                " WHERE supplier_id=%s AND received_total > 0", (supplier_id,)):
+                "SELECT number, invoice_date, total - withholding_total AS amount, created_at"
+                " FROM supplier_invoices WHERE supplier_id=%s AND voided=0", (supplier_id,)):
+            zero, credit = Decimal("0.00"), r["amount"] < 0
+            out.append(StatementLine(
+                r["invoice_date"], ("Abono " if credit else "Factura ") + (r["number"] or "(sin número)"),
+                zero if credit else r["amount"], -r["amount"] if credit else zero, created=r["created_at"]))
+        for r in self._all(
+                "SELECT o.number, o.order_date, o.received_total FROM purchase_orders o"
+                f" WHERE o.supplier_id=%s AND o.received_total > 0 AND {_NOT_INVOICED}", (supplier_id,)):
             out.append(StatementLine(r["order_date"], f"Pedido recibido {r['number']}",
                                      r["received_total"], Decimal("0.00")))
         for r in self._all(
