@@ -23,12 +23,14 @@ _PERMISSIONS: dict[str, frozenset[str]] = {
         "clientes.ver", "clientes.editar",
         "productos.ver", "stock.ver",
         "ventas.ver", "ventas.editar", "presupuestos.ver_margen",
+        "trabajos.ver", "trabajos.editar",
     }),
     ALMACEN: frozenset({
         "productos.ver", "productos.editar",
         "stock.ver", "stock.editar",
         "proveedores.ver", "proveedores.editar",
         "compras.ver", "compras.editar",
+        "trabajos.ver", "trabajos.editar",
     }),
     CONTABILIDAD: frozenset({
         "clientes.ver", "proveedores.ver",

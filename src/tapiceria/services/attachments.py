@@ -29,9 +29,10 @@ def prepare(filename: str, data: bytes) -> tuple[str, str, bytes]:
     return safe_filename(filename, mime), mime, data
 
 
-def attach(uow, user_id: int, entity: str, entity_id: int, filename: str, data: bytes) -> int:
+def attach(uow, user_id: int, entity: str, entity_id: int, filename: str, data: bytes,
+           label: str = "") -> int:
     name, mime, content = prepare(filename, data)
-    new_id = uow.attachments.add(Attachment(entity, entity_id, name, mime, content), user_id)
+    new_id = uow.attachments.add(Attachment(entity, entity_id, name, mime, content, label=label), user_id)
     uow.audit.log(user_id, "adjunto_alta", entity, entity_id, name)
     return new_id
 

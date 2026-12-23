@@ -3,7 +3,7 @@ from __future__ import annotations
 
 from ..domain.attachments import Attachment
 
-_COLS = "id, entity, entity_id, filename, mime, size, created_at"
+_COLS = "id, entity, entity_id, filename, mime, size, created_at, label"
 
 
 class AttachmentsRepository:
@@ -12,9 +12,9 @@ class AttachmentsRepository:
 
     def add(self, a: Attachment, user_id: int) -> int:
         with self._conn.cursor() as cur:
-            cur.execute("INSERT INTO attachments (entity, entity_id, filename, mime, size, data, created_by)"
-                        " VALUES (%s,%s,%s,%s,%s,%s,%s)",
-                        (a.entity, a.entity_id, a.filename, a.mime, len(a.data), a.data, user_id))
+            cur.execute("INSERT INTO attachments (entity, entity_id, filename, mime, size, data, created_by, label)"
+                        " VALUES (%s,%s,%s,%s,%s,%s,%s,%s)",
+                        (a.entity, a.entity_id, a.filename, a.mime, len(a.data), a.data, user_id, a.label))
             return cur.lastrowid
 
     def list(self, entity: str, entity_id: int) -> list[Attachment]:

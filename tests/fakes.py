@@ -8,6 +8,7 @@ from decimal import Decimal
 
 from tapiceria.core.models import User
 from tapiceria.domain.accounting import (BalanceRow, OpenItem, Payment, StatementLine)
+from tapiceria.domain.furniture import Job
 from tapiceria.domain.party import Party
 from tapiceria.domain.product import Category, Product
 from tapiceria.domain.purchases import GoodsReceipt
@@ -227,6 +228,53 @@ class FakeRolls:
                 out.append(replace(r, order_number=self._sales.rows[r.sales_document_id].full_number,
                                    product_name=p.name, unit=p.unit, stock=p.stock, reserved=p.reserved))
         return out
+
+
+class FakeAttachments:
+    def __init__(self):
+        self.rows, self._next = {}, 1
+
+    def add(self, a, user_id):
+        self.rows[self._next] = replace(a, id=self._next, created_at=datetime.now())
+        self._next += 1
+        return self._next - 1
+
+    def list(self, entity, entity_id):
+        return [a for a in self.rows.values() if (a.entity, a.entity_id) == (entity, entity_id)]
+
+    def get(self, attachment_id):
+        return self.rows.get(attachment_id)
+
+    def delete(self, attachment_id):
+        del self.rows[attachment_id]
+
+
+class FakeFurniture:
+    def __init__(self, customers, sales):
+        self._customers, self._sales, self.rows = customers, sales, {}
+
+    def lock(self, item_id):
+        pass
+
+    def get(self, item_id):
+        f = self.rows.get(item_id)
+        return f and replace(f, customer_name=self._customers.rows[f.customer_id].name)
+
+    def search(self, text="", customer_id=None, include_inactive=False):
+        return [self.get(i) for i, f in self.rows.items() if customer_id in (None, f.customer_id)
+                and (include_inactive or f.active) and text.lower() in f.name.lower()]
+
+    def jobs(self, item_id):
+        return [Job(d.id, d.doc_type, d.full_number, d.issue_date or date.today(), d.status, ln.description, ln.quantity,
+                    ln.line_subtotal) for d in reversed(self._sales.rows.values()) for ln in d.lines
+                if ln.furniture_id == item_id]
+
+    def insert(self, f):
+        self.rows[len(self.rows) + 1] = replace(f, id=len(self.rows) + 1)
+        return len(self.rows)
+
+    def update(self, f):
+        self.rows[f.id] = f
 
 
 class FakeStockRepo:
@@ -694,6 +742,8 @@ class FakeUow:
         self.sales = FakeSalesRepo(self.customers)
         self.estimates = FakeEstimates(self.sales)
         self.rolls = FakeRolls(self.products, self.sales)
+        self.furniture = FakeFurniture(self.customers, self.sales)
+        self.attachments = FakeAttachments()
         self.billing = FakeBilling(self.sales)
         self.purchases = FakePurchasesRepo(self.suppliers, self.products, self.users)
         self.expenses = FakeExpenses()

@@ -102,7 +102,7 @@ def without(data: dict, *tables) -> dict:
 def test_actualiza_una_1_0_0_sin_perder_filas_ni_importes(old):
     assert state(old) == mg.OLD
     before = snapshot(old)
-    assert [m.number for m in mg.migrate(old, old.backups, ADMIN, FOLDER)] == [2, 3, 4, 5, 6, 7, 8, 9]
+    assert [m.number for m in mg.migrate(old, old.backups, ADMIN, FOLDER)] == [2, 3, 4, 5, 6, 7, 8, 9, 10]
     after = snapshot(old)
     logs = ("backups_log", "audit_log", "settings")          # la copia previa se anota en ellos
     assert without(after, *logs) == without(before, *logs)
@@ -127,9 +127,9 @@ def test_se_puede_iniciar_sesion_antes_de_actualizar(old):
 def test_si_falla_vuelve_al_estado_anterior(old, tmp_path):
     folder = tmp_path / "migrations"
     shutil.copytree(FOLDER, folder)
-    (folder / "0010_rota.sql").write_text("DROP TABLE payments;\nESTO NO ES SQL;\n", encoding="utf-8")
+    (folder / "0011_rota.sql").write_text("DROP TABLE payments;\nESTO NO ES SQL;\n", encoding="utf-8")
     before = snapshot(old)
-    with pytest.raises(AppError, match="(?s)recuperado el estado anterior.*0010"):
+    with pytest.raises(AppError, match="(?s)recuperado el estado anterior.*0011"):
         mg.migrate(old, old.backups, ADMIN, folder)
     assert without(snapshot(old), "backups_log", "audit_log") == without(before, "backups_log", "audit_log")
     assert state(old) == mg.OLD                              # tampoco queda aplicada la 0002

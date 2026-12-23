@@ -24,6 +24,7 @@ class Attachment:
     size: int = 0
     id: int | None = None
     created_at: datetime | None = None
+    label: str = ""                       # en las fotos de un mueble, si es de antes o de después
 
 
 def detect_mime(data: bytes) -> str:

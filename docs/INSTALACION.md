@@ -84,7 +84,7 @@ Ejecute `TapiceriaERP-Setup-<versión>.exe` (pide permisos de administrador; ins
 3. Crea `config\app.ini` con esos datos, los accesos directos (menú Inicio y escritorio) y la entrada en *Aplicaciones instaladas*. En el menú Inicio hay un acceso **«Comprobar la instalación»** que ejecuta `check`.
 4. La carpeta `backups` queda con permiso de escritura para los usuarios del equipo; `config\app.ini` solo lo modifica un administrador.
 
-**Actualizar:** ejecute el instalador nuevo encima; **conserva** `config\app.ini` y `backups` (no vuelve a preguntar la conexión). Después actualice la base de datos (apartado 14).
+**Actualizar:** ejecute el instalador nuevo encima; **conserva** `config\app.ini` y `backups` (no vuelve a preguntar la conexión). Después actualice la base de datos (apartado 15).
 El programa se llama **Tapicerías Perales** (antes, Tapicería ERP). La carpeta, los ejecutables y la base de datos conservan su nombre para que
 las actualizaciones encuentren la instalación anterior. El nombre que sale en las facturas se cambia en *Datos de la empresa*.
 
@@ -180,7 +180,14 @@ comprar. Si va a gastar lo que está reservado para otro pedido, el programa lo 
 
 La espuma y los herrajes de un trabajo se descuentan con «Salida» en «Existencias».
 
-## 11. Registrar gastos
+## 11. Muebles y fotos
+1. En «Muebles», cree la ficha de cada mueble con su cliente. También puede crearla desde un presupuesto: seleccione la línea y
+   pulse «Mueble de la línea…».
+2. En la ficha, añada fotos de antes y de después. Se guardan al momento, reducidas a un tamaño razonable, y entran en la copia
+   de seguridad. Pulse dos veces una foto para verla grande.
+3. «Trabajos» muestra los presupuestos, pedidos y facturas que llevan ese mueble en alguna línea.
+
+## 12. Registrar gastos
 - **Gastos → Nuevo gasto**: elija el proveedor (si es nuevo, créelo antes en *Proveedores*), el número, la fecha y añada
   una línea por cada tipo de IVA. Si no tiene factura, elija *Recibo sin factura*: ese IVA no se deduce.
 - **De un pedido**: selecciónelo en la ficha y pulse *Traer importes del pedido*. Una factura puede incluir varios pedidos.
@@ -193,7 +200,7 @@ La espuma y los herrajes de un trabajo se descuentan con «Salida» en «Existen
 
 **Compruebe el IVA de sus productos** si los dio de alta con una versión anterior a la 1.3.0: el formulario guardaba 0 %.
 
-## 12. Libros contables
+## 13. Libros contables
 Las ventas, los gastos, los cobros, los pagos y la amortización se anotan solos. En «Libros contables» se consultan:
 
 1. **Consultar**: sumas y saldos, resultado, diario, mayor de una cuenta y los libros registro de ventas, gastos y bienes de
@@ -207,7 +214,7 @@ Las ventas, los gastos, los cobros, los pagos y la amortización se anotan solos
 
 La amortización del año aparece el 31 de diciembre.
 
-## 13. Conciliar con el banco
+## 14. Conciliar con el banco
 En «Tesorería»:
 
 1. Cree su cuenta en «Cuentas bancarias», con sus cuatro últimas cifras.
@@ -220,7 +227,7 @@ En «Tesorería»:
 
 En «Previsión» verá lo que se espera cobrar y pagar a 30, 60 y 90 días.
 
-## 14. Actualizar a una versión nueva
+## 15. Actualizar a una versión nueva
 1. Que todos cierren la aplicación y haga una copia manual.
 2. En el servidor, ejecute el instalador nuevo o sustituya la carpeta de la aplicación **conservando `config\app.ini`**.
 3. Abra el programa y entre como administrador: si hace falta, le propondrá **actualizar la base de datos**. También
@@ -232,7 +239,7 @@ En «Previsión» verá lo que se espera cobrar y pagar a 30, 60 y 90 días.
 Desde la 1.1.0, el programa no deja trabajar si su versión y la de la base de datos no coinciden. **La 1.0.0 no hace esa
 comprobación**: actualice todos los equipos antes de volver a usarlos.
 
-## 15. Generar el ejecutable desde el código
+## 16. Generar el ejecutable desde el código
 ```powershell
 git clone https://github.com/rosegold8/upholstery.git ; cd upholstery
 python -m venv .venv
@@ -262,7 +269,7 @@ pytest                                    # pruebas unitarias (sin base de datos
 $env:TAPICERIA_TEST_PASSWORD = "..."; pytest   # + integración contra la BD tapiceria_test (¡se vacía!)
 ```
 
-## 16. Atajos de teclado
+## 17. Atajos de teclado
 | Atajo | Acción |
 |---|---|
 | Ctrl+N / Ctrl+E / Supr | Nuevo / editar / dar de baja o eliminar borrador |
@@ -276,7 +283,7 @@ $env:TAPICERIA_TEST_PASSWORD = "..."; pytest   # + integración contra la BD tap
 | F9 · Ins | Generar informe · añadir línea |
 | Ctrl+Q | Salir |
 
-## 17. Problemas frecuentes
+## 18. Problemas frecuentes
 | Síntoma | Causa y solución |
 |---|---|
 | «No se puede conectar con la base de datos» | Servicio MariaDB parado, IP/puerto erróneos, `bind-address` sin cambiar o cortafuegos cerrado |

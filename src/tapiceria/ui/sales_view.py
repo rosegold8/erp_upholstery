@@ -1,12 +1,13 @@
 """Ventas y facturación: listado, editor de documentos, emisión, conversión y PDF."""
 from __future__ import annotations
 
+from dataclasses import replace
 from decimal import Decimal
 
 from PySide6.QtCore import QDate
 from PySide6.QtGui import QAction, QColor, QKeySequence, QShortcut
 from PySide6.QtWidgets import (QAbstractItemView, QCheckBox, QComboBox, QDateEdit, QDialog, QDialogButtonBox,
-                               QDoubleSpinBox, QFileDialog, QFormLayout, QHBoxLayout, QLabel,
+                               QDoubleSpinBox, QFileDialog, QFormLayout, QHBoxLayout, QInputDialog, QLabel,
                                QLineEdit, QMenu, QMessageBox, QPlainTextEdit, QPushButton,
                                QTableWidget, QTableWidgetItem, QToolButton, QVBoxLayout, QWidget)
 
@@ -21,8 +22,10 @@ from ..reports.document_pdf import build_document_pdf, money, qty
 from ..services.billing import BillingService
 from ..services.catalog import CatalogService
 from ..services.estimates import EstimatesService
+from ..services.furniture import FurnitureService
 from ..services.parties import PartiesService
 from ..services.sales import SalesService
+from .furniture_view import create_furniture
 from .estimate_dialog import EstimateDialog, PieceTypesDialog
 from .widgets import VatCombo
 
@@ -89,16 +92,19 @@ class LineDialog(QDialog):
 
 
 class DocumentDialog(QDialog):
-    COLS = ("Descripción", "Cantidad", "Precio", "Dto.", "IVA", "Importe")
+    COLS = ("Descripción", "Mueble", "Cantidad", "Precio", "Dto.", "IVA", "Importe")
+    NEW_FURNITURE = "Crear un mueble nuevo…"
 
     def __init__(self, doc: SalesDocument, customers, products, readonly: bool = False,
-                 parent=None, estimates: EstimatesService | None = None, actor: User | None = None):
+                 parent=None, estimates: EstimatesService | None = None, actor: User | None = None,
+                 furniture: FurnitureService | None = None):
         super().__init__(parent)
-        self._estimates, self._actor = estimates, actor
+        self._estimates, self._actor, self._furniture = estimates, actor, furniture
+        self._customers = customers
         self._doc, self._products, self._readonly = doc, products, readonly
         self.lines: list[DocLine] = list(doc.lines)
         self.setWindowTitle(f"{doc.label} {doc.display_number}")
-        self.resize(780, 560)
+        self.resize(900, 560)
         self.customer = QComboBox()
         for c in customers:
             self.customer.addItem(f"{c.name}" + (f"  ({c.tax_id})" if c.tax_id else ""), c.id)
@@ -116,7 +122,8 @@ class DocumentDialog(QDialog):
         self.table.setSelectionBehavior(QAbstractItemView.SelectionBehavior.SelectRows)
         self.table.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
         self.table.horizontalHeader().setStretchLastSection(True)
-        self.table.setColumnWidth(0, 330)
+        for j, w in enumerate((300, 160, 80, 90, 60, 60)):
+            self.table.setColumnWidth(j, w)
         self.totals = QLabel()
         self.totals.setStyleSheet("font-weight:bold; padding:4px;")
         form = QFormLayout()
@@ -143,6 +150,7 @@ class DocumentDialog(QDialog):
             for text, slot, key in (("Añadir trabajo de tapicería (Ctrl+T)", self.add_work, "Ctrl+T"),
                                     ("Añadir línea (Ins)", self.add_line, "Ins"),
                                     ("Editar línea", self.edit_line, None),
+                                    ("Mueble de la línea…", self.pick_furniture, None),
                                     ("Quitar línea (Supr)", self.remove_line, "Del")):
                 b = QPushButton(text)
                 b.clicked.connect(slot)
@@ -190,7 +198,7 @@ class DocumentDialog(QDialog):
                 cleaned.append(ln)
         self.table.setRowCount(len(cleaned))
         for i, ln in enumerate(cleaned):
-            vals = (ln.description, qty(ln.quantity), money(ln.unit_price),
+            vals = (ln.description, ln.furniture_name, qty(ln.quantity), money(ln.unit_price),
                     f"{ln.discount_pct:.0f} %" if ln.discount_pct else "",
                     f"{ln.vat_rate:.0f} %", money(ln.line_subtotal))
             for j, v in enumerate(vals):
@@ -206,6 +214,11 @@ class DocumentDialog(QDialog):
             self.lines.append(dlg.value())
             self._fill()
 
+    def _replace(self, r: int, new: DocLine) -> None:
+        """Cambia una línea sin perder su mueble."""
+        old = self.lines[r]
+        self.lines[r] = replace(new, furniture_id=old.furniture_id, furniture_name=old.furniture_name)
+
     def edit_line(self) -> None:
         r = self.table.currentRow()
         if r < 0 or self._is_advance(r):
@@ -215,7 +228,7 @@ class DocumentDialog(QDialog):
             return
         dlg = LineDialog(self._products, self.lines[r], self)
         if dlg.exec() == QDialog.DialogCode.Accepted:
-            self.lines[r] = dlg.value()
+            self._replace(r, dlg.value())
             self._fill()
 
     def add_work(self) -> None:
@@ -242,8 +255,40 @@ class DocumentDialog(QDialog):
             if r is None:
                 self.lines.append(dlg.value())
             else:
-                self.lines[r] = dlg.value()
+                self._replace(r, dlg.value())
             self._fill()
+
+    def pick_furniture(self) -> None:
+        """Elige o crea el mueble de la línea, entre los del cliente del documento."""
+        r = self.table.currentRow()
+        customer = self.customer.currentData()
+        if r < 0 or not customer:
+            QMessageBox.information(self, "Mueble", "Elija el cliente y seleccione una línea.")
+            return
+        if self._is_advance(r):
+            return
+        try:
+            items = self._furniture.search(self._actor, customer_id=customer)
+        except AppError as exc:
+            QMessageBox.warning(self, "Mueble", str(exc))
+            return
+        names = ["(ninguno)", *(f"{f.code}. {f.name}" for f in items), self.NEW_FURNITURE]
+        current = next((i for i, f in enumerate(items, start=1) if f.id == self.lines[r].furniture_id),
+                       0 if items else len(names) - 1)
+        choice, ok = QInputDialog.getItem(self, "Mueble de la línea", "Mueble del cliente:", names, current, False)
+        if not ok:
+            return
+        item_id, name = None, ""
+        if choice == self.NEW_FURNITURE:
+            item_id = create_furniture(self, self._furniture, self._actor, self._customers, customer)
+            if item_id is None:
+                return
+            name = self._furniture.get(self._actor, item_id)[0].name
+        elif choice != names[0]:
+            f = items[names.index(choice) - 1]
+            item_id, name = f.id, f.name
+        self.lines[r] = replace(self.lines[r], furniture_id=item_id, furniture_name=name)
+        self._fill()
 
     def remove_line(self) -> None:
         r = self.table.currentRow()
@@ -372,9 +417,10 @@ class SalesView(QWidget):
     UNANSWERED = "sin_respuesta"
 
     def __init__(self, sales: SalesService, customers: PartiesService, catalog: CatalogService,
-                 billing: BillingService, estimates: EstimatesService, actor: User, parent=None):
+                 billing: BillingService, estimates: EstimatesService, furniture: FurnitureService,
+                 actor: User, parent=None):
         super().__init__(parent)
-        self._estimates = estimates
+        self._estimates, self._furniture = estimates, furniture
         self._billing = billing
         self._sales, self._customers, self._catalog, self._actor = sales, customers, catalog, actor
         self._docs: list[SalesDocument] = []
@@ -524,7 +570,8 @@ class SalesView(QWidget):
     def _edit_loop(self, doc: SalesDocument) -> None:
         customers = self._customers.search(self._actor)
         products = [p for p in self._catalog.search(self._actor)]
-        dlg = DocumentDialog(doc, customers, products, False, self, self._estimates, self._actor)
+        dlg = DocumentDialog(doc, customers, products, False, self, self._estimates, self._actor,
+                             self._furniture)
         while dlg.exec() == QDialog.DialogCode.Accepted:
             try:
                 self._sales.save_draft(self._actor, dlg.value())
