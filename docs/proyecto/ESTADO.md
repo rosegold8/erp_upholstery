@@ -1,7 +1,7 @@
 # Estado del proyecto
 
 Versión publicada: **1.0.0**. Fase actual: **3, contabilidad y tesorería**.
-La **1.1.0** (fase 1), la **1.2.0** (facturación), la **1.3.0** (gastos), la **1.4.0** (diseño de factura) y la **1.5.0** (contabilidad) están programadas; falta generar el instalador en Windows y publicar.
+La **1.1.0** (fase 1), la **1.2.0** (facturación), la **1.3.0** (gastos), la **1.4.0** (diseño de factura), la **1.5.0** (contabilidad) y la **1.6.0** (tesorería) están programadas; falta generar el instalador en Windows y publicar.
 Se actualiza en el mismo PR que cierra o empieza una tarea.
 
 ## Avisos
@@ -17,6 +17,7 @@ Se actualiza en el mismo PR que cierra o empieza una tarea.
 - La gestoría debe revisar el plan de cuentas y la cuenta de cada categoría de gasto antes del primer cierre.
 - La cuenta 400 solo recoge facturas registradas. Lo recibido en pedidos sin factura aparece en el saldo del proveedor,
   no en los libros.
+- La lectura de Norma 43, Excel y CSV se ha probado con ficheros de ejemplo. Falta probarla con un extracto real del banco.
 - El registro de cambios (SEG-04) se guarda en la base, pero todavía no hay una pantalla para consultarlo.
 
 ## Fases
@@ -40,7 +41,7 @@ Una fase se cierra cuando pasan todas las pruebas, no quedan fallos graves y se 
 | 3 | Pantalla de datos de la empresa | NUC-04 | Sí | Integrada |
 | 4 | Registro de cambios con valor anterior y nuevo | SEG-04 | Sí | Integrada |
 | 5 | Copias cifradas y clave de recuperación | SEG-01, SEG-02 | No | Integrada |
-| 6 | Cifrado de datos sensibles | SEG-03 | Se aplica al crear las cuentas bancarias, en la fase 3 | Aplazada |
+| 6 | Cifrado de datos sensibles | SEG-03 | Se aplica al guardar IBAN de clientes, con las remesas | Aplazada |
 
 ## Tareas de la fase 2, en orden
 | N.º | Tarea | Requisitos | Cambia el esquema | Estado |
@@ -56,14 +57,16 @@ Una fase se cierra cuando pasan todas las pruebas, no quedan fallos graves y se 
 ## Tareas de la fase 3, en orden
 | N.º | Tarea | Requisitos | Cambia el esquema | Estado |
 |---|---|---|---|---|
-| 1 | Libros registro, asientos, diario, mayor y cierre | CON-01, CON-02, CON-03 | Sí (`0006`) | En revisión |
-| 2 | Conciliación con el banco y previsión de cobros y pagos | TES-01, TES-02, SEG-03 | Sí (`0007`) | Por empezar |
+| 1 | Libros registro, asientos, diario, mayor y cierre | CON-01, CON-02, CON-03 | Sí (`0006`) | Integrada |
+| 2 | Conciliación con el banco y previsión de cobros y pagos | TES-01, TES-02 | Sí (`0007`) | En revisión |
 | 3 | Parámetros por fecha, resúmenes de modelos y calendario | FIS-01 a FIS-07 | Sí | En espera de P-01 y P-02; lo avanzado está en la rama `feature/fase-3-impuestos` |
-| 4 | Remesas SEPA | TES-03 | Sí | Solo si se cobra con recibo domiciliado (P-06) |
+| 4 | Remesas SEPA e IBAN de clientes cifrado | TES-03, SEG-03 | Sí | Solo si se cobra con recibo domiciliado (P-06) |
 
 ## Decisiones
 | Fecha | Decisión |
 |---|---|
+| 23/12/2026 | De las cuentas bancarias solo se guardan las cuatro últimas cifras: bastan para no equivocarse de extracto |
+| 23/12/2026 | Ningún movimiento del banco se concilia solo, aunque la coincidencia sea exacta |
 | 23/12/2026 | Contabilidad y tesorería avanzan sin las respuestas de la gestoría; los impuestos esperan a P-01 y P-02 |
 | 23/12/2026 | Los asientos de un periodo abierto se calculan de sus documentos; al cerrarlo se guardan numerados |
 | 23/12/2026 | Una sola cuenta 400 para proveedores y acreedores, y una 213 para los bienes de inversión |

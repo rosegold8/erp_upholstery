@@ -57,6 +57,7 @@ class UnitOfWork:
         from ..repositories.purchases import PurchasesRepository
         from ..repositories.sales import SalesRepository, SeriesRepository
         from ..repositories.stock import SettingsRepository, StockRepository
+        from ..repositories.bank import BankRepository
         from ..repositories.ledger import LedgerRepository
         from ..repositories.users import UsersRepository
 
@@ -74,6 +75,7 @@ class UnitOfWork:
         self.purchases = PurchasesRepository(self.conn)
         self.expenses = ExpensesRepository(self.conn)
         self.attachments = AttachmentsRepository(self.conn)
+        self.bank = BankRepository(self.conn)
         self.ledger = LedgerRepository(self.conn)
         self.payments = PaymentsRepository(self.conn)
         self.billing = BillingRepository(self.conn)

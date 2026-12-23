@@ -5,8 +5,9 @@ from datetime import date
 from decimal import Decimal
 from typing import Callable
 
-from PySide6.QtCore import Qt
-from PySide6.QtWidgets import QComboBox, QFileDialog, QMessageBox, QTableWidget, QTableWidgetItem, QWidget
+from PySide6.QtCore import QDate, Qt
+from PySide6.QtWidgets import (QComboBox, QDateEdit, QFileDialog, QHBoxLayout, QLabel, QMessageBox, QPushButton,
+                               QTableWidget, QTableWidgetItem, QWidget)
 
 from ..core.errors import AppError
 from ..domain.product import VAT_RATES
@@ -27,6 +28,35 @@ class VatCombo(QComboBox):
 
     def set_rate(self, rate: Decimal) -> None:
         self.setCurrentIndex(VAT_RATES.index(rate))
+
+
+def date_edit(value: date) -> QDateEdit:
+    d = QDateEdit(QDate(value))
+    d.setCalendarPopup(True)
+    d.setDisplayFormat("dd/MM/yyyy")
+    return d
+
+
+def button(text: str, slot, enabled: bool = True) -> QPushButton:
+    b = QPushButton(text)
+    b.setAutoDefault(False)
+    b.clicked.connect(slot)
+    b.setEnabled(enabled)
+    return b
+
+
+def row_of(*widgets) -> QHBoxLayout:
+    row = QHBoxLayout()
+    for w in widgets:
+        row.addWidget(w)
+    row.addStretch()
+    return row
+
+
+def note(text: str) -> QLabel:
+    label = QLabel(text)
+    label.setWordWrap(True)
+    return label
 
 
 def show_report(table: QTableWidget, rep: Report) -> None:

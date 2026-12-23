@@ -586,6 +586,13 @@ class FakeLedger:
         return self.closed
 
 
+class FakeBank:
+    """Sin extractos: la conciliación se prueba con la base real (test_treasury_db)."""
+
+    def is_matched(self, payment_id):
+        return False
+
+
 class FakeUow:
     """Un único almacén compartido entre «transacciones». Si la transacción termina con
     una excepción se restaura el estado anterior (como un rollback real)."""
@@ -606,6 +613,7 @@ class FakeUow:
         self.purchases = FakePurchasesRepo(self.suppliers, self.products, self.users)
         self.expenses = FakeExpenses()
         self.ledger = FakeLedger()
+        self.bank = FakeBank()
         self.payments = FakePaymentsRepo(self.sales, self.purchases, self.customers,
                                          self.suppliers, self.users)
 
