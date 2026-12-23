@@ -73,6 +73,8 @@ class SalesService:
         header = self.company_info(actor)
         if doc.issuer:
             header = {**doc.issuer.as_header(), "company_logo": header["company_logo"]}
+        if doc.doc_type == "factura" and doc.parent_id:
+            doc.order_number = self.get(actor, doc.parent_id).full_number
         return doc, header
 
     def company_info(self, actor: User) -> dict:
