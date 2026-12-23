@@ -63,6 +63,7 @@ class UnitOfWork:
         from ..repositories.bank import BankRepository
         from ..repositories.ledger import LedgerRepository
         from ..repositories.users import UsersRepository
+        from ..repositories.work_orders import WorkOrdersRepository
 
         self.conn = self._database.connect()
         self.users = UsersRepository(self.conn)
@@ -73,6 +74,7 @@ class UnitOfWork:
         self.stock = StockRepository(self.conn)
         self.rolls = RollsRepository(self.conn)
         self.furniture = FurnitureRepository(self.conn)
+        self.work = WorkOrdersRepository(self.conn)
         self.settings = SettingsRepository(self.conn)
         self.company = CompanyRepository(self.conn)
         self.sales = SalesRepository(self.conn)

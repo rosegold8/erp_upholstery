@@ -12,6 +12,7 @@ from tapiceria.domain.product import Product
 from tapiceria.domain.rolls import Cut, Lot, cut_lot, pick_lots
 from tapiceria.domain.sales import DocLine, SalesDocument
 from tapiceria.services.catalog import CatalogService
+from tapiceria.services.work_orders import WorkOrdersService
 
 from .test_sales import ADMIN, VEND, env  # noqa: F401
 
@@ -23,7 +24,7 @@ ROLL = Lot(1, D(140), D(10), D(10), id=1)
 def e(env):  # noqa: F811
     """Tela por rollos con 100 m que ya había, en un primer rollo."""
     env.uow.users.rows[5] = STORE
-    env.cat = CatalogService(env.uow)
+    env.cat, env.work = CatalogService(env.uow), WorkOrdersService(env.uow)
     env.cat.update(ADMIN, replace(env.cat.get(ADMIN, env.tela), by_roll=True, usable_width_cm=D(140)))
     env.foam = env.cat.create(ADMIN, Product("E30", "Espuma", unit="kg"))
 
@@ -152,12 +153,12 @@ def test_el_pedido_reserva_y_no_aparece_como_disponible(e):
 
 
 def test_no_se_gasta_lo_reservado_sin_confirmar(e):
-    did = job(e, "90")
+    job(e, "90")
     for action in (lambda **k: e.inv.register_exit(STORE, e.tela, "11", **k),
                    lambda **k: e.inv.cut(STORE, 1, Cut(D(11)), **k)):
         with pytest.raises(ReservedStockError, match="reservada para PD-2026-0001. Libres quedan 10 m"):
             action()
-    e.inv.cut(STORE, 1, Cut(D(50)), did)                           # para su propio pedido, sí
+    e.work.use_material(STORE, 1, e.tela, lot_id=1, cut=Cut(D(50)))   # para su propio pedido, sí
     assert held(e)[(e.tela, False)] == D(40)
     e.inv.register_exit(STORE, e.tela, "11", use_reserved=True)
     assert e.check() == D(39)
@@ -165,7 +166,7 @@ def test_no_se_gasta_lo_reservado_sin_confirmar(e):
 
 def test_corte_para_un_pedido_gasta_su_reserva_y_la_factura_no_repite_la_salida(e):
     did = job(e)
-    e.inv.cut(STORE, 1, Cut(D("3.2"), waste=D("0.2")), did)
+    e.work.use_material(STORE, 1, e.tela, lot_id=1, cut=Cut(D("3.2"), waste=D("0.2")))
     assert (e.tela, False) not in held(e) and e.check() == D("96.8")
     e.svc.issue(ADMIN, e.svc.convert(ADMIN, did))
     assert e.check() == D("96.8") and not held(e)
@@ -175,8 +176,7 @@ def test_tela_vendida_por_metros_sale_al_facturar(e):
     did = e.svc.save_draft(ADMIN, e.doc("pedido", qty="4"))
     e.svc.issue(ADMIN, did)
     assert held(e) == {(e.tela, True): D(4)}
-    with pytest.raises(ConflictError, match="reservada para trabajos"):
-        e.inv.cut(STORE, 1, Cut(D(4)), did)
+    assert not e.uow.work.rows                                     # sin trabajo de taller no hay orden
     e.svc.issue_advance(ADMIN, did, 60)
     assert held(e)
     e.svc.issue(ADMIN, e.svc.convert(ADMIN, did))
