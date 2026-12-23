@@ -83,3 +83,26 @@ def test_adelanto_factura_final_pdf_y_rectificativa(app, env, messages, monkeypa
         win.show()
         shot(win, "ventas")
     win.deleteLater()
+
+
+def test_la_fecha_de_entrega_y_los_datos_de_pago_se_guardan(app, env, messages):  # noqa: F811
+    from datetime import date
+    from dataclasses import replace
+    from tapiceria.services.company import CompanyService
+    company = CompanyService(env.f)
+    company.save(ADMIN, replace(company.get(ADMIN), iban="ES9121000418450200051332", payment_terms="Al contado"))
+    did = env.svc.save_draft(ADMIN, SalesDocument("factura", env.cust, [DocLine("Silla", D(1), D(75))]))
+    customers = [type("C", (), dict(id=env.cust, name="Ana", tax_id=None))]
+    dlg = DocumentDialog(env.svc.get(ADMIN, did), customers, [])
+    assert not dlg.delivery.isEnabled() and dlg.value().operation_date is None
+    dlg.delivered.setChecked(True)
+    dlg.delivery.setDate(date(2026, 1, 2))
+    shot(dlg, "entrega")
+    env.svc.save_draft(ADMIN, dlg.value())
+    doc = env.svc.get(ADMIN, env.svc.issue(ADMIN, did).id)
+    assert doc.operation_date == date(2026, 1, 2)
+    assert (doc.issuer.iban, doc.issuer.payment_terms) == ("ES9121000418450200051332", "Al contado")
+    assert doc.recipient.iban == ""
+    closed = DocumentDialog(doc, [], [], readonly=True)
+    assert closed.delivered.isChecked() and not closed.delivery.isEnabled()
+    assert DocumentDialog(SalesDocument("pedido"), [], []).value().operation_date is None

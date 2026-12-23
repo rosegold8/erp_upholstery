@@ -68,6 +68,17 @@ def validate_phone(value: str | None) -> str | None:
     return v
 
 
+def validate_iban(value: str | None) -> str | None:
+    """IBAN sin espacios, con sus dígitos de control comprobados (ISO 13616)."""
+    v = re.sub(r"[\s\-]", "", value or "").upper()
+    if not v:
+        return None
+    if (not re.fullmatch(r"[A-Z]{2}\d{2}[A-Z0-9]{11,30}", v) or (v.startswith("ES") and len(v) != 24)
+            or int("".join(str(int(c, 36)) for c in v[4:] + v[:4])) % 97 != 1):
+        raise ValidationError("El IBAN no es válido. Cópielo completo, con las letras del principio.")
+    return v
+
+
 def validate_postal_code(value: str | None) -> str | None:
     v = (value or "").strip()
     if not v:

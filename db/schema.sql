@@ -129,6 +129,7 @@ CREATE TABLE sales_documents (
   customer_id INT NOT NULL,
   issue_date DATE NULL,
   due_date DATE NULL,
+  operation_date DATE NULL,
   parent_id BIGINT NULL,
   subtotal DECIMAL(12,2) NOT NULL DEFAULT 0,
   vat_total DECIMAL(12,2) NOT NULL DEFAULT 0,
@@ -176,6 +177,9 @@ CREATE TABLE invoice_parties (
   province VARCHAR(60) NOT NULL DEFAULT '',
   phone VARCHAR(30) NOT NULL DEFAULT '',
   email VARCHAR(120) NOT NULL DEFAULT '',
+  website VARCHAR(120) NOT NULL DEFAULT '',
+  iban VARCHAR(34) NOT NULL DEFAULT '',
+  payment_terms VARCHAR(300) NOT NULL DEFAULT '',
   reconstructed TINYINT(1) NOT NULL DEFAULT 0,
   PRIMARY KEY (document_id, party),
   CONSTRAINT fk_party_document FOREIGN KEY (document_id) REFERENCES sales_documents(id)

@@ -15,7 +15,8 @@ from ..services.company import CompanyService
 
 _LABELS = {"name": "&Nombre fiscal *:", "tax_id": "N&IF *:", "address": "&Dirección *:",
            "postal_code": "&Código postal *:", "city": "&Población *:", "province": "P&rovincia:",
-           "phone": "&Teléfono:", "email": "Corr&eo electrónico:"}
+           "phone": "&Teléfono:", "email": "Corr&eo electrónico:",
+           "website": "Página &web:", "iban": "I&BAN:", "payment_terms": "Condicione&s de pago:"}
 
 
 class CompanyView(QWidget):
@@ -31,6 +32,8 @@ class CompanyView(QWidget):
         for f, w in self.inputs.items():
             w.setMaximumWidth(460)
             form.addRow(_LABELS[f], w)
+        self.inputs["iban"].setPlaceholderText("Cuenta donde le pagan sus clientes")
+        self.inputs["payment_terms"].setPlaceholderText("Por ejemplo: 60 % de adelanto y el resto a la entrega")
         self.preview = QLabel()
         self.preview.setFixedSize(260, 110)
         self.preview.setAlignment(Qt.AlignmentFlag.AlignCenter)
@@ -69,6 +72,7 @@ class CompanyView(QWidget):
     def _show(self, company: Company) -> None:
         for f, w in self.inputs.items():
             w.setText(getattr(company, f))
+            w.setCursorPosition(0)
         self._show_logo(company.logo)
 
     def _show_logo(self, data: bytes | None) -> bool:

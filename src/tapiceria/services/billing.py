@@ -16,8 +16,8 @@ from .company import get_company
 
 
 def party_data(p: Party) -> Company:
-    """Datos fiscales de la ficha de un cliente."""
-    return Company(**{f: getattr(p, f) or "" for f in FIELDS})
+    """Datos fiscales de la ficha de un cliente. Lo que solo tiene la empresa queda vacío."""
+    return Company(**{f: getattr(p, f, "") or "" for f in FIELDS})
 
 
 def require_issuer(uow) -> Company:

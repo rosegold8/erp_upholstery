@@ -66,6 +66,7 @@ class SalesDocument:
     full_number: str | None = None
     issue_date: date | None = None
     due_date: date | None = None
+    operation_date: date | None = None     # entrega del trabajo; vacía si es la fecha de la factura
     parent_id: int | None = None
     subtotal: Decimal = Decimal("0.00")
     vat_total: Decimal = Decimal("0.00")
@@ -87,6 +88,7 @@ class SalesDocument:
             id=r["id"], doc_type=r["doc_type"], status=r["status"], series=r["series"],
             year=r["year"], number=r["number"], full_number=r["full_number"],
             customer_id=r["customer_id"], issue_date=r["issue_date"], due_date=r["due_date"],
+            operation_date=r["operation_date"],
             parent_id=r["parent_id"], subtotal=r["subtotal"], vat_total=r["vat_total"],
             total=r["total"], notes=r["notes"], created_by=r["created_by"],
             created_at=r["created_at"], customer_name=r.get("customer_name"),

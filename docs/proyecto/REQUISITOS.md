@@ -48,6 +48,7 @@ versión 1.0.0 no se repiten: los cubren sus pruebas.
 | FAC-06 | Adelantos | Al cobrar el adelanto se emite su factura con IVA, y la factura final lo descuenta sin duplicar base ni cuota (ejemplo D). El programa propone el 60 % del total con IVA; el porcentaje se cambia en los ajustes y en cada encargo |
 | FAC-07 | Registro de facturación encadenado | Cada factura y anulación genera un registro con huella SHA-256 que incluye la anterior; alterar uno se detecta |
 | FAC-08 | Preparación para Veri\*Factu | La huella coincide con los ejemplos oficiales de la Agencia Tributaria y el PDF reserva sitio para el QR |
+| FAC-09 | Datos de pago y entrega | El PDF lleva el IBAN, las condiciones de pago, la web y, si no coincide con la de la factura, la fecha de entrega; una factura emitida conserva los que tenía |
 | GAS-01 | Facturas recibidas | Se registra número del proveedor, fecha, bases y cuotas por tipo, y se vincula a cero, uno o varios pedidos |
 | GAS-02 | Gastos sin pedido | Se registran luz, alquiler, seguros o cuota de autónomos con su categoría y su porcentaje deducible |
 | GAS-03 | Sin duplicados | No se admite dos veces el mismo número de factura del mismo proveedor en el mismo año |

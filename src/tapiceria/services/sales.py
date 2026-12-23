@@ -88,6 +88,8 @@ class SalesService:
         permissions.require(actor.role, "ventas.editar")
         if doc.doc_type == "rectificativa":
             raise ConflictError("Las rectificativas se generan desde la factura original.")
+        if doc.operation_date and doc.doc_type != "factura":
+            raise ValidationError("La fecha de entrega solo se indica en las facturas.")
         clean = clean_document(replace(doc, lines=[ln for ln in doc.lines if not ln.advance_id]))
         with self._uow() as uow:
             self._check_customer(uow, clean.customer_id)
@@ -108,7 +110,7 @@ class SalesService:
             uow.audit.log(actor.id, "venta_borrador_edicion", "sales_documents", clean.id,
                           clean.doc_type,
                           changes=diff(current, clean, ("customer_id", "subtotal", "vat_total",
-                                                        "total", "notes")))
+                                                        "total", "notes", "operation_date")))
             return clean.id
 
     def delete_draft(self, actor: User, doc_id: int) -> None:
@@ -147,6 +149,9 @@ class SalesService:
 
     def _issue_invoice(self, uow, actor: User, doc: SalesDocument, customer, when: date) -> str:
         """Número, datos fijos, existencias, pedido de origen y registro encadenado."""
+        if doc.operation_date and doc.operation_date > when:
+            raise ValidationError("La fecha de entrega no puede ser posterior a la de la factura. Si el trabajo "
+                                  "aún no se ha entregado, quítela.")
         issuer, recipient = require_issuer(uow), party_data(customer)
         parent = uow.sales.get(doc.parent_id, for_update=True) if doc.parent_id else None
         order = parent if parent and parent.doc_type == "pedido" else None

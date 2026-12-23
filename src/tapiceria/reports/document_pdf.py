@@ -126,6 +126,8 @@ class _Layout:
         out = [("FACTURA:" if d.doc_type in FISCAL_TYPES else "NÚMERO:", d.display_number)]
         if d.issue_date:
             out.append(("FECHA:", f"{d.issue_date:%d/%m/%Y}"))
+        if d.operation_date:
+            out.append(("ENTREGA:", f"{d.operation_date:%d/%m/%Y}"))
         if d.order_number:
             out.append(("PEDIDO:", d.order_number))
         if d.status == "anulado" and d.doc_type not in FISCAL_TYPES:      # una factura no cambia
@@ -151,7 +153,7 @@ class _Layout:
 
     def _foot(self, c: Canvas) -> None:
         self._band(c, 0, FOOTER)
-        text = (self.company.get("company_email") or self.name).upper()
+        text = (self.company.get("company_website") or self.company.get("company_email") or self.name).upper()
         _put(c, WIDTH / 2, 9.2 * mm, text, size=_fit(text, RIGHT - LEFT, 9.5), align="center")
 
     def first_page(self, c: Canvas, _template) -> None:
@@ -217,6 +219,17 @@ def _totals_table(doc: SalesDocument, sign: int) -> Table:
         ("RIGHTPADDING", (0, 0), (-1, -1), 7)])
 
 
+def _payment(doc: SalesDocument, company: dict) -> list[tuple[str, str]]:
+    """Cómo y cuándo se paga. Una rectificativa no se cobra, así que no lo lleva."""
+    if doc.doc_type == "rectificativa":
+        return []
+    iban = company.get("company_iban") or ""
+    details = [f"Transferencia bancaria. IBAN: {' '.join(iban[i:i + 4] for i in range(0, len(iban), 4))}"
+               if iban else "", f"Vencimiento: {doc.due_date:%d/%m/%Y}" if doc.due_date else ""]
+    return [("Detalles de pago", "<br/>".join(d for d in details if d)),
+            ("Condiciones de pago", escape(company.get("company_payment_terms") or ""))]
+
+
 def build_document_pdf(doc: SalesDocument, company: dict, path: str | Path) -> Path:
     path = Path(path)
     _register_fonts()
@@ -231,8 +244,8 @@ def build_document_pdf(doc: SalesDocument, company: dict, path: str | Path) -> P
                           PageTemplate("siguientes", frame(31 * mm), onPage=layout.later_pages)])
     sign = -1 if doc.doc_type == "rectificativa" else 1      # las rectificativas restan
     end = [Spacer(1, 1.5 * mm), _totals_table(doc, sign), Spacer(1, 4.5 * mm)]
-    for title, text in (("Vencimiento", f"{doc.due_date:%d/%m/%Y}" if doc.due_date else ""),
-                        ("Notas", escape(doc.notes or "").replace("\n", "<br/>"))):
+    notes = escape(doc.notes or "").replace("\n", "<br/>")
+    for title, text in (*_payment(doc, company), ("Notas", notes)):
         if text:
             end += [Spacer(1, 3.5 * mm), _paragraph(title, 9.5, HEAD), _paragraph(text, 8.6)]
     pdf.build([NextPageTemplate("siguientes"), _lines_table(doc, sign), KeepTogether(end)],

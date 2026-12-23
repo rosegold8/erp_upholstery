@@ -72,7 +72,7 @@ Instalación desatendida: defina `TAPICERIA_ADMIN_USER`, `TAPICERIA_ADMIN_NAME` 
 antes de ejecutar `init-db`.
 
 Después entre como administrador y:
-1. Rellene **Datos de la empresa** (nombre fiscal, NIF, domicilio y logotipo): aparecen en presupuestos y facturas.
+1. Rellene **Datos de la empresa** (nombre fiscal, NIF, domicilio, logotipo, web, IBAN y condiciones de pago): aparecen en presupuestos y facturas.
 2. Active el cifrado de las copias (apartado 7).
 
 ## 6. Instalar en los puestos de los usuarios
@@ -146,6 +146,7 @@ Una copia sin cifrar contiene todos sus datos y los de sus clientes, y la puede 
   programa avisa y emite una factura **simplificada**, con su propia serie (`FS`).
 - **Adelanto**: emita el pedido, selecciónelo y pulse *Facturar adelanto…*. Se propone el 60 % del total. La factura final
   del pedido lo descuenta sola.
+- **Fecha de entrega**: si entregó el trabajo un día distinto al de la factura, márquela en el borrador antes de emitir.
 - **Devolución o error**: *Rectificar factura…* permite rectificar todo o solo una cantidad de cada línea, y elegir si el
   material vuelve al almacén.
 - **Comprobar registro de facturas** avisa si alguien ha alterado una factura desde fuera del programa.
