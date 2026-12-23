@@ -45,10 +45,12 @@ class UnitOfWork:
 
     def __enter__(self) -> "UnitOfWork":
         # Importación diferida para evitar ciclos entre capas.
+        from ..repositories.attachments import AttachmentsRepository
         from ..repositories.audit import AuditRepository
         from ..repositories.billing import BillingRepository
         from ..repositories.backups import BackupsRepository
         from ..repositories.company import CompanyRepository
+        from ..repositories.expenses import ExpensesRepository
         from ..repositories.parties import PartiesRepository
         from ..repositories.payments import PaymentsRepository
         from ..repositories.products import CategoriesRepository, ProductsRepository
@@ -69,6 +71,8 @@ class UnitOfWork:
         self.sales = SalesRepository(self.conn)
         self.series = SeriesRepository(self.conn)
         self.purchases = PurchasesRepository(self.conn)
+        self.expenses = ExpensesRepository(self.conn)
+        self.attachments = AttachmentsRepository(self.conn)
         self.payments = PaymentsRepository(self.conn)
         self.billing = BillingRepository(self.conn)
         self.backups = BackupsRepository(self.conn)

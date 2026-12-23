@@ -18,7 +18,7 @@ if ($TempDir) {
     $env:TMP = $TempDir; $env:TEMP = $TempDir; $env:PYINSTALLER_CONFIG_DIR = Join-Path $TempDir "pyinstaller"
 }
 $version = & $Python -c "import sys; sys.path.insert(0,'src'); import tapiceria; print(tapiceria.__version__)"
-Write-Host "== Tapicería ERP $version =="
+Write-Host "== Tapicerías Perales $version =="
 
 & $Python -m pip install --quiet -r requirements.txt
 & $Python -m PyInstaller packaging\tapiceria.spec --noconfirm --clean --distpath dist --workpath build

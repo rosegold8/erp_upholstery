@@ -15,6 +15,7 @@ from ..core.models import User
 from ..domain.reports import (AGING_BUCKETS, Column, Report, aging_bucket, fmt_money, month_label)
 from .company import get_company
 
+EXPENSES_GROUP_BY = ("documento", "categoria")
 GROUP_BY = ("documento", "mes", "cliente")
 PENDING_KINDS = ("clientes", "proveedores")
 _ALL = 1_000_000
@@ -109,6 +110,64 @@ class ReportsService:
                      f"emitidas · agrupado por {group_by}",
             columns=cols, rows=rows, totals=tuple(totals),
             summary=[("Desglose de IVA", "")] + summary if summary else [],
+            generated_on=self._today())
+
+    # ------------------------------------------------------------------ gastos
+    def expenses_report(self, actor: User, date_from: date, date_to: date,
+                        group_by: str = "documento") -> Report:
+        """Facturas recibidas y gastos por fecha de registro, con lo deducible de cada uno."""
+        permissions.require(actor.role, "informes.ver")
+        if date_from > date_to:
+            raise ValidationError("La fecha inicial no puede ser posterior a la final.")
+        if group_by not in EXPENSES_GROUP_BY:
+            raise ValidationError("Agrupación no válida.")
+        with self._uow() as uow:
+            data = uow.expenses.with_lines(date_from, date_to)
+
+        def amounts(lines):
+            base = sum((ln.base for ln in lines), Decimal(0))
+            vat = sum((ln.line_vat for ln in lines), Decimal(0))
+            return (base, vat, base + vat, sum((ln.deductible_vat for ln in lines), Decimal(0)),
+                    sum((ln.deductible_expense for ln in lines), Decimal(0)))
+        if group_by == "documento":
+            cols = [Column("Registro", "date", 0.9), Column("Fecha", "date", 0.9),
+                    Column("Número", "text", 1.2), Column("Proveedor", "text", 2), Column("NIF/CIF", "text", 1.1)]
+            rows = [(i.posted_on, i.invoice_date, i.display_number, i.supplier_name or "", nif, *amounts(lines))
+                    for i, nif, lines in data]
+        else:
+            acc: dict = defaultdict(list)
+            for _, _, lines in data:
+                for ln in lines:
+                    acc[ln.category_name].append(ln)
+            cols = [Column("Categoría", "text", 3)]
+            rows = [(name, *amounts(acc[name])) for name in sorted(acc)]
+        first = len(cols)
+        cols += [Column(h, "money") for h in ("Base", "IVA", "Total", "IVA deducible", "Gasto deducible")]
+        totals = ("TOTAL", *[None] * (first - 1),
+                  *(sum((r[i] for r in rows), Decimal(0)) for i in range(first, len(cols))))
+        return Report(
+            title="Gastos por periodo",
+            subtitle=f"Registrados del {date_from:%d/%m/%Y} al {date_to:%d/%m/%Y} · los bienes de inversión "
+                     "no cuentan como gasto: se deducen por su amortización",
+            columns=cols, rows=rows, totals=totals, generated_on=self._today())
+
+    def assets_report(self, actor: User, year: int) -> Report:
+        """Bienes de inversión con su amortización del año."""
+        permissions.require(actor.role, "informes.ver")
+        start, end = date(year, 1, 1), date(year, 12, 31)
+        with self._uow() as uow:
+            assets = [a for a in uow.expenses.assets() if a.start_date <= end]
+        cols = [Column("Bien", "text", 2.6), Column("Proveedor", "text", 1.8), Column("Desde", "date", 1),
+                Column("Valor", "money", 1.1), Column("% anual", "qty", 0.8),
+                Column(f"Amortización {year}", "money", 1.2), Column("Acumulada", "money", 1.1),
+                Column("Pendiente", "money", 1.1)]
+        rows = [(a.description, a.supplier_name, a.start_date, a.value, a.annual_pct, a.in_period(start, end),
+                 a.accumulated(end), a.value - a.accumulated(end)) for a in assets]
+        total = lambda i: sum((r[i] for r in rows), Decimal(0))
+        return Report(
+            title="Bienes de inversión",
+            subtitle=f"Amortización lineal a 31/12/{year}, por días desde la puesta en marcha",
+            columns=cols, rows=rows, totals=("TOTAL", None, None, total(3), None, total(5), total(6), total(7)),
             generated_on=self._today())
 
     # ------------------------------------------------------------------- stock

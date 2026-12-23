@@ -7,7 +7,7 @@ from PySide6.QtCore import QDate, Qt
 from PySide6.QtGui import QFont, QKeySequence, QShortcut
 from PySide6.QtWidgets import (QAbstractItemView, QCheckBox, QComboBox, QDateEdit, QFileDialog,
                                QFormLayout, QGroupBox, QHBoxLayout, QLabel, QListWidget,
-                               QMessageBox, QPushButton, QTableWidget, QTableWidgetItem,
+                               QMessageBox, QPushButton, QSpinBox, QTableWidget, QTableWidgetItem,
                                QVBoxLayout, QWidget)
 
 from ..core.errors import AppError
@@ -19,6 +19,8 @@ from ..services.reports import ReportsService
 
 REPORTS = (
     ("sales", "Ventas por periodo"),
+    ("expenses", "Gastos por periodo"),
+    ("assets", "Bienes de inversión"),
     ("stock", "Stock valorado"),
     ("receivable", "Cuentas pendientes de cobro"),
     ("payable", "Cuentas pendientes de pago"),
@@ -47,6 +49,12 @@ class ReportsView(QWidget):
         for k, t in (("documento", "Detalle por documento"), ("mes", "Por mes"),
                      ("cliente", "Por cliente")):
             self.group.addItem(t, k)
+        self.expense_group = QComboBox()
+        self.expense_group.addItem("Detalle por documento", "documento")
+        self.expense_group.addItem("Por categoría", "categoria")
+        self.year = QSpinBox()
+        self.year.setRange(2000, 2100)
+        self.year.setValue(today.year())
         self.category = QComboBox()
         self.category.addItem("Todas las categorías", None)
         try:
@@ -64,7 +72,8 @@ class ReportsView(QWidget):
         self.form = QFormLayout()
         self._rows = {
             "from": ("Desde:", self.date_from), "to": ("Hasta:", self.date_to),
-            "group": ("Agrupar:", self.group), "cat": ("Categoría:", self.category),
+            "group": ("Agrupar:", self.group), "egroup": ("Agrupar:", self.expense_group),
+            "year": ("Año:", self.year), "cat": ("Categoría:", self.category),
             "zero": ("", self.include_zero), "inactive": ("", self.include_inactive),
             "asof": ("A fecha:", self.as_of), "overdue": ("", self.overdue_only),
         }
@@ -121,6 +130,8 @@ class ReportsView(QWidget):
     def _on_report_changed(self) -> None:
         visible = {
             "sales": ("from", "to", "group"),
+            "expenses": ("from", "to", "egroup"),
+            "assets": ("year",),
             "stock": ("cat", "zero", "inactive"),
             "receivable": ("asof", "overdue"),
             "payable": ("asof", "overdue"),
@@ -144,6 +155,11 @@ class ReportsView(QWidget):
         if k == "sales":
             return self._svc.sales_report(self._actor, self.date_from.date().toPython(),
                                           self.date_to.date().toPython(), self.group.currentData())
+        if k == "expenses":
+            return self._svc.expenses_report(self._actor, self.date_from.date().toPython(),
+                                             self.date_to.date().toPython(), self.expense_group.currentData())
+        if k == "assets":
+            return self._svc.assets_report(self._actor, self.year.value())
         if k == "stock":
             return self._svc.stock_report(self._actor, self.category.currentData(),
                                           self.include_zero.isChecked(),

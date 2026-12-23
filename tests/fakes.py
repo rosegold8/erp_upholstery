@@ -428,6 +428,12 @@ class FakePurchasesRepo:
         o.due_date = o.due_date or due_date
 
 
+class FakeExpenses:
+    """Sin facturas recibidas: los gastos se prueban con la base real (test_expenses_db)."""
+    def invoice_for_order(self, order_id):
+        return None
+
+
 class FakePaymentsRepo:
     def __init__(self, sales, purchases, customers, suppliers, users):
         self.rows, self._next = {}, 1
@@ -585,6 +591,7 @@ class FakeUow:
         self.sales = FakeSalesRepo(self.customers)
         self.billing = FakeBilling(self.sales)
         self.purchases = FakePurchasesRepo(self.suppliers, self.products, self.users)
+        self.expenses = FakeExpenses()
         self.payments = FakePaymentsRepo(self.sales, self.purchases, self.customers,
                                          self.suppliers, self.users)
 

@@ -8,6 +8,7 @@ from PySide6.QtWidgets import (QLabel, QListWidget, QListWidgetItem, QMainWindow
 
 from .. import __version__
 from ..core import permissions
+from ..core.branding import APP_NAME
 from ..core.models import User
 from ..services.accounting import AccountingService
 from ..services.auth import AuthService
@@ -15,6 +16,7 @@ from ..services.backup import BackupService
 from ..services.billing import BillingService
 from ..services.catalog import CatalogService
 from ..services.company import CompanyService
+from ..services.expenses import ExpensesService
 from ..services.inventory import InventoryService
 from ..services.purchases import PurchasesService
 from ..services.reports import ReportsService
@@ -23,6 +25,7 @@ from ..services.parties import PartiesService
 from .accounting_view import AccountingView
 from .backup_view import BackupScheduler, BackupsView
 from .company_view import CompanyView
+from .expenses_view import ExpensesView
 from .inventory_view import InventoryView
 from .login import ChangePasswordDialog
 from .parties_view import PartiesView
@@ -50,6 +53,7 @@ class MainWindow(QMainWindow):
         ("Inventario", "stock.ver"),
         ("Ventas y facturación", "ventas.ver"),
         ("Compras", "compras.ver"),
+        ("Gastos", "gastos.ver"),
         ("Contabilidad", "contabilidad.ver"),
         ("Informes", "informes.ver"),
         ("Datos de la empresa", "empresa.editar"),
@@ -64,7 +68,7 @@ class MainWindow(QMainWindow):
         self._skip_exit_backup = False
         self._scheduler = (BackupScheduler(backup_service, backup_hours, self)
                            if backup_service and backup_hours > 0 else None)
-        self.setWindowTitle(f"Tapicería ERP {__version__}")
+        self.setWindowTitle(f"{APP_NAME} {__version__}")
         self.resize(1100, 700)
         self.menu = QListWidget()
         self.menu.setMinimumWidth(170)
@@ -94,6 +98,9 @@ class MainWindow(QMainWindow):
                 self.stack.addWidget(PurchasesView(PurchasesService(uow_factory),
                                                    PartiesService(uow_factory, "supplier"),
                                                    CatalogService(uow_factory), user))
+            elif title == "Gastos" and uow_factory:
+                self.stack.addWidget(ExpensesView(ExpensesService(uow_factory),
+                                                  PartiesService(uow_factory, "supplier"), user))
             elif title == "Contabilidad" and uow_factory:
                 self.stack.addWidget(AccountingView(AccountingService(uow_factory), user))
             elif title == "Informes" and uow_factory:

@@ -44,17 +44,18 @@ def fill(table: QTableWidget, rows: list[tuple], colors: list | None = None) -> 
 class PaymentDialog(QDialog):
     """Cobro (cliente) o pago (proveedor). `items`: partidas abiertas de ese tercero."""
 
-    def __init__(self, direction: str, party_name: str, items, preselect: int | None = None,
+    def __init__(self, direction: str, party_name: str, items, preselect=None,
                  parent=None):
         super().__init__(parent)
         cobro = direction == "cobro"
         self.setWindowTitle(("Registrar cobro — " if cobro else "Registrar pago — ") + party_name)
         self.setMinimumWidth(460)
-        self._items = {i.doc_id: i for i in items}
+        self._items = {(i.kind, i.doc_id): i for i in items}
         self.target = QComboBox()
         self.target.addItem("(a cuenta, sin imputar)", None)
         for i in items:
-            self.target.addItem(f"{i.number} — pendiente {money(i.pending)}", i.doc_id)
+            label = i.number if cobro else f"{i.kind.capitalize()} {i.number}"
+            self.target.addItem(f"{label} — pendiente {money(i.pending)}", (i.kind, i.doc_id))
         self.amount = QDoubleSpinBox()
         self.amount.setDecimals(2)
         self.amount.setRange(0, 9999999.99)
@@ -68,10 +69,10 @@ class PaymentDialog(QDialog):
         self.notes = QLineEdit()
         self.target.currentIndexChanged.connect(self._suggest)
         if preselect is not None:
-            self.target.setCurrentIndex(max(0, self.target.findData(preselect)))
+            self.target.setCurrentIndex(1 + list(self._items).index(preselect))
         self._suggest()
         form = QFormLayout()
-        form.addRow("Imputar a (" + ("factura" if cobro else "pedido") + "):", self.target)
+        form.addRow("Imputar a (" + ("factura" if cobro else "factura o pedido") + "):", self.target)
         form.addRow("&Importe:", self.amount)
         form.addRow("&Forma de " + ("cobro" if cobro else "pago") + ":", self.method)
         form.addRow("&Fecha:", self.when)
@@ -91,8 +92,9 @@ class PaymentDialog(QDialog):
             self.amount.setValue(float(item.pending))
 
     def values(self) -> dict:
+        kind, target = self.target.currentData() or (None, None)
         return dict(amount=Decimal(f"{self.amount.value():.2f}"), method=self.method.currentData(),
-                    paid_on=self.when.date().toPython(), target_id=self.target.currentData(),
+                    paid_on=self.when.date().toPython(), target_id=target, target_kind=kind,
                     notes=self.notes.text())
 
 
@@ -131,7 +133,7 @@ class PartyTab(QWidget):
         for w in (self.show_zero, self.only_overdue):
             w.toggled.connect(self.refresh)
         self.search.textChanged.connect(self.refresh)
-        self.bal_table = make_table((kind.capitalize(), "Facturado" if cust else "Recibido",
+        self.bal_table = make_table((kind.capitalize(), "Facturado" if cust else "Facturado o recibido",
                                      "Cobrado" if cust else "Pagado", "Saldo"))
         self.item_table = make_table(("Documento", kind.capitalize(), "Fecha", "Vence", "Importe",
                                       "Pendiente", "Días de retraso"))
@@ -181,7 +183,7 @@ class PartyTab(QWidget):
                               for b in self._balances],
              [RED if b.balance < 0 else None for b in self._balances])
         today = date.today()
-        fill(self.item_table, [(i.number, i.party_name, f"{i.doc_date:%d/%m/%Y}" if i.doc_date else "",
+        fill(self.item_table, [(i.number if self._cust else f"{i.kind.capitalize()} {i.number}", i.party_name, f"{i.doc_date:%d/%m/%Y}" if i.doc_date else "",
                                 f"{i.due_date:%d/%m/%Y}" if i.due_date else "", money(i.amount),
                                 money(i.pending), i.days_overdue(today) or "") for i in self._items],
              [RED if i.days_overdue(today) else None for i in self._items])
@@ -212,7 +214,7 @@ class PartyTab(QWidget):
             QMessageBox.warning(self, "Contabilidad", str(exc))
             return
         dlg = PaymentDialog("cobro" if self._cust else "pago", party_name, open_items,
-                            item.doc_id if item else None, self)
+                            (item.kind, item.doc_id) if item else None, self)
         while dlg.exec() == QDialog.DialogCode.Accepted:
             v = dlg.values()
             try:
@@ -220,8 +222,10 @@ class PartyTab(QWidget):
                     self._svc.register_collection(self._actor, party_id, v["amount"], v["method"],
                                                   v["paid_on"], v["target_id"], v["notes"])
                 else:
-                    self._svc.register_payment(self._actor, party_id, v["amount"], v["method"],
-                                               v["paid_on"], v["target_id"], v["notes"])
+                    target = {"factura": "supplier_invoice_id", "pedido": "purchase_order_id"}
+                    self._svc.register_payment(
+                        self._actor, party_id, v["amount"], v["method"], v["paid_on"], notes=v["notes"],
+                        **({target[v["target_kind"]]: v["target_id"]} if v["target_id"] else {}))
             except AppError as exc:
                 QMessageBox.warning(self, "Contabilidad", str(exc))
                 continue

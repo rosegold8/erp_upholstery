@@ -4,6 +4,7 @@ from __future__ import annotations
 from PySide6.QtWidgets import (QDialog, QDialogButtonBox, QFormLayout, QLabel, QLineEdit,
                                QMessageBox, QVBoxLayout)
 
+from ..core.branding import APP_NAME
 from ..core.errors import AppError
 from ..core.models import User
 from ..services.auth import AuthService
@@ -14,7 +15,7 @@ class LoginDialog(QDialog):
         super().__init__(parent)
         self._auth = auth
         self.user: User | None = None
-        self.setWindowTitle("Tapicería ERP — Iniciar sesión")
+        self.setWindowTitle(f"{APP_NAME} — Iniciar sesión")
         self.setModal(True)
         self.username = QLineEdit()
         self.password = QLineEdit()

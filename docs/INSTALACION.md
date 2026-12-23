@@ -1,4 +1,4 @@
-# Tapicería ERP — Instalación y puesta en marcha
+# Tapicerías Perales — Instalación y puesta en marcha
 
 Despliegue típico (hasta 10 usuarios en red local):
 
@@ -84,8 +84,11 @@ Ejecute `TapiceriaERP-Setup-<versión>.exe` (pide permisos de administrador; ins
 3. Crea `config\app.ini` con esos datos, los accesos directos (menú Inicio y escritorio) y la entrada en *Aplicaciones instaladas*. En el menú Inicio hay un acceso **«Comprobar la instalación»** que ejecuta `check`.
 4. La carpeta `backups` queda con permiso de escritura para los usuarios del equipo; `config\app.ini` solo lo modifica un administrador.
 
-**Actualizar:** ejecute el instalador nuevo encima; **conserva** `config\app.ini` y `backups` (no vuelve a preguntar la conexión). Después actualice la base de datos (apartado 9).
-**Desinstalar:** *Aplicaciones instaladas* → Tapicería ERP. Borra el programa pero **conserva** `config\app.ini` y `backups` (sus datos).
+**Actualizar:** ejecute el instalador nuevo encima; **conserva** `config\app.ini` y `backups` (no vuelve a preguntar la conexión). Después actualice la base de datos (apartado 10).
+El programa se llama **Tapicerías Perales** (antes, Tapicería ERP). La carpeta, los ejecutables y la base de datos conservan su nombre para que
+las actualizaciones encuentren la instalación anterior. El nombre que sale en las facturas se cambia en *Datos de la empresa*.
+
+**Desinstalar:** *Aplicaciones instaladas* → Tapicerías Perales. Borra el programa pero **conserva** `config\app.ini` y `backups` (sus datos).
 
 **Instalación silenciosa** (varios PCs, sin ventanas; el parámetro `/D=` debe ir el último):
 ```
@@ -150,7 +153,20 @@ Una copia sin cifrar contiene todos sus datos y los de sus clientes, y la puede 
 
 El programa no envía facturas a la Agencia Tributaria. Consulte con su gestoría antes de emitir las primeras.
 
-## 9. Actualizar a una versión nueva
+## 9. Registrar gastos
+- **Gastos → Nuevo gasto**: elija el proveedor (si es nuevo, créelo antes en *Proveedores*), el número, la fecha y añada
+  una línea por cada tipo de IVA. Si no tiene factura, elija *Recibo sin factura*: ese IVA no se deduce.
+- **De un pedido**: selecciónelo en la ficha y pulse *Traer importes del pedido*. Una factura puede incluir varios pedidos.
+- **PDF o foto**: *Adjuntar…* los guarda dentro de la base, así que entran en las copias de seguridad.
+- **Porcentajes deducibles**: se ponen en *Categorías…* y se pueden cambiar en cada línea. De fábrica están al 100 %:
+  repáselos con su gestoría, sobre todo luz, teléfono y vehículo.
+- **Máquinas y mobiliario**: marque la línea como *bien de inversión* e indique su porcentaje anual de amortización.
+- **Errores**: abra el gasto y corríjalo, o use *Anular…*. El programa no admite dos veces la misma factura.
+- **Comparar precios** está en *Compras*. Los informes *Gastos por periodo* y *Bienes de inversión*, en *Informes*.
+
+**Compruebe el IVA de sus productos** si los dio de alta con una versión anterior a la 1.3.0: el formulario guardaba 0 %.
+
+## 10. Actualizar a una versión nueva
 1. Que todos cierren la aplicación y haga una copia manual.
 2. En el servidor, ejecute el instalador nuevo o sustituya la carpeta de la aplicación **conservando `config\app.ini`**.
 3. Abra el programa y entre como administrador: si hace falta, le propondrá **actualizar la base de datos**. También
@@ -162,7 +178,7 @@ El programa no envía facturas a la Agencia Tributaria. Consulte con su gestorí
 Desde la 1.1.0, el programa no deja trabajar si su versión y la de la base de datos no coinciden. **La 1.0.0 no hace esa
 comprobación**: actualice todos los equipos antes de volver a usarlos.
 
-## 10. Generar el ejecutable desde el código
+## 11. Generar el ejecutable desde el código
 ```powershell
 git clone https://github.com/rosegold8/upholstery.git ; cd upholstery
 python -m venv .venv
@@ -192,7 +208,7 @@ pytest                                    # pruebas unitarias (sin base de datos
 $env:TAPICERIA_TEST_PASSWORD = "..."; pytest   # + integración contra la BD tapiceria_test (¡se vacía!)
 ```
 
-## 11. Atajos de teclado
+## 12. Atajos de teclado
 | Atajo | Acción |
 |---|---|
 | Ctrl+N / Ctrl+E / Supr | Nuevo / editar / dar de baja o eliminar borrador |
@@ -205,7 +221,7 @@ $env:TAPICERIA_TEST_PASSWORD = "..."; pytest   # + integración contra la BD tap
 | F9 · Ins | Generar informe · añadir línea |
 | Ctrl+Q | Salir |
 
-## 12. Problemas frecuentes
+## 13. Problemas frecuentes
 | Síntoma | Causa y solución |
 |---|---|
 | «No se puede conectar con la base de datos» | Servicio MariaDB parado, IP/puerto erróneos, `bind-address` sin cambiar o cortafuegos cerrado |

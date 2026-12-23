@@ -13,6 +13,7 @@ import sys
 from pathlib import Path
 
 from . import __version__
+from .core.branding import APP_NAME
 from .core.config import AppConfig, config_path, load_config
 from .core.db import Database, UnitOfWork
 from .core.errors import AppError
@@ -83,7 +84,7 @@ def cmd_check(cfg: AppConfig, out=print) -> int:
 
 
 def main(argv: list[str] | None = None) -> int:
-    ap = argparse.ArgumentParser(prog="TapiceriaERP-Admin", description="Administración de Tapicería ERP")
+    ap = argparse.ArgumentParser(prog="TapiceriaERP-Admin", description=f"Administración de {APP_NAME}")
     sub = ap.add_subparsers(dest="cmd", required=True)
     sub.add_parser("init-db", help="crear tablas y primer administrador")
     sub.add_parser("migrate", help="actualizar la base de datos a esta versión del programa")
@@ -95,7 +96,7 @@ def main(argv: list[str] | None = None) -> int:
     args = ap.parse_args(argv)
     try:
         if args.cmd == "version":
-            print(f"Tapicería ERP {__version__}")
+            print(f"{APP_NAME} {__version__}")
             return 0
         if args.cmd == "init-db":
             from .tools.init_db import main as init_main

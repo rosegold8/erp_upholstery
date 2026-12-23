@@ -1,4 +1,4 @@
-﻿; Instalador de Tapicería ERP (NSIS 3, licencia zlib). Se compila con packaging\build_installer.ps1
+﻿; Instalador de Tapicerías Perales (NSIS 3, licencia zlib). Se compila con packaging\build_installer.ps1
 ;
 ; Instalación normal: asistente en español con carpeta, datos de conexión a MariaDB y accesos directos.
 ; Instalación silenciada (varios PCs):
@@ -23,7 +23,9 @@ ManifestDPIAware true
   !define ICON "tapiceria.ico"
 !endif
 
-!define APPNAME "Tapicería ERP"
+!define APPNAME "Tapicerías Perales"
+!define OLDNAME "Tapicería ERP"   ; nombre hasta la 1.0.0: al actualizar se quitan sus accesos directos
+; Los nombres técnicos siguientes no cambian: así una actualización encuentra la instalación anterior.
 !define APPDIR "Tapiceria ERP"
 !define EXE "TapiceriaERP.exe"
 !define ADMINEXE "TapiceriaERP-Admin.exe"
@@ -273,6 +275,9 @@ Section "${APPNAME} (obligatorio)" SecApp
 
   WriteUninstaller "$INSTDIR\uninstall.exe"
 
+  Delete "$SMPROGRAMS\${OLDNAME}\*.lnk"
+  RMDir "$SMPROGRAMS\${OLDNAME}"
+  Delete "$DESKTOP\${OLDNAME}.lnk"
   CreateDirectory "$SMPROGRAMS\${APPNAME}"
   CreateShortcut "$SMPROGRAMS\${APPNAME}\${APPNAME}.lnk" "$INSTDIR\${EXE}" "" "$INSTDIR\${EXE}" 0
   CreateShortcut "$SMPROGRAMS\${APPNAME}\Comprobar la instalación.lnk" "$SYSDIR\cmd.exe" '/k ""$INSTDIR\${ADMINEXE}" check"' "$INSTDIR\${EXE}" 0

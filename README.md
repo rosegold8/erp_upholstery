@@ -1,10 +1,10 @@
-# Tapicería ERP
+# Tapicerías Perales
 
 ERP de escritorio para una tapicería (hasta 10 usuarios en red local). Python + PySide6 + MariaDB.
 Todo software libre, sin licencias de pago ni servicios de terceros.
 
 **Módulos**: autenticación y roles · clientes y proveedores · catálogo · inventario · ventas y facturación
-(numeración sin huecos, adelantos, rectificativas parciales y registro encadenado) · compras · contabilidad básica · informes PDF/Excel · copias de seguridad cifradas ·
+(numeración sin huecos, adelantos, rectificativas parciales y registro encadenado) · compras · gastos y facturas recibidas con adjuntos · contabilidad básica · informes PDF/Excel · copias de seguridad cifradas ·
 datos de la empresa.
 
 ## Documentación

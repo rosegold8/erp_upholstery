@@ -17,6 +17,7 @@ import struct
 from cryptography.exceptions import InvalidTag
 from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 
+from .branding import APP_NAME
 from .errors import ValidationError
 
 MAGIC = b"TAPCOPIA1\n"
@@ -109,7 +110,7 @@ class EncryptedReader(io.RawIOBase):
         self._source = source
         self._header = source.read(_HEADER)
         if len(self._header) != _HEADER or not self._header.startswith(MAGIC):
-            raise CryptoError("El fichero no es una copia cifrada de Tapicería ERP.")
+            raise CryptoError(f"El fichero no es una copia cifrada de {APP_NAME}.")
         self._aes, key_id = _aes(key)
         if self._header[len(MAGIC):len(MAGIC) + 8] != key_id:
             raise CryptoError("Esta copia se cifró con otra clave de recuperación.")

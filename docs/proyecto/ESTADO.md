@@ -1,12 +1,14 @@
 # Estado del proyecto
 
 Versión publicada: **1.0.0**. Fase actual: **2, facturación y gastos**.
-La **1.1.0** (fase 1) y la **1.2.0** (facturación) están programadas; falta generar el instalador en Windows y publicar.
+La **1.1.0** (fase 1), la **1.2.0** (facturación) y la **1.3.0** (gastos) están programadas; falta generar el instalador en Windows y publicar.
 Se actualiza en el mismo PR que cierra o empieza una tarea.
 
 ## Avisos
 - **No emitir facturas reales con la 1.0.0 ni con la 1.1.0.** Con la 1.2.0, antes de la primera factura real la gestoría
   debe revisar un ejemplo de cada tipo: normal, simplificada, adelanto, final y rectificativa.
+- **Revisar el IVA de los productos dados de alta con la 1.0.0 a la 1.2.0.** Los formularios mostraban y guardaban 0 % en
+  vez del tipo real. Corregido en la 1.3.0, pero los productos, presupuestos y pedidos ya guardados no se cambian solos.
 - El registro de facturas (FAC-07) se guarda en el equipo. **No se envía nada a la Agencia Tributaria** y el PDF solo
   reserva el hueco del QR.
 - Los 400 € de la factura simplificada siguen en `domain/sales.py` hasta que existan los parámetros por fecha (FIS-01).
@@ -38,12 +40,12 @@ Una fase se cierra cuando pasan todas las pruebas, no quedan fallos graves y se 
 ## Tareas de la fase 2, en orden
 | N.º | Tarea | Requisitos | Cambia el esquema | Estado |
 |---|---|---|---|---|
-| 1 | Factura completa, datos fijos y control antes de emitir | FAC-01, FAC-02, FAC-03 | Sí (`0003`) | En revisión |
-| 2 | Rectificativas parciales, con o sin devolución | FAC-04, FAC-05 | Sí (`0003`) | En revisión |
-| 3 | Adelantos | FAC-06 | Sí (`0003`) | En revisión |
-| 4 | Registro encadenado y hueco para el QR | FAC-07, FAC-08 | Sí (`0003`) | En revisión |
-| 5 | Facturas recibidas, gastos, inversiones y adjuntos | GAS-01 a GAS-05 | Sí (`0004`) | Siguiente |
-| 6 | Comparación de precios | COM-01 | No | Por empezar |
+| 1 | Factura completa, datos fijos y control antes de emitir | FAC-01, FAC-02, FAC-03 | Sí (`0003`) | Integrada |
+| 2 | Rectificativas parciales, con o sin devolución | FAC-04, FAC-05 | Sí (`0003`) | Integrada |
+| 3 | Adelantos | FAC-06 | Sí (`0003`) | Integrada |
+| 4 | Registro encadenado y hueco para el QR | FAC-07, FAC-08 | Sí (`0003`) | Integrada |
+| 5 | Facturas recibidas, gastos, inversiones y adjuntos | GAS-01 a GAS-05 | Sí (`0004`) | En revisión |
+| 6 | Comparación de precios | COM-01 | No | En revisión |
 
 ## Decisiones
 | Fecha | Decisión |
@@ -55,6 +57,7 @@ Una fase se cierra cuando pasan todas las pruebas, no quedan fallos graves y se 
 | 22/12/2026 | La clave de cifrado se guarda en la base para copiar sin preguntar; protege los ficheros de copia, no el servidor |
 | 22/12/2026 | Sin datos completos del cliente y hasta 400 €, la factura sale simplificada y en su propia serie (`FS`) |
 | 22/12/2026 | Las facturas no se anulan: se rectifican. Por eso el registro solo recibe altas |
+| 22/12/2026 | Un pedido sin factura registrada se sigue debiendo por lo recibido; no se crean facturas «pendientes de completar» |
 | 22/12/2026 | Los gastos y las facturas recibidas van antes que la contabilidad |
 
 Las preguntas abiertas están en [REQUISITOS.md](REQUISITOS.md#preguntas-abiertas).

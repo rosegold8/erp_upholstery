@@ -1,4 +1,4 @@
-# Tapicería ERP — Arquitectura
+# Tapicerías Perales — Arquitectura
 
 ## Capas
 ```
@@ -26,13 +26,15 @@ src/tapiceria/
 ├─ main.py · cli.py           aplicación de escritorio · TapiceriaERP-Admin (init-db, migrate, check, backup)
 ├─ core/                      config, db (conexión + UnitOfWork), errors, models, permissions, security, crypto
 ├─ domain/                    tax, validators, party, product, stock, sales, purchases, accounting, reports, company, changes,
-│                             billing
-├─ repositories/              users, audit, company, billing, parties, products, stock, sales, purchases, payments, backups
-├─ services/                  auth, parties, catalog, inventory, sales, billing, purchases, accounting, reports, backup, company
+│                             billing, expenses, attachments
+├─ repositories/              users, audit, company, billing, parties, products, stock, sales, purchases, payments, backups,
+│                             expenses, attachments
+├─ services/                  auth, parties, catalog, inventory, sales, billing, purchases, accounting, reports, backup, company,
+│                             expenses, attachments
 ├─ reports/                   document_pdf (facturas) · pdf_report · excel_report (informes)
 ├─ tools/                     init_db (instalación inicial) · migrations
 └─ ui/                        login, main_window, users/parties/products/inventory/sales/purchases/
-                              accounting/reports/backup/company _view
+                              expenses/accounting/reports/backup/company _view · widgets
 tests/unit/                   lógica de negocio sin BD (rápidas)
 tests/integration/            contra MariaDB real: SQL, transacciones, concurrencia, copias reales
 ```
@@ -51,6 +53,8 @@ tests/integration/            contra MariaDB real: SQL, transacciones, concurren
 | 9 | Copias de seguridad | `backup` | mariadb-dump verificado, restauración con copia previa y recuperación; cifrado opcional |
 | 10 | Empresa | `company` | datos fiscales y logotipo; `get_company(uow)` los da a los documentos |
 | 12 | Registro de facturas | `billing` | datos fijos al emitir y huella encadenada; `BillingService.verify` busca alteraciones |
+| 13 | Gastos | `expenses` | facturas recibidas y recibos, sin duplicados; porcentajes deducibles; bienes de inversión |
+| 14 | Adjuntos | `attachments` | PDF y fotos dentro de la base; los permisos los comprueba el servicio que lo usa |
 | 11 | Migraciones | `tools/migrations` | cada fichero se aplica una vez, con copia previa y vuelta atrás |
 
 ## Reglas que garantiza el diseño
@@ -82,6 +86,8 @@ customers ──< sales_documents >── sales_document_lines >── products 
    └──< payments >┤                                                       categories
 suppliers ──< purchase_orders ──< purchase_order_lines >── products
    │              └──< goods_receipts ──< goods_receipt_lines
+   ├──< supplier_invoices ──< supplier_invoice_lines ──< fixed_assets
+   │        └── supplier_invoice_orders ── purchase_orders      expense_categories · attachments
    └──< payments (cobro: customer_id · pago: supplier_id, exactamente uno)
 number_series (serie, año, último número) · settings · company_logo · schema_version · backups_log
 v_customer_balance · v_supplier_balance   (vistas de saldo)
@@ -93,7 +99,7 @@ v_customer_balance · v_supplier_balance   (vistas de saldo)
 atomicidad con rollback, concurrencia, copia y restauración reales con `mariadb-dump`.
 
 ## Ampliación hacia la versión 2.0
-La fase 1 y la facturación de la fase 2 ya están programadas. El resto es diseño.
+Las fases 1 y 2 ya están programadas. El resto es diseño.
 
 Los códigos remiten a [los requisitos](proyecto/REQUISITOS.md). Los nombres de tablas y servicios son los que deben
 usar los módulos nuevos; si uno cambia, se corrige aquí en el mismo PR.
@@ -179,8 +185,15 @@ price_from_margin(cost, margin_pct) -> Decimal
   existencias de las líneas que esa orden ya consumió.
 - **Rollos** (INV-01): `products.stock` sigue siendo el total y `stock_lots` lo reparte. `apply_movement` actualiza los
   dos en la misma transacción.
-- **Pagos a proveedores**: hoy se imputan al pedido; desde la fase 2 se imputan a la factura recibida. La migración
-  crea una factura «pendiente de completar» por cada pedido con referencia de factura.
+- **Pagos a proveedores**: se debe lo facturado, más lo recibido en pedidos sin factura registrada. Un pago se imputa a
+  la factura o, si aún no ha llegado, al pedido; al registrarla, los pagos del pedido pasan a contar en ella. Si un pedido
+  está en varias facturas, sus pagos anteriores cuentan en la primera.
+- **Facturas recibidas** (GAS-01 a GAS-03): se corrigen con registro del cambio o se anulan con motivo; no se borran. La
+  clave única `(proveedor, año, número normalizado)` impide duplicados. Orden de bloqueo: proveedor, factura, pedidos y pagos.
+- **Porcentajes deducibles** (GAS-02): se copian de la categoría a la línea, así que cambiarlos no altera lo registrado. El
+  IVA no deducible suma al coste. Un recibo sin factura no deduce IVA. La fecha de registro decide el periodo.
+- **Adjuntos** (GAS-04): se identifica el tipo por el contenido (PDF, JPG o PNG). Máximo 5 MB, porque al restaurar cada
+  fichero viaja en una sola orden y MariaDB admite 16 MB de fábrica.
 - **Asientos** (CON-02): se generan a partir de los documentos y guardan su origen. Un periodo cerrado los bloquea.
 
 ### Permisos nuevos

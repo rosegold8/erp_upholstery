@@ -12,3 +12,6 @@ INSERT INTO settings (k, v) VALUES
   ('advance_pct', '60'),
   ('allow_negative_stock', '0');
 INSERT INTO billing_chain (id) VALUES (1);
+INSERT INTO expense_categories (name) VALUES
+  ('Telas y materiales'), ('Alquiler'), ('Luz, agua y gas'), ('Teléfono e internet'), ('Seguros'),
+  ('Cuota de autónomos'), ('Herramientas y maquinaria'), ('Transporte'), ('Gestoría y servicios'), ('Otros gastos');
