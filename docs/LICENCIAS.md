@@ -20,6 +20,8 @@ terceros**. Datos extraídos de los metadatos de los paquetes instalados (versio
 | charset-normalizer | 3.5.3 | Requerido por ReportLab | MIT |
 | openpyxl | 3.1.5 | Informes Excel | MIT |
 | et_xmlfile | 2.0.0 | Requerido por openpyxl | MIT |
+| Chivo Mono (fuente) | peso 850 | Títulos de presupuestos, pedidos y facturas | OFL-1.1 |
+| IBM Plex Mono (fuente) | Regular y Bold | Texto de presupuestos, pedidos y facturas | OFL-1.1 |
 | Python (intérprete incluido) | 3.14 | Lenguaje | PSF-2.0 |
 
 ## Solo para desarrollar y generar el ejecutable (no se distribuyen)
@@ -31,6 +33,7 @@ terceros**. Datos extraídos de los metadatos de los paquetes instalados (versio
 | pywin32-ctypes | 0.2.3 | Soporte de PyInstaller (Windows) | BSD-3-Clause |
 | NSIS | 3.13 | Generar el instalador de Windows | zlib/libpng (compresión LZMA bajo CPL-1.0 y bzip2 bajo su licencia BSD); permite usarlo y distribuir los instaladores generados sin condiciones, también en un negocio |
 | pytest | 9.2.0 | Pruebas | MIT |
+| pypdf | 6 | Leer los PDF en las pruebas | BSD-3-Clause |
 | pluggy · iniconfig | 1.7.0 · 2.3.1 | Soporte de pytest | MIT |
 | packaging | 26.4 | Utilidades | Apache-2.0 o BSD-2-Clause |
 | colorama | 0.4.6 | Soporte de pytest | BSD-3-Clause |
@@ -48,5 +51,7 @@ terceros**. Datos extraídos de los metadatos de los paquetes instalados (versio
 - **GPL (MariaDB, PyInstaller)**: MariaDB se usa como programa independiente a través de la red y de la línea de
   comandos (no se enlaza con el código). PyInstaller solo se usa para compilar; su excepción de bootloader permite
   distribuir el resultado sin condiciones GPL.
+- **OFL (fuentes)**: están en `src/tapiceria/reports/fonts` con su licencia. Se pueden distribuir con el programa e
+  incrustar en los PDF. `ChivoMono-ExtraBold.ttf` se obtuvo de la fuente variable de Google Fonts fijando el peso en 850.
 - Los textos completos de las licencias de las dependencias incluidas se copian en `licenses\` dentro del paquete,
   junto con `THIRD_PARTY_NOTICES.txt`.

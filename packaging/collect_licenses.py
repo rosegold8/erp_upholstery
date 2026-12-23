@@ -14,6 +14,7 @@ from pathlib import Path
 from packaging.requirements import Requirement
 from packaging.utils import canonicalize_name
 
+FONTS = Path(__file__).resolve().parents[1] / "src" / "tapiceria" / "reports" / "fonts"
 RUNTIME_ROOTS = ["PySide6-Essentials", "PyMySQL", "argon2-cffi", "cryptography", "reportlab", "openpyxl"]
 
 
@@ -85,6 +86,9 @@ def main(argv: list[str]) -> int:
         for i, f in enumerate(license_files(dist)):
             if f.is_file():
                 shutil.copyfile(f, dest / f"{canonicalize_name(name)}_{i}_{f.name}")
+    for f in sorted(FONTS.glob("*-OFL.txt")):
+        lines.append(f"Fuente {f.name.removesuffix('-OFL.txt')} — OFL-1.1")
+        shutil.copyfile(f, dest / f.name)
     lines += ["", "Qt/PySide6 se distribuye bajo LGPL-3.0: las bibliotecas Qt se incluyen como ficheros",
               "independientes en la carpeta de la aplicación y pueden sustituirse por otra versión.",
               "Código fuente de PySide6: https://code.qt.io/cgit/pyside/pyside-setup.git/", ""]

@@ -15,6 +15,7 @@ from tapiceria.services.billing import BillingService
 from tapiceria.services.company import CompanyService
 from tapiceria.services.parties import PartiesService
 from tests.fakes import ADDRESS
+from tests.pdf import pdf_text
 
 from .test_sales import ADMIN, VEND, env, new_invoice  # noqa: F401
 
@@ -35,9 +36,7 @@ def pending(e):
 
 
 # ---------------- FAC-01 y FAC-02 ----------------
-def test_el_pdf_lleva_todo_lo_que_exige_una_factura_y_no_cambia(env, tmp_path, monkeypatch):  # noqa: F811
-    from reportlab import rl_config
-    monkeypatch.setattr(rl_config, "pageCompression", 0)
+def test_el_pdf_lleva_todo_lo_que_exige_una_factura_y_no_cambia(env, tmp_path):  # noqa: F811
     did = env.svc.save_draft(ADMIN, SalesDocument("factura", env.cust, [
         DocLine("Silla", D(3), D(100)), DocLine("Libro", D(1), D(10), vat_rate=D(4))]))
     env.svc.issue(ADMIN, did)
@@ -45,12 +44,12 @@ def test_el_pdf_lleva_todo_lo_que_exige_una_factura_y_no_cambia(env, tmp_path, m
     parties.update(ADMIN, replace(parties.get(ADMIN, env.cust), name="Otra", tax_id="B82846825",
                                   address="Calle Cambiada 8"))
     company.save(ADMIN, replace(company.get(ADMIN), name="Taller Cambiado", address="Calle Nueva 9"))
-    pdf = build_document_pdf(*env.svc.for_pdf(ADMIN, did), tmp_path / "f.pdf").read_bytes()
-    for text in (b"FACTURA F-2026-0001", b"10/03/2026", b"Ejemplo", b"87654321X", b"Calle Mayor 1",
-                 b"07001 Palma", b"Ana", b"12345678Z", b"Calle Luna 3", b"07002 Palma",
-                 b"300,00", b"21 %", b"63,00", b"10,00", b"4 %", b"0,40", b"373,40"):
+    pdf = pdf_text(build_document_pdf(*env.svc.for_pdf(ADMIN, did), tmp_path / "f.pdf"))
+    for text in ("FACTURA", "F-2026-0001", "10/03/2026", "EJEMPLO", "87654321X", "CALLE MAYOR 1", "07001 PALMA",
+                 "Ana", "12345678Z", "Calle Luna 3", "07002 Palma", "300,00", "21 %", "63,00", "10,00", "4 %",
+                 "0,40", "373,40"):
         assert text in pdf, text
-    assert b"Cambiad" not in pdf and b"B82846825" not in pdf and b"Calle Nueva" not in pdf
+    assert "CAMBIAD" not in pdf.upper() and "B82846825" not in pdf and "CALLE NUEVA" not in pdf
     assert env.svc.get(ADMIN, did).customer_name == "Ana"
 
 
@@ -229,3 +228,14 @@ def test_cada_factura_deja_su_registro_encadenado(env):  # noqa: F811
 def test_cliente_nuevo_con_datos_completos(env):  # noqa: F811
     cid = PartiesService(env.uow, "customer").create(ADMIN, Party(name="Bo", tax_id="B82846825", **ADDRESS))
     assert env.svc.issue(ADMIN, new_invoice(env, customer=cid)).fiscal_type == "F1"
+
+
+# ---------------- PDF ----------------
+def test_el_pdf_de_una_factura_dice_de_que_pedido_sale(env, tmp_path):  # noqa: F811
+    oid = order(env)
+    number = env.svc.get(ADMIN, oid).full_number
+    did = env.svc.save_draft(ADMIN, SalesDocument("factura", env.cust, [DocLine("Tapizar sofá", D(1), D(500))]))
+    assert "PEDIDO:" not in pdf_text(build_document_pdf(*env.svc.for_pdf(ADMIN, did), tmp_path / "a.pdf"))
+    final = env.svc.convert(ADMIN, oid)
+    text = pdf_text(build_document_pdf(*env.svc.for_pdf(ADMIN, final), tmp_path / "b.pdf"))
+    assert "PEDIDO:" in text and number in text

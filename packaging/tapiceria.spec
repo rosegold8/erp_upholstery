@@ -15,7 +15,10 @@ COMMON_EXCLUDES = ["tkinter", "pytest", "_pytest", "IPython", "matplotlib", "num
 QT_EXCLUDES = ["PySide6.QtWebEngineCore", "PySide6.QtWebEngineWidgets", "PySide6.QtQml",
                "PySide6.QtQuick", "PySide6.Qt3DCore", "PySide6.QtMultimedia", "PySide6.QtCharts"]
 
-gui = Analysis([str(ROOT / "packaging" / "run_gui.py")], pathex=[str(SRC)],
+# Fuentes de los PDF y sus licencias, en la misma ruta relativa que usa document_pdf.py
+FONTS = [(str(SRC / "tapiceria" / "reports" / "fonts"), "tapiceria/reports/fonts")]
+
+gui = Analysis([str(ROOT / "packaging" / "run_gui.py")], pathex=[str(SRC)], datas=FONTS,
                hiddenimports=["pymysql", "argon2", "cryptography", "openpyxl"], excludes=COMMON_EXCLUDES + QT_EXCLUDES)
 cli = Analysis([str(ROOT / "packaging" / "run_admin.py")], pathex=[str(SRC)],
                hiddenimports=["pymysql", "argon2", "cryptography"],

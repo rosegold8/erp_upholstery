@@ -52,6 +52,7 @@ Una fase se cierra cuando pasan todas las pruebas, no quedan fallos graves y se 
 |---|---|
 | 22/12/2026 | Seguir con MariaDB; se descarta SQLite |
 | 22/12/2026 | Mano de obra por pieza, tela siempre del taller y un ordenador ampliable |
+| 23/12/2026 | Diseño de presupuestos, pedidos y facturas elegido: crema y mostaza, letra monoespaciada y logotipo a la izquierda |
 | 22/12/2026 | Adelanto del 60 % al aceptar el encargo, con su propia factura |
 | 22/12/2026 | La clave de cifrado se guarda en la base para copiar sin preguntar; protege los ficheros de copia, no el servidor |
 | 22/12/2026 | Sin datos completos del cliente y hasta 400 €, la factura sale simplificada y en su propia serie (`FS`) |

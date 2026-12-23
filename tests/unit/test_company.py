@@ -14,6 +14,7 @@ from tapiceria.reports.document_pdf import build_document_pdf
 from tapiceria.services.company import LOGO_MAX_PX, CompanyService
 from tapiceria.services.sales import SalesService
 from tests.fakes import FakeUow
+from tests.pdf import pdf_text
 
 ADMIN = User(1, "a", "A", permissions.ADMIN)
 VALID = Company("Tapicería Ejemplo", "12345678-z", "Calle Mayor 1", "07001", "Palma",
@@ -74,14 +75,13 @@ def test_rechaza_un_logotipo_que_no_es_imagen(env):
         env[0].save(ADMIN, replace(VALID, logo=b"no soy una imagen"))
 
 
-def test_el_pdf_lleva_los_datos_y_el_logotipo(env, tmp_path, monkeypatch):
-    from reportlab import rl_config
-    monkeypatch.setattr(rl_config, "pageCompression", 0)
+def test_el_pdf_lleva_los_datos_y_el_logotipo(env, tmp_path):
     svc, uow = env
     svc.save(ADMIN, replace(VALID, name="Tapicería <Ruiz> & Hijos", logo=image()))
     doc = clean_document(SalesDocument(doc_type="presupuesto", customer_id=1,
                                        lines=[DocLine("Silla")]))
-    data = build_document_pdf(doc, SalesService(uow).company_info(ADMIN),
-                              tmp_path / "p.pdf").read_bytes()
-    for text in (b"12345678Z", b"Calle Mayor 1", b"07001 Palma", b"(Ruiz)", b"& Hijos", b"/Subtype /Image"):
-        assert text in data
+    path = build_document_pdf(doc, SalesService(uow).company_info(ADMIN), tmp_path / "p.pdf")
+    data = pdf_text(path)
+    for text in ("12345678Z", "CALLE MAYOR 1", "07001 PALMA", "TAPICERÍA <RUIZ> & HIJOS"):
+        assert text in data, text
+    assert b"/Subtype /Image" in path.read_bytes()

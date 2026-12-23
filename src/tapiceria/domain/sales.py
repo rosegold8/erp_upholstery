@@ -78,6 +78,7 @@ class SalesDocument:
     is_advance: bool = False               # factura de un adelanto
     fiscal_type: str | None = None         # F1, F2, R1 o R5, desde que se emite
     issuer: Company | None = None          # datos fijados al emitir
+    order_number: str | None = None        # pedido del que sale una factura, para imprimirlo
     recipient: Company | None = None       # ídem, o los de la ficha si no es una factura emitida
 
     @classmethod
