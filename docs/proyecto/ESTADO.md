@@ -77,7 +77,7 @@ Una fase se cierra cuando pasan todas las pruebas, no quedan fallos graves y se 
 ## Decisiones
 | Fecha | Decisión |
 |---|---|
-| 23/12/2026 | Supuesto, pendiente de confirmar: la mano de obra por pieza es lo que se cobra; el margen se aplica solo a los materiales |
+| 23/12/2026 | La mano de obra por pieza es lo que se cobra al cliente; el margen se aplica solo a los materiales |
 | 23/12/2026 | La espuma por plancha cuenta la parte de plancha gastada, no planchas enteras |
 | 23/12/2026 | De las cuentas bancarias solo se guardan las cuatro últimas cifras: bastan para no equivocarse de extracto |
 | 23/12/2026 | Ningún movimiento del banco se concilia solo, aunque la coincidencia sea exacta |

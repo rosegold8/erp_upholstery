@@ -112,7 +112,7 @@ La tela tiene 140 cm de ancho útil y el dibujo se repite cada 32 cm.
 
 **C. Margen sobre el precio.** Un encargo cuesta 300,00 € y se busca un margen del 40 % sobre el precio de venta.
 - Precio: 300,00 / (1 − 0,40) = **500,00 €**. El margen es de 200,00 €.
-- Son 300,00 € de materiales. La mano de obra por pieza se suma después, sin margen (supuesto por confirmar).
+- Son 300,00 € de materiales. La mano de obra por pieza es lo que se cobra al cliente: se suma después, sin margen.
 - No es lo mismo que recargar un 40 % sobre el coste, que daría 420,00 €. El programa muestra siempre cuál usa.
 
 **D. Adelanto del 60 %.** Un encargo de 500,00 € más 21 % de IVA suma 605,00 €.
