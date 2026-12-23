@@ -17,6 +17,7 @@ from ..core.models import User
 from ..domain.accounting import (BalanceRow, OpenItem, Payment, StatementLine, build_statement,
                                  clean_payment)
 from ..domain.tax import compute_totals
+from .ledger import ensure_open
 
 
 def _eur(d: Decimal) -> str:
@@ -38,6 +39,7 @@ class AccountingService:
                                     customer_id=customer_id, sales_document_id=sales_document_id,
                                     notes=notes, user_id=actor.id), self._today())
         with self._uow() as uow:
+            ensure_open(uow, pay.paid_on)
             if uow.customers.get(customer_id) is None:
                 raise ValidationError("El cliente no existe.")
             if sales_document_id is not None:
@@ -71,6 +73,7 @@ class AccountingService:
                                     supplier_invoice_id=supplier_invoice_id,
                                     notes=notes, user_id=actor.id), self._today())
         with self._uow() as uow:
+            ensure_open(uow, pay.paid_on)
             # Se bloquea antes que la factura, en el mismo orden que al registrarla
             if uow.suppliers.get(supplier_id, for_update=True) is None:
                 raise ValidationError("El proveedor no existe.")
@@ -120,6 +123,7 @@ class AccountingService:
                 raise NotFoundError("El movimiento no existe.")
             if p.voided:
                 raise ConflictError("El movimiento ya está anulado.")
+            ensure_open(uow, p.paid_on)
             uow.payments.void(payment_id, reason)
             uow.audit.log(actor.id, "movimiento_anulado", "payments", payment_id, reason)
 

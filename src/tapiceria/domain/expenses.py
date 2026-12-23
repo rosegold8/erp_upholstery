@@ -28,6 +28,7 @@ class ExpenseCategory:
     expense_pct: Decimal = HUNDRED
     active: bool = True
     id: int | None = None
+    account: str = "629"                   # cuenta contable del gasto
 
 
 @dataclass

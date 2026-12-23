@@ -44,18 +44,20 @@ class ExpensesRepository:
 
     # ---------- categorías ----------
     def categories(self, include_inactive: bool = False) -> list[ExpenseCategory]:
-        return [ExpenseCategory(r["name"], r["vat_pct"], r["expense_pct"], bool(r["active"]), r["id"])
+        return [ExpenseCategory(r["name"], r["vat_pct"], r["expense_pct"], bool(r["active"]), r["id"],
+                                r["account"])
                 for r in self._all("SELECT * FROM expense_categories"
                                    + ("" if include_inactive else " WHERE active=1") + " ORDER BY name")]
 
     def save_category(self, c: ExpenseCategory) -> int:
         with self._conn.cursor() as cur:
             if c.id is None:
-                cur.execute("INSERT INTO expense_categories (name, vat_pct, expense_pct, active)"
-                            " VALUES (%s,%s,%s,%s)", (c.name, c.vat_pct, c.expense_pct, c.active))
+                cur.execute("INSERT INTO expense_categories (name, vat_pct, expense_pct, active, account)"
+                            " VALUES (%s,%s,%s,%s,%s)", (c.name, c.vat_pct, c.expense_pct, c.active, c.account))
                 return cur.lastrowid
-            cur.execute("UPDATE expense_categories SET name=%s, vat_pct=%s, expense_pct=%s, active=%s"
-                        " WHERE id=%s", (c.name, c.vat_pct, c.expense_pct, c.active, c.id))
+            cur.execute("UPDATE expense_categories SET name=%s, vat_pct=%s, expense_pct=%s, active=%s,"
+                        " account=%s WHERE id=%s",
+                        (c.name, c.vat_pct, c.expense_pct, c.active, c.account, c.id))
             return c.id
 
     # ---------- lectura ----------

@@ -26,15 +26,15 @@ src/tapiceria/
 ├─ main.py · cli.py           aplicación de escritorio · TapiceriaERP-Admin (init-db, migrate, check, backup)
 ├─ core/                      config, db (conexión + UnitOfWork), errors, models, permissions, security, crypto
 ├─ domain/                    tax, validators, party, product, stock, sales, purchases, accounting, reports, company, changes,
-│                             billing, expenses, attachments
+│                             billing, expenses, attachments, ledger, books
 ├─ repositories/              users, audit, company, billing, parties, products, stock, sales, purchases, payments, backups,
-│                             expenses, attachments
+│                             expenses, attachments, ledger
 ├─ services/                  auth, parties, catalog, inventory, sales, billing, purchases, accounting, reports, backup, company,
-│                             expenses, attachments
+│                             expenses, attachments, ledger
 ├─ reports/                   document_pdf (facturas) · pdf_report · excel_report (informes)
 ├─ tools/                     init_db (instalación inicial) · migrations
 └─ ui/                        login, main_window, users/parties/products/inventory/sales/purchases/
-                              expenses/accounting/reports/backup/company _view · widgets
+                              expenses/accounting/ledger/reports/backup/company _view · widgets
 tests/unit/                   lógica de negocio sin BD (rápidas)
 tests/integration/            contra MariaDB real: SQL, transacciones, concurrencia, copias reales
 ```
@@ -54,6 +54,7 @@ tests/integration/            contra MariaDB real: SQL, transacciones, concurren
 | 10 | Empresa | `company` | datos fiscales y logotipo; `get_company(uow)` los da a los documentos |
 | 12 | Registro de facturas | `billing` | datos fijos al emitir y huella encadenada; `BillingService.verify` busca alteraciones |
 | 13 | Gastos | `expenses` | facturas recibidas y recibos, sin duplicados; porcentajes deducibles; bienes de inversión |
+| 15 | Libros contables | `ledger` | asientos calculados de los documentos; cierre que los fija y bloquea el periodo; libros registro |
 | 14 | Adjuntos | `attachments` | PDF y fotos dentro de la base; los permisos los comprueba el servicio que lo usa |
 | 11 | Migraciones | `tools/migrations` | cada fichero se aplica una vez, con copia previa y vuelta atrás |
 
@@ -90,6 +91,7 @@ suppliers ──< purchase_orders ──< purchase_order_lines >── products
    │        └── supplier_invoice_orders ── purchase_orders      expense_categories · attachments
    └──< payments (cobro: customer_id · pago: supplier_id, exactamente uno)
 number_series (serie, año, último número) · settings · company_logo · schema_version · backups_log
+accounts ──< journal_lines >── journal_entries >── fiscal_periods (cierres)
 v_customer_balance · v_supplier_balance   (vistas de saldo)
 ```
 
@@ -99,7 +101,7 @@ v_customer_balance · v_supplier_balance   (vistas de saldo)
 atomicidad con rollback, concurrencia, copia y restauración reales con `mariadb-dump`.
 
 ## Ampliación hacia la versión 2.0
-Las fases 1 y 2 ya están programadas. El resto es diseño.
+Las fases 1 y 2 y la contabilidad de la fase 3 ya están programadas. El resto es diseño.
 
 Los códigos remiten a [los requisitos](proyecto/REQUISITOS.md). Los nombres de tablas y servicios son los que deben
 usar los módulos nuevos; si uno cambia, se corrige aquí en el mismo PR.
@@ -150,6 +152,9 @@ for_pdf(actor, doc_id) -> (SalesDocument, cabecera)      # lo emitido, con sus d
 # Gastos
 vat_deductible(uow, date_from, date_to) -> list[(tipo, base, cuota)]
 
+# Contabilidad
+ensure_open(uow, *dates)                                 # error si alguna fecha está en un periodo cerrado
+
 # Fiscal: cálculo puro, sin base de datos; `params` ya viene resuelto para la fecha
 get_param(uow, key, on_date) -> Decimal
 model_303(output_vat, input_vat, params) -> Model303
@@ -194,7 +199,14 @@ price_from_margin(cost, margin_pct) -> Decimal
   IVA no deducible suma al coste. Un recibo sin factura no deduce IVA. La fecha de registro decide el periodo.
 - **Adjuntos** (GAS-04): se identifica el tipo por el contenido (PDF, JPG o PNG). Máximo 5 MB, porque al restaurar cada
   fichero viaja en una sola orden y MariaDB admite 16 MB de fábrica.
-- **Asientos** (CON-02): se generan a partir de los documentos y guardan su origen. Un periodo cerrado los bloquea.
+- **Asientos** (CON-02): los de un periodo abierto no se guardan: `LedgerService` los calcula de facturas, gastos, cobros,
+  pagos y bienes de inversión, así que no pueden descuadrarse de ellos. `journal_entries` tiene los manuales y, de los
+  periodos cerrados, todos.
+- **Cierre** (CON-03): guarda los asientos numerados. Desde entonces, `ensure_open` rechaza cualquier fecha de ese periodo:
+  debe llamarlo **todo servicio nuevo que registre, corrija o anule algo con efecto contable**. Comparte un bloqueo con el
+  cierre, que espera a que terminen los demás. No se puede saltar un final de año, porque diciembre lleva la regularización.
+  Solo un administrador reabre, de uno en uno y con motivo.
+- **Adelantos en los libros**: van a la cuenta 438 y pasan a ingresos con la factura final.
 
 ### Permisos nuevos
 | Permiso | Administrador | Vendedor | Almacén | Contabilidad |
@@ -202,6 +214,7 @@ price_from_margin(cost, margin_pct) -> Decimal
 | `empresa.editar`, `sistema.migrar` | Sí | | | |
 | `gastos.ver`, `gastos.editar` | Sí | | | Sí |
 | `fiscal.ver`, `tesoreria.editar`, `asientos.editar` | Sí | | | Sí |
+| `contabilidad.reabrir` | Sí | | | |
 | `trabajos.ver` | Sí | Sí | Sí | |
 | `trabajos.editar` | Sí | Sí | Sí | |
 | `presupuestos.ver_margen` | Sí | Sí | | Sí |
@@ -210,5 +223,5 @@ Quien trabaja en solitario usa el rol de administrador y no nota estos permisos.
 
 ### Orden de las migraciones
 `0001` esquema de la 1.0.0 (se marca como aplicada en las bases existentes) · `0002` empresa y registro de cambios ·
-`0003` facturación (datos fijos, adelantos, rectificativas y huella) · `0004` gastos y adjuntos · `0005` datos de pago y fecha de entrega · `0006` parámetros fiscales y contabilidad · `0007` tesorería ·
-`0007` rollos y reservas · `0008` muebles y órdenes de trabajo · `0009` presupuestos de tapicería.
+`0003` facturación (datos fijos, adelantos, rectificativas y huella) · `0004` gastos y adjuntos · `0005` datos de pago y fecha de entrega · `0006` contabilidad · `0007` tesorería ·
+después, sin número todavía: parámetros fiscales, rollos y reservas, muebles y órdenes de trabajo, y presupuestos de tapicería.
