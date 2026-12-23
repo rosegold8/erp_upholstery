@@ -48,13 +48,15 @@ class DocLine:
     advance_id: int | None = None          # factura de adelanto que esta línea descuenta
     estimate_id: int | None = None         # cálculo de tapicería guardado del que sale la línea
     estimate: Estimate | None = None       # ídem, nuevo o cambiado y todavía sin guardar
+    furniture_id: int | None = None        # mueble del cliente sobre el que se trabaja
+    furniture_name: str = ""
 
     @classmethod
     def from_row(cls, r: dict) -> "DocLine":
         return cls(r["description"], r["quantity"], r["unit_price"], r["discount_pct"],
                    r["vat_rate"], r["product_id"], r["line_subtotal"], r["line_vat"],
                    r["line_no"], r["id"], r["source_line_id"], r["advance_id"],
-                   r["estimate_id"])
+                   r["estimate_id"], furniture_id=r["furniture_id"], furniture_name=r["furniture_name"] or "")
 
 
 @dataclass

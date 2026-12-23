@@ -168,6 +168,15 @@ CREATE TABLE sales_documents (
   INDEX (customer_id, issue_date)
 ) ENGINE=InnoDB;
 
+CREATE TABLE furniture_items (
+  id INT AUTO_INCREMENT PRIMARY KEY,
+  customer_id INT NOT NULL,
+  name VARCHAR(150) NOT NULL,
+  notes TEXT NULL,
+  active TINYINT(1) NOT NULL DEFAULT 1,
+  created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  FOREIGN KEY (customer_id) REFERENCES customers(id)
+) ENGINE=InnoDB;
 CREATE TABLE piece_types (
   id INT AUTO_INCREMENT PRIMARY KEY,
   name VARCHAR(80) NOT NULL UNIQUE,
@@ -220,11 +229,13 @@ CREATE TABLE sales_document_lines (
   source_line_id BIGINT NULL,
   advance_id BIGINT NULL,
   estimate_id BIGINT NULL,
+  furniture_id INT NULL,
   FOREIGN KEY (document_id) REFERENCES sales_documents(id) ON DELETE CASCADE,
   FOREIGN KEY (product_id) REFERENCES products(id),
   CONSTRAINT fk_line_source FOREIGN KEY (source_line_id) REFERENCES sales_document_lines(id),
   CONSTRAINT fk_line_advance FOREIGN KEY (advance_id) REFERENCES sales_documents(id),
-  CONSTRAINT fk_line_estimate FOREIGN KEY (estimate_id) REFERENCES estimate_items(id)
+  CONSTRAINT fk_line_estimate FOREIGN KEY (estimate_id) REFERENCES estimate_items(id),
+  CONSTRAINT fk_line_furniture FOREIGN KEY (furniture_id) REFERENCES furniture_items(id)
 ) ENGINE=InnoDB;
 -- on_invoice: 1 si el material sale al facturar (línea con producto); 0 si se gasta en el taller (trabajo de tapicería).
 CREATE TABLE stock_reservations (
@@ -408,6 +419,7 @@ CREATE TABLE attachments (
   id BIGINT AUTO_INCREMENT PRIMARY KEY,
   entity VARCHAR(30) NOT NULL,
   entity_id BIGINT NOT NULL,
+  label VARCHAR(20) NOT NULL DEFAULT '',
   filename VARCHAR(150) NOT NULL,
   mime VARCHAR(40) NOT NULL,
   size INT NOT NULL,

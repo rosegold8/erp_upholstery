@@ -18,6 +18,7 @@ from ..services.catalog import CatalogService
 from ..services.company import CompanyService
 from ..services.estimates import EstimatesService
 from ..services.expenses import ExpensesService
+from ..services.furniture import FurnitureService
 from ..services.inventory import InventoryService
 from ..services.ledger import LedgerService
 from ..services.purchases import PurchasesService
@@ -29,6 +30,7 @@ from .accounting_view import AccountingView
 from .backup_view import BackupScheduler, BackupsView
 from .company_view import CompanyView
 from .expenses_view import ExpensesView
+from .furniture_view import FurnitureView
 from .inventory_view import InventoryView
 from .ledger_view import LedgerView
 from .login import ChangePasswordDialog
@@ -53,6 +55,7 @@ class MainWindow(QMainWindow):
     # (título, permiso necesario)
     SECTIONS = (
         ("Clientes", "clientes.ver"),
+        ("Muebles", "trabajos.ver"),
         ("Proveedores", "proveedores.ver"),
         ("Productos", "productos.ver"),
         ("Inventario", "stock.ver"),
@@ -91,6 +94,9 @@ class MainWindow(QMainWindow):
             elif title == "Clientes" and uow_factory:
                 self.stack.addWidget(PartiesView(PartiesService(uow_factory, "customer"), user,
                                                  "cliente", "clientes", "clientes"))
+            elif title == "Muebles" and uow_factory:
+                self.stack.addWidget(FurnitureView(FurnitureService(uow_factory),
+                                                   lambda: PartiesService(uow_factory, "customer").search(user), user))
             elif title == "Proveedores" and uow_factory:
                 self.stack.addWidget(PartiesView(PartiesService(uow_factory, "supplier"), user,
                                                  "proveedor", "proveedores", "proveedores"))
@@ -100,7 +106,7 @@ class MainWindow(QMainWindow):
                 self.stack.addWidget(SalesView(SalesService(uow_factory),
                                                PartiesService(uow_factory, "customer"),
                                                CatalogService(uow_factory),
-                                               BillingService(uow_factory), EstimatesService(uow_factory), user))
+                                               BillingService(uow_factory), EstimatesService(uow_factory), FurnitureService(uow_factory), user))
             elif title == "Compras" and uow_factory:
                 self.stack.addWidget(PurchasesView(PurchasesService(uow_factory),
                                                    PartiesService(uow_factory, "supplier"),

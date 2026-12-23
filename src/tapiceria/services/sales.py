@@ -34,6 +34,7 @@ from ..repositories.sales import add_days
 from .billing import append_billing_record, freeze_parties, party_data, require_issuer
 from .company import get_company
 from .estimates import estimate_ids, get_defaults, price_estimates, store_estimates
+from .furniture import check_lines
 from .inventory import apply_movement, release_order, reserve_order
 from .ledger import ensure_open
 
@@ -106,6 +107,7 @@ class SalesService:
         clean = clean_document(replace(doc, lines=lines))
         with self._uow() as uow:
             self._check_customer(uow, clean.customer_id)
+            check_lines(uow, clean.customer_id, clean.lines)
             if clean.id is None:
                 clean = replace(clean, status="borrador", created_by=actor.id, series=None,
                                 year=None, number=None, full_number=None,

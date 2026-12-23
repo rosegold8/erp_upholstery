@@ -1,7 +1,7 @@
 # Estado del proyecto
 
 Versión publicada: **1.0.0**. Fase actual: **4, operativa de tapicería**; de la 3 quedan los impuestos.
-La **1.1.0** (fase 1), la **1.2.0** (facturación), la **1.3.0** (gastos), la **1.4.0** (diseño de factura), la **1.5.0** (contabilidad), la **1.6.0** (tesorería), la **1.7.0** (presupuestos de tapicería) y la **1.8.0** (rollos y reservas) están programadas; falta generar el instalador en Windows y publicar.
+La **1.1.0** (fase 1), la **1.2.0** (facturación), la **1.3.0** (gastos), la **1.4.0** (diseño de factura), la **1.5.0** (contabilidad), la **1.6.0** (tesorería), la **1.7.0** (presupuestos de tapicería), la **1.8.0** (rollos y reservas) y la **1.9.0** (muebles) están programadas; falta generar el instalador en Windows y publicar.
 Se actualiza en el mismo PR que cierra o empieza una tarea.
 
 ## Avisos
@@ -69,14 +69,16 @@ Una fase se cierra cuando pasan todas las pruebas, no quedan fallos graves y se 
 | N.º | Tarea | Requisitos | Cambia el esquema | Estado |
 |---|---|---|---|---|
 | 1 | Presupuestos: tela, espuma, mano de obra, margen y seguimiento | PRE-01 a PRE-05 | Sí (`0008`) | Integrada |
-| 2 | Rollos, retales y reservas | INV-01 a INV-03 | Sí (`0009`) | En revisión |
-| 3 | Muebles y fotos | MUE-01, MUE-02 | Sí | Por empezar |
+| 2 | Rollos, retales y reservas | INV-01 a INV-03 | Sí (`0009`) | Integrada |
+| 3 | Muebles y fotos | MUE-01, MUE-02 | Sí (`0010`) | En revisión |
 | 4 | Órdenes de trabajo, tiempos, consumos y tablero | OT-01 a OT-04 | Sí | Por empezar |
 | 5 | Rentabilidad por encargo y por tipo de trabajo | INF-01 | No | Por empezar |
 
 ## Decisiones
 | Fecha | Decisión |
 |---|---|
+| 23/12/2026 | El mueble se elige en la línea del documento, así que un encargo puede llevar varios y el trabajo sale en cada ficha |
+| 23/12/2026 | Un mueble con trabajos no cambia de cliente: si cambia de dueño, se abre otra ficha |
 | 23/12/2026 | El material se reserva al emitir el pedido, aunque no haya bastante, para ver lo que falta comprar |
 | 23/12/2026 | Gastar material reservado para otro pedido pide confirmación; facturar no, porque lo entregado hay que cobrarlo |
 | 23/12/2026 | Un retal más estrecho que la tela cuenta en las existencias en proporción a su superficie |

@@ -38,7 +38,8 @@ def line_from_estimate(e: Estimate, vat_rate: Decimal) -> DocLine:
 
 def price_estimates(lines: list[DocLine]) -> list[DocLine]:
     """Vuelve a calcular las líneas que traen un cálculo nuevo: el precio no se acepta de fuera."""
-    return [line_from_estimate(ln.estimate, ln.vat_rate) if ln.estimate else ln for ln in lines]
+    return [replace(line_from_estimate(ln.estimate, ln.vat_rate), furniture_id=ln.furniture_id) if ln.estimate else ln
+            for ln in lines]
 
 
 def store_estimates(uow, lines: list[DocLine], current: list[DocLine]) -> list[DocLine]:
@@ -54,7 +55,8 @@ def store_estimates(uow, lines: list[DocLine], current: list[DocLine]) -> list[D
         elif ln.estimate_id:
             if ln.estimate_id not in known:
                 raise ValidationError(f"El cálculo de «{ln.description}» no es de este documento. Vuelva a abrirlo.")
-            out.append(replace(known[ln.estimate_id], vat_rate=ln.vat_rate, line_no=ln.line_no))
+            out.append(replace(known[ln.estimate_id], vat_rate=ln.vat_rate, line_no=ln.line_no,
+                               furniture_id=ln.furniture_id))
         else:
             out.append(ln)
     return out

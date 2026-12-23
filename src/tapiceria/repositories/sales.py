@@ -8,6 +8,9 @@ from ..domain.sales import DocLine, SalesDocument, format_number
 _SELECT = ("SELECT d.*, c.name AS customer_name, c.tax_id AS customer_tax_id"
            " FROM sales_documents d JOIN customers c ON c.id = d.customer_id")
 
+_LINES = ("SELECT l.*, f.name AS furniture_name FROM sales_document_lines l"
+          " LEFT JOIN furniture_items f ON f.id=l.furniture_id")
+
 
 class SeriesRepository:
     def __init__(self, conn):
@@ -43,8 +46,7 @@ class SalesRepository:
             if not row:
                 return None
             doc = SalesDocument.from_row(row)
-            cur.execute("SELECT * FROM sales_document_lines WHERE document_id=%s"
-                        " ORDER BY line_no", (doc_id,))
+            cur.execute(_LINES + " WHERE l.document_id=%s ORDER BY l.line_no", (doc_id,))
             doc.lines = [DocLine.from_row(r) for r in cur.fetchall()]
         return doc
 
@@ -85,7 +87,7 @@ class SalesRepository:
     def rectified_lines(self, invoice_id: int) -> list[DocLine]:
         """Líneas de todas las rectificativas de una factura."""
         with self._conn.cursor() as cur:
-            cur.execute("SELECT l.* FROM sales_document_lines l"
+            cur.execute(_LINES +
                         " JOIN sales_documents d ON d.id=l.document_id"
                         " WHERE d.parent_id=%s AND d.doc_type='rectificativa' ORDER BY l.id",
                         (invoice_id,))
@@ -117,10 +119,10 @@ class SalesRepository:
             cur.execute(
                 "INSERT INTO sales_document_lines (document_id, line_no, product_id, description,"
                 " quantity, unit_price, discount_pct, vat_rate, line_subtotal, line_vat,"
-                " source_line_id, advance_id, estimate_id) VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)",
+                " source_line_id, advance_id, estimate_id, furniture_id) VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)",
                 (doc_id, ln.line_no, ln.product_id, ln.description, ln.quantity, ln.unit_price,
                  ln.discount_pct, ln.vat_rate, ln.line_subtotal, ln.line_vat,
-                 ln.source_line_id, ln.advance_id, ln.estimate_id))
+                 ln.source_line_id, ln.advance_id, ln.estimate_id, ln.furniture_id))
 
     def insert(self, d: SalesDocument) -> int:
         with self._conn.cursor() as cur:
