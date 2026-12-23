@@ -59,24 +59,24 @@ class LotFields:
 
 
 class CutDialog(QDialog):
-    def __init__(self, lot: Lot, orders: list[Reservation], parent=None):
+    def __init__(self, lot: Lot, parent=None, job: str = ""):
+        """`job`: orden de trabajo para la que se corta. Sin ella, se pide el motivo."""
         super().__init__(parent)
         self._lot = lot
         self.setWindowTitle(f"Cortar de {lot.code}")
         self.setMinimumWidth(500)
         self.length = length_spin()
-        self.order = QComboBox()
-        self.order.addItem("(ninguno)", None)
-        for r in orders:
-            self.order.addItem(f"{r.order_number}: {metres(r.quantity)} reservados", r.sales_document_id)
         self.reason = QLineEdit()
         self.reason.setMaxLength(180)
         form = QFormLayout()
         form.addRow(QLabel(f"<b>{lot.product_name}</b>: {metres(lot.length_m)} de largo × "
                            f"{lot.width_cm:.0f} cm de ancho"))
         form.addRow("&Metros que corta:", self.length)
-        form.addRow("&Para el pedido:", self.order)
-        form.addRow("M&otivo:", self.reason)
+        if job:
+            form.addRow("Para:", note(job))
+        else:
+            form.addRow("M&otivo:", self.reason)
+            form.addRow(note("Si es para un encargo, córtela desde su orden de trabajo: así cuenta en su coste."))
         self.keep = QGroupBox("Guardar un &retal")
         self.keep.setCheckable(True)
         self.keep.setChecked(False)
@@ -219,10 +219,8 @@ class RollsTab(QWidget):
     def cut(self) -> None:
         lot = self._selected()
         if lot:
-            orders = [r for r in self._svc.reservations(self._actor, lot.product_id) if not r.on_invoice]
-            dlg = CutDialog(lot, orders, self)
-            self._loop(dlg, lambda force: self._svc.cut(self._actor, lot.id, dlg.value(), dlg.order.currentData(),
-                                                        dlg.reason.text(), force))
+            dlg = CutDialog(lot, self)
+            self._loop(dlg, lambda force: self._svc.cut(self._actor, lot.id, dlg.value(), dlg.reason.text(), force))
 
     def split(self) -> None:
         lot = self._selected()

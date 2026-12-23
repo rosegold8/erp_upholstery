@@ -111,6 +111,41 @@ def check_reserved(uow, product: Product, quantity: Decimal, order_id: int | Non
         raise ReservedStockError(f"Parte de «{product.name}» está reservada para {orders}. Libres quedan {free}.")
 
 
+# ---------- rollos: dentro de la transacción de quien llama ----------
+def lock_lot(uow, lot_id: int) -> tuple[Lot, Product]:
+    lot = uow.rolls.get(lot_id)
+    if lot is None:
+        raise NotFoundError("El rollo no existe. Actualice la lista.")
+    product = uow.products.get(lot.product_id, for_update=True)     # desde aquí nadie más cambia sus rollos
+    return uow.rolls.get(lot_id), product
+
+
+def split_lot(uow, lot: Lot, part: Lot) -> Lot:
+    """Pasa parte de un rollo a otro. No cambia las existencias de la tela."""
+    uow.rolls.update(lot.after(-part.quantity))
+    return replace(part, id=uow.rolls.insert(part))
+
+
+def cut_from_lot(uow, actor: User, lot_id: int, cut: Cut, reason: str = "Corte", use_reserved: bool = False,
+                 order_id: int | None = None, ref_type: str = "corte", ref_id: int | None = None) -> CutResult:
+    """Corta de un rollo o retal. Lo gastado y la merma salen de las existencias; el retal sigue en ellas.
+    `order_id`: pedido cuya reserva sí se puede gastar. Quien llama actualiza esa reserva."""
+    lot, product = lock_lot(uow, lot_id)
+    result = cut_lot(lot, cut)
+    if not use_reserved:
+        check_reserved(uow, product, result.used + result.waste, order_id)
+    for quantity, why in ((result.used, reason), (result.waste, f"Merma. {reason}"[:200])):
+        if quantity:
+            apply_movement(uow, actor.id, product.id, "salida", quantity, reason=why, lot_id=lot.id,
+                           allow_inactive=True, ref_type=ref_type, ref_id=ref_id or lot.id)
+    if result.remnant:
+        result = replace(result, remnant=split_lot(uow, uow.rolls.get(lot.id), result.remnant))
+    uow.audit.log(actor.id, "tela_corte", "stock_lots", lot.id,
+                  f"{lot.code} gastado={result.used} merma={result.waste}"
+                  + (f" retal={result.remnant.code}" if result.remnant else ""))
+    return result
+
+
 class InventoryService:
     def __init__(self, uow_factory: Callable):
         self._uow = uow_factory
@@ -159,72 +194,31 @@ class InventoryService:
         with self._uow() as uow:
             return uow.rolls.reservations(product_id)
 
-    @staticmethod
-    def _lock_lot(uow, lot_id: int) -> tuple[Lot, Product]:
-        lot = uow.rolls.get(lot_id)
-        if lot is None:
-            raise NotFoundError("El rollo no existe. Actualice la lista.")
-        product = uow.products.get(lot.product_id, for_update=True)     # desde aquí nadie más cambia sus rollos
-        return uow.rolls.get(lot_id), product
-
-    def cut(self, actor: User, lot_id: int, cut: Cut, order_id: int | None = None, reason: str = "",
-            use_reserved: bool = False) -> CutResult:
-        """Corta de un rollo o retal. Lo gastado y la merma salen de las existencias; el retal sigue en ellas.
-        Con `order_id`, lo que sale se descuenta de lo reservado para los trabajos de ese pedido."""
+    def cut(self, actor: User, lot_id: int, cut: Cut, reason: str = "", use_reserved: bool = False) -> CutResult:
+        """Corte suelto. La tela de un encargo se corta desde su orden de trabajo (`WorkOrdersService.use_material`)."""
         permissions.require(actor.role, "stock.editar")
         with self._uow() as uow:
-            lot, product = self._lock_lot(uow, lot_id)
-            result = cut_lot(lot, cut)
-            out = result.used + result.waste
-            mine = None
-            if order_id is not None:
-                mine = next((r for r in uow.rolls.reservations(product.id)
-                             if r.sales_document_id == order_id and not r.on_invoice), None)
-                if mine is None:
-                    raise ConflictError(f"Ese pedido no tiene «{product.name}» reservada para trabajos. Elija otro o corte "
-                                        "sin indicar pedido.")
-            if not use_reserved:
-                check_reserved(uow, product, out, order_id)
-            text = (reason or "").strip() or (f"Corte para {mine.order_number}" if mine else "Corte")
-            ref = dict(ref_type="venta", ref_id=order_id) if mine else dict(ref_type="corte", ref_id=lot.id)
-            for quantity, why in ((result.used, text), (result.waste, f"Merma. {text}"[:200])):
-                if quantity:
-                    apply_movement(uow, actor.id, product.id, "salida", quantity, reason=why, lot_id=lot.id,
-                                   allow_inactive=True, **ref)
-            if result.remnant:
-                result = replace(result, remnant=self._split(uow, uow.rolls.get(lot.id), result.remnant))
-            if mine:
-                uow.rolls.set_reserved(mine, mine.quantity - out)
-            uow.audit.log(actor.id, "tela_corte", "stock_lots", lot.id,
-                          f"{lot.code} gastado={result.used} merma={result.waste}"
-                          + (f" retal={result.remnant.code}" if result.remnant else ""))
-            return result
-
-    @staticmethod
-    def _split(uow, lot: Lot, part: Lot) -> Lot:
-        """Pasa parte de un rollo a otro. No cambia las existencias de la tela."""
-        uow.rolls.update(lot.after(-part.quantity))
-        return replace(part, id=uow.rolls.insert(part))
+            return cut_from_lot(uow, actor, lot_id, cut, (reason or "").strip() or "Corte", use_reserved)
 
     def split(self, actor: User, lot_id: int, length, location: str = "", supplier_lot: str | None = None) -> Lot:
         """Separa unos metros en otro rollo; por ejemplo, si una entrada venía en dos."""
         permissions.require(actor.role, "stock.editar")
         with self._uow() as uow:
-            lot, _ = self._lock_lot(uow, lot_id)
+            lot, _ = lock_lot(uow, lot_id)
             length = number(length, "Metros del rollo nuevo", "0.001", MAX_M)
             if length >= lot.length_m:
                 raise ConflictError(f"{lot.code} tiene {metres(lot.length_m)}: el rollo nuevo debe llevar menos.")
             part = clean_lot(replace(lot, id=None, parent_id=lot.id, length_m=length, quantity=lot.counted(length),
                                      location=location or lot.location,
                                      supplier_lot=lot.supplier_lot if supplier_lot is None else supplier_lot))
-            new = self._split(uow, lot, part)
+            new = split_lot(uow, lot, part)
             uow.audit.log(actor.id, "rollo_division", "stock_lots", lot.id, f"{lot.code} → {new.code} {new.quantity} m")
             return new
 
     def edit_lot(self, actor: User, lot_id: int, supplier_lot: str, location: str, width_cm, kind: str) -> None:
         permissions.require(actor.role, "stock.editar")
         with self._uow() as uow:
-            lot, _ = self._lock_lot(uow, lot_id)
+            lot, _ = lock_lot(uow, lot_id)
             new = clean_lot(replace(lot, supplier_lot=supplier_lot, location=location, width_cm=width_cm, kind=kind))
             changes = diff(lot, new, ("supplier_lot", "location", "width_cm", "kind"))
             if changes:
@@ -235,7 +229,7 @@ class InventoryService:
         """Recuento de un rollo o retal: fija su largo real."""
         permissions.require(actor.role, "stock.editar")
         with self._uow() as uow:
-            lot, product = self._lock_lot(uow, lot_id)
+            lot, product = lock_lot(uow, lot_id)
             length = number(length, "Metros contados", "0.001", MAX_M, zero=True)
             if not lot.length_m and lot.kind == "retal":
                 raise ConflictError(f"{lot.code} ya se gastó. Si tiene otro retal, regístrelo al cortar.")

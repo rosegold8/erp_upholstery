@@ -13,8 +13,10 @@ from ..core import permissions
 from ..core.errors import ValidationError
 from ..core.models import User
 from ..domain.reports import (AGING_BUCKETS, Column, Report, aging_bucket, fmt_money, month_label)
+from ..domain.profit import add_up, by_kind, warnings
 from .company import get_company
 
+PROFIT_GROUP_BY = ("trabajo", "tipo")
 EXPENSES_GROUP_BY = ("documento", "categoria")
 GROUP_BY = ("documento", "mes", "cliente")
 PENDING_KINDS = ("clientes", "proveedores")
@@ -168,6 +170,39 @@ class ReportsService:
             title="Bienes de inversión",
             subtitle=f"Amortización lineal a 31/12/{year}, por días desde la puesta en marcha",
             columns=cols, rows=rows, totals=("TOTAL", None, None, total(3), None, total(5), total(6), total(7)),
+            generated_on=self._today())
+
+    # ------------------------------------------------------------ rentabilidad
+    def profit_report(self, actor: User, date_from: date, date_to: date, group_by: str = "trabajo",
+                      include_open: bool = False) -> Report:
+        """Ingreso, material, horas y margen de los trabajos entregados en el periodo."""
+        permissions.require(actor.role, "informes.ver")
+        permissions.require(actor.role, "presupuestos.ver_margen")
+        if date_from > date_to:
+            raise ValidationError("La fecha inicial no puede ser posterior a la final.")
+        if group_by not in PROFIT_GROUP_BY:
+            raise ValidationError("Agrupación no válida.")
+        with self._uow() as uow:
+            jobs = uow.work.profits(date_from, date_to, include_open)
+        amounts = lambda j: (j.income, j.material, j.margin, j.margin_pct, j.hours, j.per_hour)  # noqa: E731
+        if group_by == "trabajo":
+            cols = [Column("Entrega", "date", 1), Column("Orden", "text", 0.8), Column("Cliente", "text", 1.7),
+                    Column("Trabajo", "text", 2.2)]
+            rows = [(j.delivered_on or "En el taller", j.code, j.customer, j.description, *amounts(j)) for j in jobs]
+            head = ("TOTAL", None, None, None)
+        else:
+            cols = [Column("Tipo de trabajo", "text", 2.5), Column("Trabajos", "int", 0.8)]
+            rows = [(kind, n, *amounts(j)) for kind, n, j in by_kind(jobs)]
+            head = ("TOTAL", len(jobs))
+        cols += [Column("Ingreso", "money", 1.1), Column("Material", "money", 1.1), Column("Margen", "money", 1.1),
+                 Column("Margen %", "qty", 0.8), Column("Horas", "qty", 0.7), Column("Margen por hora", "money", 1.1)]
+        return Report(
+            title="Rentabilidad de los trabajos",
+            subtitle=f"Entregados del {date_from:%d/%m/%Y} al {date_to:%d/%m/%Y}"
+                     + (" y los que siguen en el taller" if include_open else "")
+                     + " · importes sin IVA · el margen es el ingreso menos el material: con él se pagan las horas y "
+                       "los gastos generales",
+            columns=cols, rows=rows, totals=(*head, *amounts(add_up(jobs))), summary=warnings(jobs, fmt_money),
             generated_on=self._today())
 
     # ------------------------------------------------------------------- stock

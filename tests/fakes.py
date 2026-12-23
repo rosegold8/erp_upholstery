@@ -14,6 +14,7 @@ from tapiceria.domain.product import Category, Product
 from tapiceria.domain.purchases import GoodsReceipt
 from tapiceria.domain.sales import DocLine, SalesDocument, format_number
 from tapiceria.domain.stock import StockMovement
+from tapiceria.domain.work import WorkOrder
 
 
 class FakeUsersRepo:
@@ -724,6 +725,98 @@ class FakeEstimates:
         self.kinds[p.id] = p
 
 
+class FakeWork:
+    def __init__(self, sales, furniture, users, products):
+        self._sales, self._furniture, self._users, self._products = sales, furniture, users, products
+        self.rows, self.entries, self.used = {}, {}, {}
+        self.jobs = []                       # lo que devuelve profits()
+
+    def lock(self, order_id):
+        pass
+
+    def get(self, order_id):
+        w = self.rows.get(order_id)
+        if w is None:
+            return None
+        doc = self._sales.get(w.sales_document_id)
+        ln = next(x for x in doc.lines if x.id == w.sales_line_id)
+        f = self._furniture.rows.get(ln.furniture_id)
+        mine = self.times(order_id)
+        return replace(w, order_number=doc.full_number, customer_name=doc.customer_name, description=ln.description,
+                       quantity=ln.quantity, furniture_name=f.name if f else "", estimate_id=ln.estimate_id,
+                       marks=dict(w.marks), minutes=sum(t.minutes or 0 for t in mine),
+                       running=any(t.minutes is None for t in mine))
+
+    def of_document(self, document_id):
+        return [self.get(i) for i, w in self.rows.items() if w.sales_document_id == document_id]
+
+    def search(self, text="", status=None):
+        out = [w for w in map(self.get, self.rows) if status in (None, w.status)
+               and text.lower() in f"{w.order_number} {w.customer_name} {w.description} {w.furniture_name}".lower()]
+        return sorted(out, key=lambda w: (w.promised_on is None, w.promised_on or date.min, w.id))
+
+    def insert(self, document_id, line_id):
+        self.rows[len(self.rows) + 1] = WorkOrder(document_id, line_id, id=len(self.rows) + 1)
+        return len(self.rows)
+
+    def _set(self, order_id, **kw):
+        self.rows[order_id] = replace(self.rows[order_id], **kw)
+
+    def update(self, order_id, promised_on, notes):
+        self._set(order_id, promised_on=promised_on, notes=notes)
+
+    def set_status(self, order_id, status, delivered_on=None):
+        self._set(order_id, status=status, delivered_on=delivered_on)
+
+    def close_stage(self, order_id, mark, user_id):
+        assert mark.stage not in self.rows[order_id].marks
+        self._set(order_id, marks={**self.rows[order_id].marks, mark.stage: mark})
+
+    def reopen_stage(self, order_id, stage):
+        self._set(order_id, marks={k: v for k, v in self.rows[order_id].marks.items() if k != stage})
+
+    def times(self, order_id):
+        return sorted((t for t in self.entries.values() if t.work_order_id == order_id), key=lambda t: (t.started_at, t.id))
+
+    def time(self, entry_id):
+        return self.entries.get(entry_id)
+
+    def running(self, user_id):
+        return next((t for t in self.entries.values() if t.user_id == user_id and t.minutes is None), None)
+
+    def insert_time(self, t):
+        i = len(self.entries) + 1
+        self.entries[i] = replace(t, id=i, user_name=self._users.rows[t.user_id].full_name)
+        return i
+
+    def set_minutes(self, entry_id, minutes, correction=""):
+        self.entries[entry_id] = replace(self.entries[entry_id], minutes=minutes, correction=correction)
+
+    def materials(self, order_id):
+        return [m for m in self.used.values() if m.work_order_id == order_id]
+
+    def material(self, material_id):
+        return self.used.get(material_id)
+
+    def insert_material(self, m, user_id):
+        i, p = len(self.used) + 1, self._products.rows[m.product_id]
+        self.used[i] = replace(m, id=i, product_name=p.name, unit=p.unit)
+        return i
+
+    def set_returned(self, material_id):
+        self.used[material_id] = replace(self.used[material_id], returned=True)
+
+    def profits(self, date_from, date_to, include_open=False):
+        return [j for j in self.jobs if (date_from <= j.delivered_on <= date_to if j.delivered_on else include_open)]
+
+    def already_out(self, document_id):
+        out = {}
+        for m in self.used.values():
+            if self.rows[m.work_order_id].sales_document_id == document_id and not m.returned and m.from_line:
+                out[m.product_id] = out.get(m.product_id, Decimal(0)) + m.from_line
+        return out
+
+
 class FakeUow:
     """Un único almacén compartido entre «transacciones». Si la transacción termina con
     una excepción se restaura el estado anterior (como un rollback real)."""
@@ -743,6 +836,7 @@ class FakeUow:
         self.estimates = FakeEstimates(self.sales)
         self.rolls = FakeRolls(self.products, self.sales)
         self.furniture = FakeFurniture(self.customers, self.sales)
+        self.work = FakeWork(self.sales, self.furniture, self.users, self.products)
         self.attachments = FakeAttachments()
         self.billing = FakeBilling(self.sales)
         self.purchases = FakePurchasesRepo(self.suppliers, self.products, self.users)

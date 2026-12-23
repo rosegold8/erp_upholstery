@@ -27,11 +27,11 @@ src/tapiceria/
 ├─ core/                      config, db (conexión + UnitOfWork), errors, models, permissions, security, crypto
 ├─ domain/                    tax, validators, party, product, stock, sales, purchases, accounting, reports, company, changes,
 │                             billing, expenses, attachments, ledger, books, bank, estimates, rolls,
-│                             furniture
+│                             furniture, work, profit
 ├─ repositories/              users, audit, company, billing, parties, products, stock, sales, purchases, payments, backups,
-│                             expenses, attachments, ledger, bank, estimates, rolls, furniture
+│                             expenses, attachments, ledger, bank, estimates, rolls, furniture, work_orders
 ├─ services/                  auth, parties, catalog, inventory, sales, billing, purchases, accounting, reports, backup, company,
-│                             expenses, attachments, ledger, treasury, estimates, furniture
+│                             expenses, attachments, ledger, treasury, estimates, furniture, work_orders
 ├─ reports/                   document_pdf (facturas) · pdf_report · excel_report (informes)
 ├─ tools/                     init_db (instalación inicial) · migrations
 └─ ui/                        login, main_window, users/parties/products/inventory/sales/purchases/
@@ -60,6 +60,7 @@ tests/integration/            contra MariaDB real: SQL, transacciones, concurren
 | 17 | Presupuestos de tapicería | `estimates` | tela por piezas y dibujo, espuma, herrajes, mano de obra por pieza, margen y seguimiento |
 | 18 | Rollos, retales y reservas | `inventory` | lote, ancho y ubicación; cortes con retal y merma; material reservado por los pedidos |
 | 19 | Muebles | `furniture` | ficha por cliente, trabajos anteriores y fotos de antes y después |
+| 20 | Órdenes de trabajo | `work_orders` | una por trabajo del pedido emitido; fases, tiempos, material gastado y tablero |
 | 14 | Adjuntos | `attachments` | PDF y fotos dentro de la base; los permisos los comprueba el servicio que lo usa |
 | 11 | Migraciones | `tools/migrations` | cada fichero se aplica una vez, con copia previa y vuelta atrás |
 
@@ -100,6 +101,7 @@ accounts ──< journal_lines >── journal_entries >── fiscal_periods (c
 bank_accounts ──< bank_transactions ──< payments (bank_transaction_id) · bank_transactions ── journal_entries
 customers ──< furniture_items ──< sales_document_lines (furniture_id) · furniture_items ──< attachments (entity, entity_id)
 products ──< stock_lots ──< stock_movements (lot_id) · sales_documents ──< stock_reservations >── products
+sales_document_lines ── work_orders ──< work_order_stages · work_time_entries · work_order_materials >── products, stock_lots
 piece_types ──< estimate_items ──< estimate_components >── products · estimate_items ──< sales_document_lines (estimate_id)
 v_customer_balance · v_supplier_balance   (vistas de saldo)
 ```
@@ -110,7 +112,7 @@ v_customer_balance · v_supplier_balance   (vistas de saldo)
 atomicidad con rollback, concurrencia, copia y restauración reales con `mariadb-dump`.
 
 ## Ampliación hacia la versión 2.0
-Las fases 1 y 2, la contabilidad y la tesorería de la fase 3 y los presupuestos, los rollos y los muebles de la fase 4 ya están programados. El resto es diseño.
+Las fases 1 y 2, la contabilidad y la tesorería de la fase 3 y los presupuestos, los rollos, los muebles, las órdenes de trabajo y la rentabilidad de la fase 4 ya están programados. El resto es diseño.
 
 Los códigos remiten a [los requisitos](proyecto/REQUISITOS.md). Los nombres de tablas y servicios son los que deben
 usar los módulos nuevos; si uno cambia, se corrige aquí en el mismo PR.
@@ -176,6 +178,12 @@ apply_movement(uow, user_id, product_id, tipo, cantidad, ..., lot_id=None, new_l
 reserve_order(uow, order) / release_order(uow, order_id)     # al emitir el pedido / al facturarlo o anularlo
 check_reserved(uow, product, cantidad, order_id)             # ReservedStockError si gasta lo de otro pedido
 
+cut_from_lot(uow, actor, lot_id, cut, reason, use_reserved, order_id, ref_type, ref_id) -> CutResult
+
+# Órdenes de trabajo: las llama Ventas
+open_work_orders(uow, order) / cancel_work_orders(uow, order_id, now)    # al emitir el pedido / al anularlo
+uow.work.already_out(order_id) -> {producto: cantidad}       # lo que la factura ya no debe sacar
+
 # Tapicería: cálculo puro
 store_estimates(uow, lines, current) -> list[DocLine]     # al guardar un borrador
 fabric_length(pieces, usable_width, pattern_repeat) -> Decimal   # metros
@@ -199,15 +207,17 @@ price_from_margin(cost, margin_pct) -> Decimal
   `billing_chain` bloqueada, y es siempre lo último de la transacción. El repositorio no tiene funciones para modificar ni
   borrar registros. No se quita el permiso en MariaDB porque restaurar una copia lo necesita: un cambio hecho por fuera se
   detecta, no se impide.
-- **El material sale una sola vez** (OT-03): si una factura procede de una orden de trabajo, su emisión no mueve las
-  existencias de las líneas que esa orden ya consumió.
+- **El material sale una sola vez** (OT-03): `work_order_materials` guarda qué parte de lo gastado cubría la reserva de los
+  trabajos (`from_shop`) y cuál la de una línea de venta (`from_line`). Al facturar, a cada producto se le resta su
+  `from_line`. Si el pedido presupuestó ese material dentro de un trabajo, lo gastado es del trabajo y la línea de venta sale
+  entera. Orden de bloqueo: pedido, orden de trabajo y producto.
 - **Rollos** (INV-01): con `products.by_roll`, `products.stock` sigue siendo el total y `stock_lots` lo reparte.
   `apply_movement` actualiza los dos en la misma transacción. Una entrada crea un rollo; una salida sin rollo indicado sale
   del más pequeño que la cubra. Los rollos solo se cambian con la fila de su producto bloqueada.
 - **Retales** (INV-02): `length_m` es el largo real y `quantity`, los metros que cuenta: ancho × largo del retal entre el
   ancho del rollo. Guardar un retal o dividir un rollo no cambia las existencias; lo gastado y la merma, sí.
 - **Reservas** (INV-03): `stock_reservations.on_invoice` separa lo que sale al facturar (línea con producto) de lo que se
-  gasta en el taller (trabajo de tapicería). Un corte para un pedido descuenta solo de lo segundo, así que no sale dos veces.
+  gasta en el taller (trabajo de tapicería). Lo que gasta una orden de trabajo se descuenta de la reserva de su pedido.
   Disponible = existencias − reservado. Un material presupuestado en otra unidad que la de su producto no se reserva.
 - **Pagos a proveedores**: se debe lo facturado, más lo recibido en pedidos sin factura registrada. Un pago se imputa a
   la factura o, si aún no ha llegado, al pedido; al registrarla, los pagos del pedido pasan a contar en ella. Si un pedido
@@ -234,6 +244,12 @@ price_from_margin(cost, margin_pct) -> Decimal
   llegan al PDF, que solo lee las líneas.
 - **Muebles** (MUE): `sales_document_lines.furniture_id` une el trabajo con el mueble y pasa del presupuesto al pedido y a la
   factura. El mueble debe ser del cliente del documento. Las fotos son adjuntos con `label` «antes» o «despues».
+- **Órdenes de trabajo** (OT): hay una por línea de pedido con cálculo o con mueble. La fase actual es la primera sin terminar
+  ni omitir. Cada persona tiene un contador como máximo; `minutes` vacío es que está en marcha. Lo anotado o corregido a mano
+  lleva motivo y queda en el registro de cambios. El material guarda el coste del día para la rentabilidad (INF-01).
+- **Rentabilidad** (INF-01): `WorkOrdersRepository.profits` da, por trabajo entregado, el importe de su línea del pedido, el
+  material gastado al coste del día y los minutos. Si la línea vende un producto, suma el coste actual de lo que sale al
+  facturar. Si lo facturado, menos lo rectificado, no coincide con el pedido, el informe lo avisa y no reparte la diferencia.
 - **Adelantos en los libros**: van a la cuenta 438 y pasan a ingresos con la factura final.
 
 ### Permisos nuevos
@@ -252,5 +268,5 @@ Quien trabaja en solitario usa el rol de administrador y no nota estos permisos.
 ### Orden de las migraciones
 `0001` esquema de la 1.0.0 (se marca como aplicada en las bases existentes) · `0002` empresa y registro de cambios ·
 `0003` facturación (datos fijos, adelantos, rectificativas y huella) · `0004` gastos y adjuntos · `0005` datos de pago y fecha de entrega · `0006` contabilidad · `0007` tesorería ·
-`0008` presupuestos de tapicería · `0009` rollos y reservas · `0010` muebles ·
-después, sin número todavía: parámetros fiscales y órdenes de trabajo.
+`0008` presupuestos de tapicería · `0009` rollos y reservas · `0010` muebles · `0011` órdenes de trabajo ·
+después, sin número todavía: parámetros fiscales.

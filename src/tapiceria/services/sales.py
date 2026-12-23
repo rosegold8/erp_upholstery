@@ -37,6 +37,7 @@ from .estimates import estimate_ids, get_defaults, price_estimates, store_estima
 from .furniture import check_lines
 from .inventory import apply_movement, release_order, reserve_order
 from .ledger import ensure_open
+from .work_orders import cancel_work_orders, open_work_orders
 
 
 class SalesService:
@@ -165,6 +166,7 @@ class SalesService:
             doc = uow.sales.get(doc.id)
             if doc.doc_type == "pedido":
                 reserve_order(uow, doc)
+                open_work_orders(uow, doc)
             uow.audit.log(actor.id, "venta_emision", "sales_documents", doc.id,
                           f"{LABELS[doc.doc_type]} {full} total={doc.total}")
             return doc
@@ -193,7 +195,9 @@ class SalesService:
         full = self._assign_number(uow, doc, series, when,
                                    add_days(when, customer.payment_terms_days), ftype, changed)
         freeze_parties(uow, doc.id, issuer, recipient)
-        self._move_stock(uow, actor, doc.lines, "salida", doc.id, f"Factura {full}")
+        # lo que ya se gastó en el taller no vuelve a salir
+        already_out = uow.work.already_out(order.id) if order and not doc.is_advance else {}
+        self._move_stock(uow, actor, doc.lines, "salida", doc.id, f"Factura {full}", already_out=already_out)
         if order and not doc.is_advance:
             uow.sales.set_status(order.id, "facturado")
             release_order(uow, order.id)
@@ -350,6 +354,7 @@ class SalesService:
                                     "son facturas, rectifíquelas primero.")
             uow.sales.set_status(doc_id, "anulado")
             release_order(uow, doc_id)
+            cancel_work_orders(uow, doc_id, self._now())
             uow.audit.log(actor.id, "venta_anulacion", "sales_documents", doc_id, doc.doc_type)
 
     def rectifiable(self, actor: User, invoice_id: int) -> tuple[SalesDocument, dict[int, Decimal]]:
@@ -454,15 +459,21 @@ class SalesService:
 
     @staticmethod
     def _move_stock(uow, actor: User, lines: list[DocLine], movement: str, doc_id: int,
-                    reason: str, allow_inactive: bool = False) -> None:
+                    reason: str, allow_inactive: bool = False,
+                    already_out: dict[int, Decimal] | None = None) -> None:
         totals: dict[int, Decimal] = defaultdict(Decimal)
         for ln in lines:
             if ln.product_id is not None:
                 totals[ln.product_id] += ln.quantity
+        for product_id, quantity in (already_out or {}).items():
+            if product_id in totals:
+                totals[product_id] = max(totals[product_id] - quantity, Decimal(0))
         for product_id in sorted(totals):          # orden fijo: evita interbloqueos
             product = uow.products.get(product_id)
             if product is None or product.kind != "producto":
                 continue                           # servicios y líneas libres no mueven stock
+            if not totals[product_id]:
+                continue
             apply_movement(uow, actor.id, product_id, movement, totals[product_id],
                            reason=reason, ref_type="venta", ref_id=doc_id,
                            allow_inactive=allow_inactive)

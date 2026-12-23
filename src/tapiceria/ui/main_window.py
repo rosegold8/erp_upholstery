@@ -26,6 +26,7 @@ from ..services.reports import ReportsService
 from ..services.sales import SalesService
 from ..services.parties import PartiesService
 from ..services.treasury import TreasuryService
+from ..services.work_orders import WorkOrdersService
 from .accounting_view import AccountingView
 from .backup_view import BackupScheduler, BackupsView
 from .company_view import CompanyView
@@ -41,6 +42,7 @@ from .sales_view import SalesView
 from .products_view import ProductsView
 from .treasury_view import TreasuryView
 from .users_view import UsersView
+from .work_view import WorkView
 
 
 def _placeholder(text: str) -> QWidget:
@@ -56,6 +58,7 @@ class MainWindow(QMainWindow):
     SECTIONS = (
         ("Clientes", "clientes.ver"),
         ("Muebles", "trabajos.ver"),
+        ("Órdenes de trabajo", "trabajos.ver"),
         ("Proveedores", "proveedores.ver"),
         ("Productos", "productos.ver"),
         ("Inventario", "stock.ver"),
@@ -97,6 +100,8 @@ class MainWindow(QMainWindow):
             elif title == "Muebles" and uow_factory:
                 self.stack.addWidget(FurnitureView(FurnitureService(uow_factory),
                                                    lambda: PartiesService(uow_factory, "customer").search(user), user))
+            elif title == "Órdenes de trabajo" and uow_factory:
+                self.stack.addWidget(WorkView(WorkOrdersService(uow_factory), user))
             elif title == "Proveedores" and uow_factory:
                 self.stack.addWidget(PartiesView(PartiesService(uow_factory, "supplier"), user,
                                                  "proveedor", "proveedores", "proveedores"))

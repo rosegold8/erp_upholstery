@@ -16,6 +16,7 @@ from tapiceria.domain.rolls import Cut
 from tapiceria.domain.sales import DocLine, SalesDocument
 from tapiceria.services.auth import AuthService
 from tapiceria.services.catalog import CatalogService
+from tapiceria.services.work_orders import WorkOrdersService
 from tapiceria.ui.inventory_view import InventoryView, MovementDialog
 from tapiceria.ui.main_window import MainWindow
 from tapiceria.ui.rolls_view import CutDialog, LengthDialog, LotDialog
@@ -66,7 +67,7 @@ def order(e, metres):
 def test_recorrido_completo(e):
     did = order(e, "3")
     assert e.cat.get(ADMIN, e.tela).available == D(97)
-    e.inv.cut(ADMIN, 1, Cut(D(4), D(70), D(1), D("0.5"), "Cajón"), did)
+    WorkOrdersService(e.f).use_material(ADMIN, 1, e.tela, lot_id=1, cut=Cut(D(4), D(70), D(1), D("0.5"), "Cajón"))
     assert e.check() == D("96.5")
     assert not e.inv.reservations(ADMIN)                         # 3 gastados + 0,5 de merma cubren los 3
     e.svc.issue(ADMIN, e.svc.convert(ADMIN, did))

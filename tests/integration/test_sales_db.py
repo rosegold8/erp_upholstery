@@ -33,7 +33,8 @@ def env(database):
     conn = database.connect()
     with conn.cursor() as cur:
         cur.execute("SET FOREIGN_KEY_CHECKS=0")
-        for t in ("payments", "billing_records", "invoice_parties", "sales_document_lines",
+        for t in ("work_order_materials", "work_time_entries", "work_order_stages", "work_orders",
+                  "payments", "billing_records", "invoice_parties", "sales_document_lines",
                   "sales_documents", "number_series", "stock_movements",
                   "products", "categories", "customers", "audit_log", "users"):
             cur.execute(f"TRUNCATE {t}")
