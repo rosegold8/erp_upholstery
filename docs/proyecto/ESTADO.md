@@ -1,7 +1,7 @@
 # Estado del proyecto
 
 Versión publicada: **1.0.0**. Fase actual: **4, operativa de tapicería**; de la 3 quedan los impuestos.
-La **1.1.0** (fase 1), la **1.2.0** (facturación), la **1.3.0** (gastos), la **1.4.0** (diseño de factura), la **1.5.0** (contabilidad), la **1.6.0** (tesorería), la **1.7.0** (presupuestos de tapicería), la **1.8.0** (rollos y reservas), la **1.9.0** (muebles) y la **1.10.0** (órdenes de trabajo) están programadas; falta generar el instalador en Windows y publicar.
+La **1.1.0** (fase 1), la **1.2.0** (facturación), la **1.3.0** (gastos), la **1.4.0** (diseño de factura), la **1.5.0** (contabilidad), la **1.6.0** (tesorería), la **1.7.0** (presupuestos de tapicería), la **1.8.0** (rollos y reservas), la **1.9.0** (muebles), la **1.10.0** (órdenes de trabajo) y la **1.11.0** (rentabilidad) están programadas; falta generar el instalador en Windows y publicar.
 Se actualiza en el mismo PR que cierra o empieza una tarea.
 
 ## Avisos
@@ -71,11 +71,12 @@ Una fase se cierra cuando pasan todas las pruebas, no quedan fallos graves y se 
 | 2 | Rollos, retales y reservas | INV-01 a INV-03 | Sí (`0009`) | Integrada |
 | 3 | Muebles y fotos | MUE-01, MUE-02 | Sí (`0010`) | Integrada |
 | 4 | Órdenes de trabajo, tiempos, consumos y tablero | OT-01 a OT-04 | Sí (`0011`) | En revisión |
-| 5 | Rentabilidad por encargo y por tipo de trabajo | INF-01 | No | Por empezar |
+| 5 | Rentabilidad por encargo y por tipo de trabajo | INF-01 | No | En revisión |
 
 ## Decisiones
 | Fecha | Decisión |
 |---|---|
+| 23/12/2026 | El margen de un trabajo es su precio sin IVA menos el material real. Las horas se enseñan aparte, como margen por hora, porque no hay empleados ni un coste por hora decidido |
 | 23/12/2026 | Las órdenes de trabajo se crean solas al emitir el pedido, una por trabajo; no se dan de alta a mano |
 | 23/12/2026 | La tela de un encargo se corta desde su orden, no desde Inventario, para que cuente en su coste |
 | 23/12/2026 | Se puede facturar antes de terminar la orden: el cobro no depende de las fases |

@@ -5,6 +5,7 @@ from collections import defaultdict
 from datetime import date
 from decimal import Decimal
 
+from ..domain.profit import OTHER, JobProfit
 from ..domain.work import Material, StageMark, TimeEntry, WorkOrder
 
 _SELECT = ("SELECT w.*, d.full_number, c.name AS customer_name, l.description, l.quantity, l.estimate_id,"
@@ -133,3 +134,32 @@ class WorkOrdersRepository:
             "SELECT m.product_id, SUM(m.from_line) AS q FROM work_order_materials m JOIN work_orders w"
             " ON w.id=m.work_order_id WHERE w.sales_document_id=%s AND m.returned=0 GROUP BY m.product_id"
             " HAVING q>0", (document_id,))}
+
+    def profits(self, date_from: date, date_to: date, include_open: bool = False) -> list[JobProfit]:
+        """Trabajos entregados en el periodo y, si se pide, los que siguen en el taller.
+
+        Si la línea vende un producto, cuenta también el coste de lo que sale al facturar y no se gastó en la orden."""
+        rows = self._run(
+            "SELECT w.id, w.status, w.delivered_on, l.line_subtotal, l.description, c.name AS customer, k.name AS kind,"
+            " d.full_number, d.status AS order_status, d.subtotal,"
+            " EXISTS (SELECT 1 FROM estimate_components e WHERE e.item_id=l.estimate_id) AS planned,"
+            " (SELECT COALESCE(SUM(t.minutes),0) FROM work_time_entries t WHERE t.work_order_id=w.id) AS minutes,"
+            " (SELECT SUM(ROUND(m.quantity*m.unit_cost,2)) FROM work_order_materials m"
+            "  WHERE m.work_order_id=w.id AND m.returned=0) AS material,"
+            " CASE WHEN p.kind='producto' THEN ROUND(p.cost_price*GREATEST(0, l.quantity -"
+            "  (SELECT COALESCE(SUM(m.from_line),0) FROM work_order_materials m"
+            "   WHERE m.work_order_id=w.id AND m.product_id=p.id AND m.returned=0)),2) ELSE 0 END AS sold_cost,"
+            " (SELECT COALESCE(SUM(f.subtotal - (SELECT COALESCE(SUM(r.subtotal),0) FROM sales_documents r"
+            "   WHERE r.parent_id=f.id AND r.doc_type='rectificativa' AND r.status='emitido')),0)"
+            "  FROM sales_documents f WHERE f.parent_id=d.id AND f.doc_type='factura'"
+            "  AND f.status IN ('emitido','anulado')) AS invoiced"
+            " FROM work_orders w JOIN sales_documents d ON d.id=w.sales_document_id"
+            " JOIN customers c ON c.id=d.customer_id JOIN sales_document_lines l ON l.id=w.sales_line_id"
+            " LEFT JOIN products p ON p.id=l.product_id LEFT JOIN estimate_items i ON i.id=l.estimate_id"
+            " LEFT JOIN piece_types k ON k.id=i.piece_type_id"
+            " WHERE (w.status='entregada' AND w.delivered_on BETWEEN %s AND %s) OR (%s AND w.status='abierta')"
+            " ORDER BY w.delivered_on IS NULL, w.delivered_on, w.id", (date_from, date_to, include_open))
+        return [JobProfit(r["line_subtotal"], (r["material"] or Decimal(0)) + r["sold_cost"], int(r["minutes"]),
+                          f"OT{r['id']:04d}", r["customer"], r["description"], r["kind"] or OTHER, r["delivered_on"],
+                          r["full_number"], r["subtotal"], r["invoiced"] if r["order_status"] == "facturado" else None,
+                          bool(r["planned"]), r["material"] is not None) for r in rows]

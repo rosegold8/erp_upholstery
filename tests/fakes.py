@@ -729,6 +729,7 @@ class FakeWork:
     def __init__(self, sales, furniture, users, products):
         self._sales, self._furniture, self._users, self._products = sales, furniture, users, products
         self.rows, self.entries, self.used = {}, {}, {}
+        self.jobs = []                       # lo que devuelve profits()
 
     def lock(self, order_id):
         pass
@@ -804,6 +805,9 @@ class FakeWork:
 
     def set_returned(self, material_id):
         self.used[material_id] = replace(self.used[material_id], returned=True)
+
+    def profits(self, date_from, date_to, include_open=False):
+        return [j for j in self.jobs if (date_from <= j.delivered_on <= date_to if j.delivered_on else include_open)]
 
     def already_out(self, document_id):
         out = {}

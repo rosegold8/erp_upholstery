@@ -27,7 +27,7 @@ src/tapiceria/
 ├─ core/                      config, db (conexión + UnitOfWork), errors, models, permissions, security, crypto
 ├─ domain/                    tax, validators, party, product, stock, sales, purchases, accounting, reports, company, changes,
 │                             billing, expenses, attachments, ledger, books, bank, estimates, rolls,
-│                             furniture, work
+│                             furniture, work, profit
 ├─ repositories/              users, audit, company, billing, parties, products, stock, sales, purchases, payments, backups,
 │                             expenses, attachments, ledger, bank, estimates, rolls, furniture, work_orders
 ├─ services/                  auth, parties, catalog, inventory, sales, billing, purchases, accounting, reports, backup, company,
@@ -112,7 +112,7 @@ v_customer_balance · v_supplier_balance   (vistas de saldo)
 atomicidad con rollback, concurrencia, copia y restauración reales con `mariadb-dump`.
 
 ## Ampliación hacia la versión 2.0
-Las fases 1 y 2, la contabilidad y la tesorería de la fase 3 y los presupuestos, los rollos, los muebles y las órdenes de trabajo de la fase 4 ya están programados. El resto es diseño.
+Las fases 1 y 2, la contabilidad y la tesorería de la fase 3 y los presupuestos, los rollos, los muebles, las órdenes de trabajo y la rentabilidad de la fase 4 ya están programados. El resto es diseño.
 
 Los códigos remiten a [los requisitos](proyecto/REQUISITOS.md). Los nombres de tablas y servicios son los que deben
 usar los módulos nuevos; si uno cambia, se corrige aquí en el mismo PR.
@@ -247,6 +247,9 @@ price_from_margin(cost, margin_pct) -> Decimal
 - **Órdenes de trabajo** (OT): hay una por línea de pedido con cálculo o con mueble. La fase actual es la primera sin terminar
   ni omitir. Cada persona tiene un contador como máximo; `minutes` vacío es que está en marcha. Lo anotado o corregido a mano
   lleva motivo y queda en el registro de cambios. El material guarda el coste del día para la rentabilidad (INF-01).
+- **Rentabilidad** (INF-01): `WorkOrdersRepository.profits` da, por trabajo entregado, el importe de su línea del pedido, el
+  material gastado al coste del día y los minutos. Si la línea vende un producto, suma el coste actual de lo que sale al
+  facturar. Si lo facturado, menos lo rectificado, no coincide con el pedido, el informe lo avisa y no reparte la diferencia.
 - **Adelantos en los libros**: van a la cuenta 438 y pasan a ingresos con la factura final.
 
 ### Permisos nuevos

@@ -20,6 +20,7 @@ REPORTS = (
     ("stock", "Stock valorado"),
     ("receivable", "Cuentas pendientes de cobro"),
     ("payable", "Cuentas pendientes de pago"),
+    ("profit", "Rentabilidad de los trabajos"),
 )
 
 
@@ -48,6 +49,10 @@ class ReportsView(QWidget):
         self.expense_group = QComboBox()
         self.expense_group.addItem("Detalle por documento", "documento")
         self.expense_group.addItem("Por categoría", "categoria")
+        self.profit_group = QComboBox()
+        self.profit_group.addItem("Por encargo", "trabajo")
+        self.profit_group.addItem("Por tipo de trabajo", "tipo")
+        self.include_open = QCheckBox("Incluir los que siguen en el taller")
         self.year = QSpinBox()
         self.year.setRange(2000, 2100)
         self.year.setValue(today.year())
@@ -69,6 +74,7 @@ class ReportsView(QWidget):
         self._rows = {
             "from": ("Desde:", self.date_from), "to": ("Hasta:", self.date_to),
             "group": ("Agrupar:", self.group), "egroup": ("Agrupar:", self.expense_group),
+            "pgroup": ("Agrupar:", self.profit_group), "open": ("", self.include_open),
             "year": ("Año:", self.year), "cat": ("Categoría:", self.category),
             "zero": ("", self.include_zero), "inactive": ("", self.include_inactive),
             "asof": ("A fecha:", self.as_of), "overdue": ("", self.overdue_only),
@@ -128,6 +134,7 @@ class ReportsView(QWidget):
             "sales": ("from", "to", "group"),
             "expenses": ("from", "to", "egroup"),
             "assets": ("year",),
+            "profit": ("from", "to", "pgroup", "open"),
             "stock": ("cat", "zero", "inactive"),
             "receivable": ("asof", "overdue"),
             "payable": ("asof", "overdue"),
@@ -154,6 +161,9 @@ class ReportsView(QWidget):
         if k == "expenses":
             return self._svc.expenses_report(self._actor, self.date_from.date().toPython(),
                                              self.date_to.date().toPython(), self.expense_group.currentData())
+        if k == "profit":
+            return self._svc.profit_report(self._actor, self.date_from.date().toPython(), self.date_to.date().toPython(),
+                                           self.profit_group.currentData(), self.include_open.isChecked())
         if k == "assets":
             return self._svc.assets_report(self._actor, self.year.value())
         if k == "stock":

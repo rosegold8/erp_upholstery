@@ -199,6 +199,10 @@ Al emitir un pedido se crea una orden por cada línea con trabajo de tapicería 
 
 Al terminar la entrega, la orden pasa a «Entregadas». Al anular el pedido, se anula también la orden.
 
+**Saber cuánto gana:** en «Informes», «Rentabilidad de los trabajos» muestra el ingreso, el material, el margen y las horas de
+cada encargo entregado, o el total por tipo de pieza. El margen es lo que queda tras pagar el material: con él se pagan sus
+horas y los gastos generales. Debajo de la tabla avisa si a algún trabajo le falta anotar material o tiempo.
+
 ## 13. Registrar gastos
 - **Gastos → Nuevo gasto**: elija el proveedor (si es nuevo, créelo antes en *Proveedores*), el número, la fecha y añada
   una línea por cada tipo de IVA. Si no tiene factura, elija *Recibo sin factura*: ese IVA no se deduce.
