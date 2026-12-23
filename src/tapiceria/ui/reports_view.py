@@ -1,21 +1,17 @@
 """Informes: selector, parámetros, vista previa y exportación a PDF / Excel."""
 from __future__ import annotations
 
-from datetime import date
-
-from PySide6.QtCore import QDate, Qt
+from PySide6.QtCore import QDate
 from PySide6.QtGui import QFont, QKeySequence, QShortcut
-from PySide6.QtWidgets import (QAbstractItemView, QCheckBox, QComboBox, QDateEdit, QFileDialog,
-                               QFormLayout, QGroupBox, QHBoxLayout, QLabel, QListWidget,
-                               QMessageBox, QPushButton, QSpinBox, QTableWidget, QTableWidgetItem,
-                               QVBoxLayout, QWidget)
+from PySide6.QtWidgets import (QAbstractItemView, QCheckBox, QComboBox, QDateEdit, QFormLayout,
+                               QGroupBox, QHBoxLayout, QLabel, QListWidget, QMessageBox,
+                               QPushButton, QSpinBox, QTableWidget, QVBoxLayout, QWidget)
 
 from ..core.errors import AppError
 from ..core.models import User
-from ..domain.reports import Report, format_cell
-from ..reports.excel_report import build_report_xlsx
-from ..reports.pdf_report import build_report_pdf
+from ..domain.reports import Report
 from ..services.reports import ReportsService
+from .widgets import export_report, show_report
 
 REPORTS = (
     ("sales", "Ventas por periodo"),
@@ -175,24 +171,7 @@ class ReportsView(QWidget):
             return None
         self.title.setText(rep.title)
         self.subtitle.setText(rep.subtitle)
-        cols = rep.columns
-        self.table.setColumnCount(len(cols))
-        self.table.setHorizontalHeaderLabels([c.header for c in cols])
-        all_rows = list(rep.rows) + ([rep.totals] if rep.totals is not None else [])
-        self.table.setRowCount(len(all_rows))
-        for i, row in enumerate(all_rows):
-            is_total = rep.totals is not None and i == len(all_rows) - 1
-            for j, (c, v) in enumerate(zip(cols, row)):
-                item = QTableWidgetItem(format_cell(c.kind, v))
-                if c.numeric:
-                    item.setTextAlignment(Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)
-                if is_total:
-                    font = item.font()
-                    font.setBold(True)
-                    item.setFont(font)
-                self.table.setItem(i, j, item)
-        self.table.resizeColumnsToContents()
-        self.table.horizontalHeader().setStretchLastSection(True)
+        show_report(self.table, rep)
         self.summary.setText("\n".join(f"{a}: {b}" if b else a for a, b in rep.summary))
         if not rep.rows:
             self.summary.setText("Sin datos para los criterios seleccionados.\n" + self.summary.text())
@@ -203,15 +182,4 @@ class ReportsView(QWidget):
         rep = self._report or self.generate()
         if rep is None:
             return
-        ext, label, builder = (("pdf", "PDF (*.pdf)", build_report_pdf) if fmt == "pdf"
-                               else ("xlsx", "Excel (*.xlsx)", build_report_xlsx))
-        default = f"{rep.filename_stem}_{date.today():%Y%m%d}.{ext}"
-        path, _ = QFileDialog.getSaveFileName(self, "Guardar informe", default, label)
-        if not path:
-            return
-        try:
-            builder(rep, self._svc.company_info(self._actor), path)
-        except (AppError, OSError) as exc:
-            QMessageBox.warning(self, "Informes", f"No se pudo guardar el fichero:\n{exc}")
-            return
-        QMessageBox.information(self, "Informes", f"Informe guardado en:\n{path}")
+        export_report(self, rep, lambda: self._svc.company_info(self._actor), fmt)

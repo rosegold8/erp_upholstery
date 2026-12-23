@@ -28,6 +28,7 @@ class ExpenseCategory:
     expense_pct: Decimal = HUNDRED
     active: bool = True
     id: int | None = None
+    withholding_model: str = "111"         # 111 profesionales, 115 alquileres
 
 
 @dataclass
@@ -127,6 +128,8 @@ def clean_category(c: ExpenseCategory) -> ExpenseCategory:
     name = (c.name or "").strip()
     if not name or len(name) > 80:
         raise ValidationError("El nombre de la categoría es obligatorio (80 caracteres como máximo).")
+    if c.withholding_model not in ("111", "115"):
+        raise ValidationError("El tipo de retención debe ser de profesionales (111) o de alquiler (115).")
     return replace(c, name=name, vat_pct=_pct(c.vat_pct, "El IVA deducible"),
                    expense_pct=_pct(c.expense_pct, "El gasto deducible"))
 
@@ -204,6 +207,7 @@ class FixedAsset:
     start_date: date
     annual_pct: Decimal
     value: Decimal
+    expense_pct: Decimal = HUNDRED
 
     def accumulated(self, on: date) -> Decimal:
         """Amortización lineal acumulada hasta ese día, incluido, prorrateada por días."""
@@ -218,3 +222,7 @@ class FixedAsset:
 
     def in_period(self, start: date, end: date) -> Decimal:
         return self.accumulated(end) - self.accumulated(date.fromordinal(start.toordinal() - 1))
+
+    def deductible(self, start: date, end: date) -> Decimal:
+        """Parte de la amortización del periodo que se deduce como gasto."""
+        return round2(self.in_period(start, end) * self.expense_pct / HUNDRED)

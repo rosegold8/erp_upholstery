@@ -22,6 +22,7 @@ from ..services.purchases import PurchasesService
 from ..services.reports import ReportsService
 from ..services.sales import SalesService
 from ..services.parties import PartiesService
+from ..services.taxes import TaxesService
 from .accounting_view import AccountingView
 from .backup_view import BackupScheduler, BackupsView
 from .company_view import CompanyView
@@ -33,6 +34,7 @@ from .purchases_view import PurchasesView
 from .reports_view import ReportsView
 from .sales_view import SalesView
 from .products_view import ProductsView
+from .taxes_view import TaxesView
 from .users_view import UsersView
 
 
@@ -55,6 +57,7 @@ class MainWindow(QMainWindow):
         ("Compras", "compras.ver"),
         ("Gastos", "gastos.ver"),
         ("Contabilidad", "contabilidad.ver"),
+        ("Impuestos", "fiscal.ver"),
         ("Informes", "informes.ver"),
         ("Datos de la empresa", "empresa.editar"),
         ("Usuarios", "usuarios.gestionar"),
@@ -103,6 +106,14 @@ class MainWindow(QMainWindow):
                                                   PartiesService(uow_factory, "supplier"), user))
             elif title == "Contabilidad" and uow_factory:
                 self.stack.addWidget(AccountingView(AccountingService(uow_factory), user))
+            elif title == "Impuestos" and uow_factory:
+                taxes = TaxesView(TaxesService(uow_factory), user)
+                self.stack.addWidget(taxes)
+                self._tax_notice = QLabel(taxes.notice.text())
+                self._tax_notice.setStyleSheet("color:#b00020; font-weight:bold; padding:0 8px;")
+                self._tax_notice.setVisible(bool(taxes.notice.text()))
+                taxes.notice_changed.connect(self._show_tax_notice)
+                self.statusBar().addPermanentWidget(self._tax_notice)
             elif title == "Informes" and uow_factory:
                 self.stack.addWidget(ReportsView(ReportsService(uow_factory), user))
             elif title == "Datos de la empresa" and uow_factory:
@@ -133,6 +144,10 @@ class MainWindow(QMainWindow):
         m.addAction(act_pwd)
         m.addSeparator()
         m.addAction(act_quit)
+
+    def _show_tax_notice(self, text: str) -> None:
+        self._tax_notice.setText(text)
+        self._tax_notice.setVisible(bool(text))
 
     def _on_restored(self) -> None:
         """Tras restaurar, los datos de sesión pueden no existir: cerrar y volver a entrar."""

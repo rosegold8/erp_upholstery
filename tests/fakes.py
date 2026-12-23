@@ -2,8 +2,10 @@
 from __future__ import annotations
 
 import copy
+import re
 from datetime import date, datetime
 from decimal import Decimal
+from pathlib import Path
 
 from tapiceria.core.models import User
 from tapiceria.domain.accounting import (BalanceRow, OpenItem, Payment, StatementLine)
@@ -12,6 +14,7 @@ from tapiceria.domain.product import Category, Product
 from tapiceria.domain.purchases import GoodsReceipt
 from tapiceria.domain.sales import DocLine, SalesDocument, format_number
 from tapiceria.domain.stock import StockMovement
+from tapiceria.domain.taxes import TaxParameter
 
 
 class FakeUsersRepo:
@@ -573,6 +576,21 @@ class FakeAudit:
         self.changes.append(changes)
 
 
+class FakeTaxes:
+    """Los parámetros iniciales de db/seed.sql, para que las pruebas usen los mismos que el programa."""
+
+    def __init__(self):
+        seed = (Path(__file__).parents[1] / "db" / "seed.sql").read_text(encoding="utf-8")
+        self.rows = {(n, date.fromisoformat(d)): Decimal(v) for n, d, v in
+                     re.findall(r"\('(\w+)', '(\d{4}-\d\d-\d\d)', ([\d.]+)\)", seed)}
+
+    def parameters(self):
+        return [TaxParameter(n, d, v) for (n, d), v in sorted(self.rows.items())]
+
+    def set_parameter(self, p):
+        self.rows[(p.name, p.valid_from)] = p.value
+
+
 class FakeUow:
     """Un único almacén compartido entre «transacciones». Si la transacción termina con
     una excepción se restaura el estado anterior (como un rollback real)."""
@@ -592,6 +610,7 @@ class FakeUow:
         self.billing = FakeBilling(self.sales)
         self.purchases = FakePurchasesRepo(self.suppliers, self.products, self.users)
         self.expenses = FakeExpenses()
+        self.taxes = FakeTaxes()
         self.payments = FakePaymentsRepo(self.sales, self.purchases, self.customers,
                                          self.suppliers, self.users)
 

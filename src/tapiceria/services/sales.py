@@ -34,6 +34,7 @@ from ..repositories.sales import add_days
 from .billing import append_billing_record, freeze_parties, party_data, require_issuer
 from .company import get_company
 from .inventory import apply_movement
+from .taxes import get_param
 
 
 class SalesService:
@@ -165,7 +166,8 @@ class SalesService:
             if any(base < 0 for base, _ in compute_totals(doc.lines).breakdown.values()):
                 raise ConflictError("Los adelantos ya facturados superan el importe de esta factura. "
                                     "Rectifique antes el adelanto que sobra.")
-        ftype = invoice_type(self._operation_total(doc, order), recipient)
+        ftype = invoice_type(self._operation_total(doc, order), recipient,
+                             get_param(uow, "simplified_invoice_max", when))
         series = SERIES["factura"] if ftype == COMPLETE else SIMPLIFIED_SERIES["factura"]
         full = self._assign_number(uow, doc, series, when,
                                    add_days(when, customer.payment_terms_days), ftype, changed)
@@ -190,7 +192,8 @@ class SalesService:
                 return ""
             customer = party_data(uow.customers.get(doc.customer_id))
             order = uow.sales.get(doc.parent_id) if doc.parent_id else None
-            if invoice_type(self._operation_total(doc, order), customer) != SIMPLIFIED:
+            limit = get_param(uow, "simplified_invoice_max", self._today())
+            if invoice_type(self._operation_total(doc, order), customer, limit) != SIMPLIFIED:
                 return ""
             return (f"Falta en la ficha del cliente: {', '.join(missing_data(customer))}. Se emitirá "
                     "como factura SIMPLIFICADA. Si el cliente la necesita para su negocio, complete "

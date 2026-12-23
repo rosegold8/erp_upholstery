@@ -25,6 +25,7 @@ from ..services.parties import PartiesService
 from .widgets import VatCombo
 
 TITLE = "Gastos"
+WITHHOLDING_MODELS = {"Profesionales (modelo 111)": "111", "Alquileres (modelo 115)": "115"}
 
 
 def _spin(maximum: float, value=0, suffix: str = " €", minimum: float = 0) -> QDoubleSpinBox:
@@ -412,15 +413,20 @@ class CategoriesDialog(QDialog):
         self._svc, self._actor = svc, actor
         self.setWindowTitle("Categorías de gasto")
         self.resize(560, 420)
-        self.table = _table(("Categoría", "IVA que se deduce", "Gasto que se deduce", "En uso"))
+        self.table = _table(("Categoría", "IVA que se deduce", "Gasto que se deduce", "Retención", "En uso"))
         self.table.currentCellChanged.connect(self._load)
         self.name = QLineEdit()
         self.vat_pct, self.expense_pct = _spin(100, 100, " %"), _spin(100, 100, " %")
+        self.withholding = QComboBox()
+        for text, model in WITHHOLDING_MODELS.items():
+            self.withholding.addItem(text, model)
+        self.withholding.setToolTip("En qué modelo se declara la retención, si la factura la lleva")
         self.active = QCheckBox("En uso")
         form = QFormLayout()
         form.addRow("&Nombre:", self.name)
         form.addRow("&IVA que se deduce:", self.vat_pct)
         form.addRow("&Gasto que se deduce:", self.expense_pct)
+        form.addRow("&Retención, si la lleva:", self.withholding)
         form.addRow(self.active)
         row = QHBoxLayout()
         for text, slot in (("Nueva", self.new), ("Guardar categoría", self.save)):
@@ -441,7 +447,8 @@ class CategoriesDialog(QDialog):
 
     def refresh(self) -> None:
         self._rows = self._svc.categories(self._actor, include_inactive=True)
-        _fill(self.table, [(c.name, f"{c.vat_pct:.0f} %", f"{c.expense_pct:.0f} %", "Sí" if c.active else "No")
+        _fill(self.table, [(c.name, f"{c.vat_pct:.0f} %", f"{c.expense_pct:.0f} %", c.withholding_model,
+                            "Sí" if c.active else "No")
                            for c in self._rows], (1, 2))
 
     def _load(self, row: int, *_) -> None:
@@ -451,6 +458,7 @@ class CategoriesDialog(QDialog):
             self.name.setText(c.name)
             self.vat_pct.setValue(float(c.vat_pct))
             self.expense_pct.setValue(float(c.expense_pct))
+            self.withholding.setCurrentIndex(self.withholding.findData(c.withholding_model))
             self.active.setChecked(c.active)
 
     def new(self) -> None:
@@ -459,12 +467,14 @@ class CategoriesDialog(QDialog):
         self.name.clear()
         self.vat_pct.setValue(100)
         self.expense_pct.setValue(100)
+        self.withholding.setCurrentIndex(0)
         self.active.setChecked(True)
 
     def save(self) -> None:
         try:
             self._svc.save_category(self._actor, ExpenseCategory(
-                self.name.text(), _dec(self.vat_pct), _dec(self.expense_pct), self.active.isChecked(), self._id))
+                self.name.text(), _dec(self.vat_pct), _dec(self.expense_pct), self.active.isChecked(), self._id,
+                self.withholding.currentData()))
         except AppError as exc:
             QMessageBox.warning(self, TITLE, str(exc))
             return

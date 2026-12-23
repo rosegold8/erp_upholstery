@@ -44,18 +44,21 @@ class ExpensesRepository:
 
     # ---------- categorías ----------
     def categories(self, include_inactive: bool = False) -> list[ExpenseCategory]:
-        return [ExpenseCategory(r["name"], r["vat_pct"], r["expense_pct"], bool(r["active"]), r["id"])
+        return [ExpenseCategory(r["name"], r["vat_pct"], r["expense_pct"], bool(r["active"]), r["id"],
+                                r["withholding_model"])
                 for r in self._all("SELECT * FROM expense_categories"
                                    + ("" if include_inactive else " WHERE active=1") + " ORDER BY name")]
 
     def save_category(self, c: ExpenseCategory) -> int:
         with self._conn.cursor() as cur:
             if c.id is None:
-                cur.execute("INSERT INTO expense_categories (name, vat_pct, expense_pct, active)"
-                            " VALUES (%s,%s,%s,%s)", (c.name, c.vat_pct, c.expense_pct, c.active))
+                cur.execute("INSERT INTO expense_categories (name, vat_pct, expense_pct, active,"
+                            " withholding_model) VALUES (%s,%s,%s,%s,%s)",
+                            (c.name, c.vat_pct, c.expense_pct, c.active, c.withholding_model))
                 return cur.lastrowid
-            cur.execute("UPDATE expense_categories SET name=%s, vat_pct=%s, expense_pct=%s, active=%s"
-                        " WHERE id=%s", (c.name, c.vat_pct, c.expense_pct, c.active, c.id))
+            cur.execute("UPDATE expense_categories SET name=%s, vat_pct=%s, expense_pct=%s, active=%s,"
+                        " withholding_model=%s WHERE id=%s",
+                        (c.name, c.vat_pct, c.expense_pct, c.active, c.withholding_model, c.id))
             return c.id
 
     # ---------- lectura ----------
@@ -96,12 +99,16 @@ class ExpensesRepository:
         sql += " ORDER BY i.posted_on DESC, i.id DESC LIMIT %s"
         return [_invoice(r) for r in self._all(sql, params + [int(limit)])]
 
-    def with_lines(self, date_from: date, date_to: date) -> list[tuple[SupplierInvoice, str, list[ExpenseLine]]]:
-        """(factura, NIF del proveedor, líneas) registradas en el periodo, de la más antigua a la más nueva."""
-        invoices = self.search("", None, date_from, date_to, limit=1_000_000)[::-1]
+    def with_lines(self, date_from: date, date_to: date, by: str = "posted_on"
+                   ) -> list[tuple[SupplierInvoice, str, list[ExpenseLine]]]:
+        """(factura, NIF del proveedor, líneas) del periodo, de la más antigua a la más nueva.
+        `by`: «posted_on» (fecha de registro, la del IVA) o «invoice_date» (la del IRPF)."""
+        assert by in ("posted_on", "invoice_date")
+        invoices = [_invoice(r) for r in self._all(
+            _SELECT + f" WHERE i.voided=0 AND i.{by} BETWEEN %s AND %s ORDER BY i.{by}, i.id", (date_from, date_to))]
         lines: dict[int, list[ExpenseLine]] = {}
         for r in self._all(_LINES + " JOIN supplier_invoices i ON i.id=l.invoice_id"
-                           " WHERE i.voided=0 AND i.posted_on BETWEEN %s AND %s ORDER BY l.id",
+                           f" WHERE i.voided=0 AND i.{by} BETWEEN %s AND %s ORDER BY l.id",
                            (date_from, date_to)):
             lines.setdefault(r["invoice_id"], []).append(_line(r))
         nif = {r["id"]: r["tax_id"] or "" for r in self._all("SELECT id, tax_id FROM suppliers")}
@@ -121,9 +128,9 @@ class ExpensesRepository:
 
     def assets(self) -> list[FixedAsset]:
         return [FixedAsset(r["description"], r["supplier_name"], r["number"], r["start_date"],
-                           r["annual_pct"], r["value"])
+                           r["annual_pct"], r["value"], r["expense_pct"])
                 for r in self._all(
-                    "SELECT a.*, l.description, i.number, s.name AS supplier_name FROM fixed_assets a"
+                    "SELECT a.*, l.description, l.expense_pct, i.number, s.name AS supplier_name FROM fixed_assets a"
                     " JOIN supplier_invoice_lines l ON l.id=a.line_id"
                     " JOIN supplier_invoices i ON i.id=l.invoice_id AND i.voided=0"
                     " JOIN suppliers s ON s.id=i.supplier_id ORDER BY a.start_date, a.line_id")]

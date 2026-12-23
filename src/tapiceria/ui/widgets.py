@@ -1,11 +1,18 @@
 """Controles compartidos por varios formularios."""
 from __future__ import annotations
 
+from datetime import date
 from decimal import Decimal
+from typing import Callable
 
-from PySide6.QtWidgets import QComboBox
+from PySide6.QtCore import Qt
+from PySide6.QtWidgets import QComboBox, QFileDialog, QMessageBox, QTableWidget, QTableWidgetItem, QWidget
 
+from ..core.errors import AppError
 from ..domain.product import VAT_RATES
+from ..domain.reports import Report, format_cell
+from ..reports.excel_report import build_report_xlsx
+from ..reports.pdf_report import build_report_pdf
 
 
 class VatCombo(QComboBox):
@@ -20,3 +27,39 @@ class VatCombo(QComboBox):
 
     def set_rate(self, rate: Decimal) -> None:
         self.setCurrentIndex(VAT_RATES.index(rate))
+
+
+def show_report(table: QTableWidget, rep: Report) -> None:
+    """Vista previa de un informe en una tabla, con los totales en negrita."""
+    table.setColumnCount(len(rep.columns))
+    table.setHorizontalHeaderLabels([c.header for c in rep.columns])
+    rows = list(rep.rows) + ([rep.totals] if rep.totals is not None else [])
+    table.setRowCount(len(rows))
+    for i, row in enumerate(rows):
+        for j, (c, v) in enumerate(zip(rep.columns, row)):
+            item = QTableWidgetItem(format_cell(c.kind, v))
+            if c.numeric:
+                item.setTextAlignment(Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)
+            if i == len(rep.rows):
+                font = item.font()
+                font.setBold(True)
+                item.setFont(font)
+            table.setItem(i, j, item)
+    table.resizeColumnsToContents()
+    table.horizontalHeader().setStretchLastSection(True)
+
+
+def export_report(parent: QWidget, rep: Report, company: Callable[[], dict], fmt: str) -> None:
+    """Pregunta dónde guardar el informe y lo escribe en PDF o Excel."""
+    ext, label, builder = (("pdf", "PDF (*.pdf)", build_report_pdf) if fmt == "pdf"
+                           else ("xlsx", "Excel (*.xlsx)", build_report_xlsx))
+    default = f"{rep.filename_stem}_{date.today():%Y%m%d}.{ext}"
+    path, _ = QFileDialog.getSaveFileName(parent, "Guardar informe", default, label)
+    if not path:
+        return
+    try:
+        builder(rep, company(), path)
+    except (AppError, OSError) as exc:
+        QMessageBox.warning(parent, "Informes", f"No se pudo guardar el fichero:\n{exc}")
+        return
+    QMessageBox.information(parent, "Informes", f"Informe guardado en:\n{path}")

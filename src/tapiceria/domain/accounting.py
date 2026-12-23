@@ -104,6 +104,17 @@ def parse_amount(value, label: str = "El importe") -> Decimal:
     return d
 
 
+def parse_signed_amount(value, label: str) -> Decimal:
+    """Importe con dos decimales que puede ser cero o negativo."""
+    try:
+        d = Decimal(str(value)).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
+    except InvalidOperation:
+        raise ValidationError(f"{label} no es un número válido.") from None
+    if abs(d) > MAX_PRICE:
+        raise ValidationError(f"{label} es demasiado grande.")
+    return d
+
+
 def clean_payment(p: Payment, today: date) -> Payment:
     if p.direction not in DIRECTIONS:
         raise ValidationError("Tipo de movimiento no válido.")

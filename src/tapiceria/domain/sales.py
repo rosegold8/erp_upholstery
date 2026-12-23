@@ -22,8 +22,6 @@ LABELS = {"presupuesto": "Presupuesto", "pedido": "Pedido", "factura": "Factura"
 STATUS_LABELS = {"borrador": "Borrador", "emitido": "Emitido", "aceptado": "Aceptado",
                  "facturado": "Facturado", "anulado": "Anulado"}
 FISCAL_TYPES = ("factura", "rectificativa")
-# Por encima de este importe la factura exige NIF/CIF del cliente (factura simplificada)
-SIMPLIFIED_INVOICE_LIMIT = Decimal("400.00")
 MAX_QTY = Decimal("999999.999")
 
 
@@ -167,14 +165,14 @@ def missing_data(p: Company) -> list[str]:
     return [label for f, label in needed if not (getattr(p, f) or "").strip()]
 
 
-def invoice_type(operation_total: Decimal, customer: Company) -> str:
-    """F1 (completa) o F2 (simplificada). La simplificada solo vale para importes pequeños."""
+def invoice_type(operation_total: Decimal, customer: Company, limit: Decimal) -> str:
+    """F1 (completa) o F2 (simplificada). La simplificada solo vale hasta `limit`, IVA incluido."""
     if not missing_data(customer):
         return COMPLETE
-    if operation_total > SIMPLIFIED_INVOICE_LIMIT:
+    if operation_total > limit:
         raise ValidationError(
             f"Falta en la ficha de «{customer.name}»: {', '.join(missing_data(customer))}. "
-            f"Las facturas de más de {SIMPLIFIED_INVOICE_LIMIT:.0f} € deben llevar los datos "
+            f"Las facturas de más de {limit:.0f} € deben llevar los datos "
             "completos del cliente (NIF/CIF y domicilio). Complételos en Clientes y vuelva a emitir.")
     return SIMPLIFIED
 

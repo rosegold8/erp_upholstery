@@ -204,7 +204,8 @@ class ExpensesService:
             new_id = uow.expenses.save_category(clean)
             old = others.get(clean.id)
             uow.audit.log(actor.id, "categoria_gasto", "expense_categories", new_id, clean.name,
-                          changes=diff(old, clean, ("name", "vat_pct", "expense_pct", "active")) if old else None)
+                          changes=diff(old, clean, ("name", "vat_pct", "expense_pct", "active",
+                                                        "withholding_model")) if old else None)
             return new_id
 
     # ---------- utilidades ----------

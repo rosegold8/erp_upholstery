@@ -265,7 +265,8 @@ CREATE TABLE expense_categories (
   name VARCHAR(80) NOT NULL UNIQUE,
   vat_pct DECIMAL(5,2) NOT NULL DEFAULT 100,
   expense_pct DECIMAL(5,2) NOT NULL DEFAULT 100,
-  active TINYINT(1) NOT NULL DEFAULT 1
+  active TINYINT(1) NOT NULL DEFAULT 1,
+  withholding_model CHAR(3) NOT NULL DEFAULT '111'
 ) ENGINE=InnoDB;
 
 -- number_key es el número normalizado. Queda vacío (NULL) si la factura se anula o no tiene número.
@@ -375,6 +376,28 @@ CREATE TABLE settings (
 CREATE TABLE company_logo (
   id TINYINT PRIMARY KEY DEFAULT 1 CHECK (id = 1),
   data MEDIUMBLOB NOT NULL
+) ENGINE=InnoDB;
+
+CREATE TABLE tax_parameters (
+  name VARCHAR(40) NOT NULL,
+  valid_from DATE NOT NULL,
+  value DECIMAL(14,2) NOT NULL,
+  PRIMARY KEY (name, valid_from)
+) ENGINE=InnoDB;
+
+-- quarter vale 0 en los modelos anuales. boxes guarda en JSON lo presentado y lo que calculaba el programa ese día.
+CREATE TABLE tax_filings (
+  id BIGINT AUTO_INCREMENT PRIMARY KEY,
+  model CHAR(3) NOT NULL,
+  year SMALLINT NOT NULL,
+  quarter TINYINT NOT NULL,
+  filed_on DATE NOT NULL,
+  refund TINYINT(1) NOT NULL DEFAULT 0,
+  boxes TEXT NOT NULL,
+  created_by INT NOT NULL,
+  created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  UNIQUE KEY uq_filing (model, year, quarter),
+  CONSTRAINT fk_filing_user FOREIGN KEY (created_by) REFERENCES users(id)
 ) ENGINE=InnoDB;
 
 CREATE TABLE backups_log (
