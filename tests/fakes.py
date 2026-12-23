@@ -138,9 +138,9 @@ class FakeProductsRepo:
         return p.id
 
     def update(self, p):
-        stock = self.rows[p.id].stock  # el stock no se modifica desde el catálogo
+        stock, held = self.rows[p.id].stock, self.rows[p.id].reserved  # no se modifican desde el catálogo
         self.rows[p.id] = copy.copy(p)
-        self.rows[p.id].stock = stock
+        self.rows[p.id].stock, self.rows[p.id].reserved = stock, held
 
     def set_active(self, product_id, active):
         self.rows[product_id].active = active
@@ -176,6 +176,59 @@ class FakeCategoriesRepo:
         self.rows[category_id].active = active
 
 
+class FakeRolls:
+    def __init__(self, products, sales):
+        self._products, self._sales, self.rows, self.held = products, sales, {}, {}
+
+    def get(self, lot_id):
+        return self.rows.get(lot_id)
+
+    def of_product(self, product_id):
+        return [x for x in self.rows.values() if x.product_id == product_id and x.quantity > 0]
+
+    def search(self, text="", kind=None, include_empty=False):
+        return [x for x in self.rows.values() if (include_empty or x.quantity > 0) and (not kind or x.kind == kind)]
+
+    def insert(self, lot):
+        self.rows[len(self.rows) + 1] = replace(lot, id=len(self.rows) + 1)
+        return len(self.rows)
+
+    def update(self, lot):
+        self.rows[lot.id] = lot
+
+    def _key(self, r):
+        return r.sales_document_id, r.product_id, r.on_invoice
+
+    def _changed(self):
+        for p in self._products.rows.values():
+            p.reserved = sum((r.quantity for r in self.held.values() if r.product_id == p.id), Decimal(0))
+
+    def reserve(self, r):
+        assert self._key(r) not in self.held
+        self.held[self._key(r)] = r
+        self._changed()
+
+    def set_reserved(self, r, quantity):
+        if quantity > 0:
+            self.held[self._key(r)] = replace(r, quantity=quantity)
+        else:
+            del self.held[self._key(r)]
+        self._changed()
+
+    def release(self, document_id):
+        self.held = {k: r for k, r in self.held.items() if k[0] != document_id}
+        self._changed()
+
+    def reservations(self, product_id=None):
+        out = []
+        for r in self.held.values():
+            p = self._products.rows[r.product_id]
+            if product_id in (None, p.id):
+                out.append(replace(r, order_number=self._sales.rows[r.sales_document_id].full_number,
+                                   product_name=p.name, unit=p.unit, stock=p.stock, reserved=p.reserved))
+        return out
+
+
 class FakeStockRepo:
     def __init__(self, products, users):
         self._products, self._users = products, users
@@ -185,12 +238,12 @@ class FakeStockRepo:
         self._products.rows[product_id].stock += delta
 
     def add_movement(self, product_id, movement_type, quantity, unit_cost, reason, ref_type,
-                     ref_id, user_id):
+                     ref_id, user_id, lot_id=None):
         p = self._products.rows[product_id]
         u = self._users.rows.get(user_id)
         m = StockMovement(len(self.movements) + 1, product_id, p.reference, p.name,
                           movement_type, quantity, unit_cost, reason, ref_type, ref_id,
-                          u.full_name if u else "?", datetime.now())
+                          u.full_name if u else "?", datetime.now(), lot_id)
         self.movements.append(m)
         return m.id
 
@@ -640,6 +693,7 @@ class FakeUow:
         self.series = FakeSeries()
         self.sales = FakeSalesRepo(self.customers)
         self.estimates = FakeEstimates(self.sales)
+        self.rolls = FakeRolls(self.products, self.sales)
         self.billing = FakeBilling(self.sales)
         self.purchases = FakePurchasesRepo(self.suppliers, self.products, self.users)
         self.expenses = FakeExpenses()

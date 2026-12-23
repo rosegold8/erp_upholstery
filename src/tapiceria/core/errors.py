@@ -26,3 +26,7 @@ class NotFoundError(AppError):
 
 class ConflictError(AppError):
     """Operación incompatible con el estado actual (duplicados, estados, etc.)."""
+
+
+class ReservedStockError(ConflictError):
+    """La salida gastaría material reservado para otros pedidos. La persona puede confirmarla."""

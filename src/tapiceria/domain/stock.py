@@ -26,12 +26,13 @@ class StockMovement:
     ref_id: int | None
     user_name: str
     created_at: datetime
+    lot_id: int | None = None
 
     @classmethod
     def from_row(cls, r: dict) -> "StockMovement":
         return cls(r["id"], r["product_id"], r["reference"], r["product_name"],
                    r["movement_type"], r["quantity"], r["unit_cost"], r["reason"],
-                   r["ref_type"], r["ref_id"], r["user_name"], r["created_at"])
+                   r["ref_type"], r["ref_id"], r["user_name"], r["created_at"], r["lot_id"])
 
 
 def parse_quantity(value, label: str = "La cantidad") -> Decimal:

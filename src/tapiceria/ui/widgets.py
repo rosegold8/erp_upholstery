@@ -6,8 +6,9 @@ from decimal import Decimal
 from typing import Callable
 
 from PySide6.QtCore import QDate, Qt
-from PySide6.QtWidgets import (QComboBox, QDateEdit, QFileDialog, QHBoxLayout, QLabel, QMessageBox, QPushButton,
-                               QTableWidget, QTableWidgetItem, QWidget)
+from PySide6.QtWidgets import (QAbstractItemView, QComboBox, QDateEdit, QDialog, QDialogButtonBox, QDoubleSpinBox,
+                               QFileDialog, QHBoxLayout, QLabel, QMessageBox, QPushButton, QTableWidget,
+                               QTableWidgetItem, QWidget)
 
 from ..core.errors import AppError
 from ..domain.product import VAT_RATES
@@ -93,3 +94,45 @@ def export_report(parent: QWidget, rep: Report, company: Callable[[], dict], fmt
         QMessageBox.warning(parent, "Informes", f"No se pudo guardar el fichero:\n{exc}")
         return
     QMessageBox.information(parent, "Informes", f"Informe guardado en:\n{path}")
+
+
+def spin(value=0, decimals: int = 2, maximum: float = 9999999.99, suffix: str = " €") -> QDoubleSpinBox:
+    s = QDoubleSpinBox()
+    s.setDecimals(decimals)
+    s.setRange(0, maximum)
+    s.setSuffix(suffix)
+    s.setValue(float(value or 0))
+    return s
+
+
+def cm(value=0) -> QDoubleSpinBox:
+    return spin(value, 1, 9999.9, " cm")
+
+
+def dec(s: QDoubleSpinBox) -> Decimal:
+    return Decimal(f"{s.value():.{s.decimals()}f}")
+
+
+def table(headers: tuple[str, ...]) -> QTableWidget:
+    t = QTableWidget(0, len(headers))
+    t.setHorizontalHeaderLabels(headers)
+    t.setSelectionBehavior(QAbstractItemView.SelectionBehavior.SelectRows)
+    t.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
+    t.horizontalHeader().setStretchLastSection(True)
+    return t
+
+
+def fill(t: QTableWidget, rows: list[tuple]) -> None:
+    t.setRowCount(len(rows))
+    for i, row in enumerate(rows):
+        for j, v in enumerate(row):
+            t.setItem(i, j, QTableWidgetItem(v))
+    t.resizeColumnsToContents()
+
+
+def buttons(dlg: QDialog, accept: str, slot) -> QDialogButtonBox:
+    bb = QDialogButtonBox(QDialogButtonBox.StandardButton.Cancel)
+    bb.addButton(accept, QDialogButtonBox.ButtonRole.AcceptRole)
+    bb.accepted.connect(slot)
+    bb.rejected.connect(dlg.reject)
+    return bb

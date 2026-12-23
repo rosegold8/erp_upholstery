@@ -7,11 +7,13 @@ from ..core import permissions
 from ..core.errors import ConflictError, NotFoundError, ValidationError
 from ..core.models import User
 from ..domain.changes import diff
+from ..domain.rolls import Lot
 from ..domain.product import Category, Product, clean_category_name, clean_product
 
 
 _AUDITED = ("reference", "name", "description", "category_id", "kind", "unit", "sale_price",
-            "cost_price", "vat_rate", "min_stock", "usable_width_cm", "pattern_repeat_cm")
+            "cost_price", "vat_rate", "min_stock", "usable_width_cm", "pattern_repeat_cm",
+            "by_roll")
 
 
 class CatalogService:
@@ -50,6 +52,15 @@ class CatalogService:
                 raise ConflictError(
                     "No puede convertir en servicio un producto con existencias en stock.")
             self._check(uow, p)
+            if current.by_roll and not p.by_roll and current.stock != 0:
+                raise ConflictError("Esta tela tiene metros en rollos. Para dejar de guardarla por rollos, sus "
+                                    "existencias deben estar a cero.")
+            if p.by_roll and not current.by_roll:
+                if current.stock < 0:
+                    raise ConflictError("Las existencias están en negativo. Ajústelas en Inventario antes de "
+                                        "guardar esta tela por rollos.")
+                if current.stock > 0:                      # lo que ya había pasa a un primer rollo
+                    uow.rolls.insert(Lot(p.id, p.usable_width_cm, current.stock, current.stock))
             uow.products.update(p)
             uow.audit.log(actor.id, "producto_edicion", "products", p.id, p.reference,
                           changes=diff(current, p, _AUDITED))

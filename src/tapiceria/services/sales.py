@@ -34,7 +34,7 @@ from ..repositories.sales import add_days
 from .billing import append_billing_record, freeze_parties, party_data, require_issuer
 from .company import get_company
 from .estimates import estimate_ids, get_defaults, price_estimates, store_estimates
-from .inventory import apply_movement
+from .inventory import apply_movement, release_order, reserve_order
 from .ledger import ensure_open
 
 
@@ -161,6 +161,8 @@ class SalesService:
             else:
                 full = self._assign_number(uow, doc, SERIES[doc.doc_type], when, None)
             doc = uow.sales.get(doc.id)
+            if doc.doc_type == "pedido":
+                reserve_order(uow, doc)
             uow.audit.log(actor.id, "venta_emision", "sales_documents", doc.id,
                           f"{LABELS[doc.doc_type]} {full} total={doc.total}")
             return doc
@@ -192,6 +194,7 @@ class SalesService:
         self._move_stock(uow, actor, doc.lines, "salida", doc.id, f"Factura {full}")
         if order and not doc.is_advance:
             uow.sales.set_status(order.id, "facturado")
+            release_order(uow, order.id)
         append_billing_record(uow, uow.sales.get(doc.id), issuer, "alta", self._now())
         return full
 
@@ -344,6 +347,7 @@ class SalesService:
                 raise ConflictError("Tiene documentos derivados: anúlelos, elimínelos o, si "
                                     "son facturas, rectifíquelas primero.")
             uow.sales.set_status(doc_id, "anulado")
+            release_order(uow, doc_id)
             uow.audit.log(actor.id, "venta_anulacion", "sales_documents", doc_id, doc.doc_type)
 
     def rectifiable(self, actor: User, invoice_id: int) -> tuple[SalesDocument, dict[int, Decimal]]:

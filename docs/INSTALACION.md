@@ -84,7 +84,7 @@ Ejecute `TapiceriaERP-Setup-<versión>.exe` (pide permisos de administrador; ins
 3. Crea `config\app.ini` con esos datos, los accesos directos (menú Inicio y escritorio) y la entrada en *Aplicaciones instaladas*. En el menú Inicio hay un acceso **«Comprobar la instalación»** que ejecuta `check`.
 4. La carpeta `backups` queda con permiso de escritura para los usuarios del equipo; `config\app.ini` solo lo modifica un administrador.
 
-**Actualizar:** ejecute el instalador nuevo encima; **conserva** `config\app.ini` y `backups` (no vuelve a preguntar la conexión). Después actualice la base de datos (apartado 13).
+**Actualizar:** ejecute el instalador nuevo encima; **conserva** `config\app.ini` y `backups` (no vuelve a preguntar la conexión). Después actualice la base de datos (apartado 14).
 El programa se llama **Tapicerías Perales** (antes, Tapicería ERP). La carpeta, los ejecutables y la base de datos conservan su nombre para que
 las actualizaciones encuentren la instalación anterior. El nombre que sale en las facturas se cambia en *Datos de la empresa*.
 
@@ -163,11 +163,24 @@ El programa no envía facturas a la Agencia Tributaria. Consulte con su gestorí
    el ancho y calcula los metros. No las gira. La espuma puede ir por kilo o por plancha.
 5. Abajo verá el coste, el margen y el precio. Con «Poner yo el precio» decide usted, y el programa avisa si pierde dinero.
 
-El cliente solo ve la descripción y el precio. El material no se descuenta todavía del almacén: hágalo en «Inventario».
+El cliente solo ve la descripción y el precio. El material no se descuenta solo del almacén: vea el apartado 10.
 
 En el desplegable de estados, «Presupuestos sin respuesta» muestra los que llevan demasiados días sin contestar.
 
-## 10. Registrar gastos
+## 10. Rollos, retales y material reservado
+1. En «Productos», abra cada tela y marque «Se guarda por rollos». Necesita la unidad «m» y el ancho útil. Lo que ya tenga
+   pasa a un primer rollo; repártalo con «Dividir…» y ponga lote y ubicación con «Editar datos…».
+2. Cada entrada o compra recibida crea un rollo nuevo.
+3. Para gastar tela, vaya a «Inventario», «Rollos y retales», elija el rollo y pulse «Cortar…». Indique el pedido, y si guarda
+   un retal o tira algo. Un retal más estrecho cuenta como menos metros de tela.
+4. «Recontar…» corrige los metros de un rollo cuando no coinciden con los reales.
+
+Al emitir un pedido, su material queda reservado y deja de estar disponible. «Material reservado» muestra en rojo lo que falta
+comprar. Si va a gastar lo que está reservado para otro pedido, el programa lo pregunta antes.
+
+La espuma y los herrajes de un trabajo se descuentan con «Salida» en «Existencias».
+
+## 11. Registrar gastos
 - **Gastos → Nuevo gasto**: elija el proveedor (si es nuevo, créelo antes en *Proveedores*), el número, la fecha y añada
   una línea por cada tipo de IVA. Si no tiene factura, elija *Recibo sin factura*: ese IVA no se deduce.
 - **De un pedido**: selecciónelo en la ficha y pulse *Traer importes del pedido*. Una factura puede incluir varios pedidos.
@@ -180,7 +193,7 @@ En el desplegable de estados, «Presupuestos sin respuesta» muestra los que lle
 
 **Compruebe el IVA de sus productos** si los dio de alta con una versión anterior a la 1.3.0: el formulario guardaba 0 %.
 
-## 11. Libros contables
+## 12. Libros contables
 Las ventas, los gastos, los cobros, los pagos y la amortización se anotan solos. En «Libros contables» se consultan:
 
 1. **Consultar**: sumas y saldos, resultado, diario, mayor de una cuenta y los libros registro de ventas, gastos y bienes de
@@ -194,7 +207,7 @@ Las ventas, los gastos, los cobros, los pagos y la amortización se anotan solos
 
 La amortización del año aparece el 31 de diciembre.
 
-## 12. Conciliar con el banco
+## 13. Conciliar con el banco
 En «Tesorería»:
 
 1. Cree su cuenta en «Cuentas bancarias», con sus cuatro últimas cifras.
@@ -207,7 +220,7 @@ En «Tesorería»:
 
 En «Previsión» verá lo que se espera cobrar y pagar a 30, 60 y 90 días.
 
-## 13. Actualizar a una versión nueva
+## 14. Actualizar a una versión nueva
 1. Que todos cierren la aplicación y haga una copia manual.
 2. En el servidor, ejecute el instalador nuevo o sustituya la carpeta de la aplicación **conservando `config\app.ini`**.
 3. Abra el programa y entre como administrador: si hace falta, le propondrá **actualizar la base de datos**. También
@@ -219,7 +232,7 @@ En «Previsión» verá lo que se espera cobrar y pagar a 30, 60 y 90 días.
 Desde la 1.1.0, el programa no deja trabajar si su versión y la de la base de datos no coinciden. **La 1.0.0 no hace esa
 comprobación**: actualice todos los equipos antes de volver a usarlos.
 
-## 14. Generar el ejecutable desde el código
+## 15. Generar el ejecutable desde el código
 ```powershell
 git clone https://github.com/rosegold8/upholstery.git ; cd upholstery
 python -m venv .venv
@@ -249,7 +262,7 @@ pytest                                    # pruebas unitarias (sin base de datos
 $env:TAPICERIA_TEST_PASSWORD = "..."; pytest   # + integración contra la BD tapiceria_test (¡se vacía!)
 ```
 
-## 15. Atajos de teclado
+## 16. Atajos de teclado
 | Atajo | Acción |
 |---|---|
 | Ctrl+N / Ctrl+E / Supr | Nuevo / editar / dar de baja o eliminar borrador |
@@ -263,7 +276,7 @@ $env:TAPICERIA_TEST_PASSWORD = "..."; pytest   # + integración contra la BD tap
 | F9 · Ins | Generar informe · añadir línea |
 | Ctrl+Q | Salir |
 
-## 16. Problemas frecuentes
+## 17. Problemas frecuentes
 | Síntoma | Causa y solución |
 |---|---|
 | «No se puede conectar con la base de datos» | Servicio MariaDB parado, IP/puerto erróneos, `bind-address` sin cambiar o cortafuegos cerrado |

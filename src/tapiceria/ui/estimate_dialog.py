@@ -17,20 +17,7 @@ from ..domain.estimates import (Calc, Component, Estimate, Fabric, FoamKg, FoamS
 from ..domain.sales import DocLine
 from ..reports.document_pdf import money, qty
 from ..services.estimates import EstimateDefaults, EstimatesService, line_from_estimate
-from .widgets import VatCombo, button, note, row_of
-
-
-def spin(value=0, decimals: int = 2, maximum: float = 9999999.99, suffix: str = " €") -> QDoubleSpinBox:
-    s = QDoubleSpinBox()
-    s.setDecimals(decimals)
-    s.setRange(0, maximum)
-    s.setSuffix(suffix)
-    s.setValue(float(value or 0))
-    return s
-
-
-def cm(value=0) -> QDoubleSpinBox:
-    return spin(value, 1, 9999.9, " cm")
+from .widgets import VatCombo, button, buttons, cm, dec, fill, note, row_of, spin, table
 
 
 def count(value: int = 1) -> QSpinBox:
@@ -38,35 +25,6 @@ def count(value: int = 1) -> QSpinBox:
     s.setRange(1, 999)
     s.setValue(value)
     return s
-
-
-def dec(s: QDoubleSpinBox) -> Decimal:
-    return Decimal(f"{s.value():.{s.decimals()}f}")
-
-
-def table(headers: tuple[str, ...]) -> QTableWidget:
-    t = QTableWidget(0, len(headers))
-    t.setHorizontalHeaderLabels(headers)
-    t.setSelectionBehavior(QAbstractItemView.SelectionBehavior.SelectRows)
-    t.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
-    t.horizontalHeader().setStretchLastSection(True)
-    return t
-
-
-def fill(t: QTableWidget, rows: list[tuple]) -> None:
-    t.setRowCount(len(rows))
-    for i, row in enumerate(rows):
-        for j, v in enumerate(row):
-            t.setItem(i, j, QTableWidgetItem(v))
-    t.resizeColumnsToContents()
-
-
-def buttons(dlg: QDialog, accept: str, slot) -> QDialogButtonBox:
-    bb = QDialogButtonBox(QDialogButtonBox.StandardButton.Cancel)
-    bb.addButton(accept, QDialogButtonBox.ButtonRole.AcceptRole)
-    bb.accepted.connect(slot)
-    bb.rejected.connect(dlg.reject)
-    return bb
 
 
 class MaterialDialog(QDialog):

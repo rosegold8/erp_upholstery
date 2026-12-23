@@ -60,6 +60,8 @@ class ProductDialog(QDialog):
         self.min_stock.setRange(0, 999999999)
         self.min_stock.setValue(float(p.min_stock))
         self.width_cm, self.repeat_cm = self._cm(p.usable_width_cm), self._cm(p.pattern_repeat_cm)
+        self.by_roll = QCheckBox("Se guarda por &rollos (lote, ancho y ubicación de cada uno)")
+        self.by_roll.setChecked(p.by_roll)
         self.description = QPlainTextEdit(p.description or "")
         self.description.setFixedHeight(60)
         self.kind.currentIndexChanged.connect(self._toggle_stock)
@@ -75,6 +77,7 @@ class ProductDialog(QDialog):
         form.addRow("Stock &mínimo:", self.min_stock)
         form.addRow("Tela, &ancho útil:", self.width_cm)
         form.addRow("Tela, repetición del di&bujo:", self.repeat_cm)
+        form.addRow("", self.by_roll)
         form.addRow("&Descripción:", self.description)
         if product is not None:
             from PySide6.QtWidgets import QLabel
@@ -120,7 +123,7 @@ class ProductDialog(QDialog):
             cost_price=Decimal(f"{self.cost.value():.2f}"),
             vat_rate=self.vat.currentData(), min_stock=_dec(self.min_stock),
             usable_width_cm=Decimal(f"{self.width_cm.value():.1f}"),
-            pattern_repeat_cm=Decimal(f"{self.repeat_cm.value():.1f}"),
+            pattern_repeat_cm=Decimal(f"{self.repeat_cm.value():.1f}"), by_roll=self.by_roll.isChecked(),
         )
 
 

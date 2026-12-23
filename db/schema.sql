@@ -92,9 +92,27 @@ CREATE TABLE products (
   min_stock DECIMAL(12,3) NOT NULL DEFAULT 0,
   usable_width_cm DECIMAL(6,1) NULL,
   pattern_repeat_cm DECIMAL(6,1) NULL,
+  by_roll TINYINT(1) NOT NULL DEFAULT 0,
   active TINYINT(1) NOT NULL DEFAULT 1,
   FOREIGN KEY (category_id) REFERENCES categories(id),
   INDEX (name)
+) ENGINE=InnoDB;
+
+-- quantity: metros que cuenta en products.stock. length_m: largo real. En un rollo coinciden; un retal más
+-- estrecho que la tela cuenta en proporción a su superficie.
+CREATE TABLE stock_lots (
+  id BIGINT AUTO_INCREMENT PRIMARY KEY,
+  product_id INT NOT NULL,
+  kind ENUM('rollo','retal') NOT NULL DEFAULT 'rollo',
+  supplier_lot VARCHAR(60) NOT NULL DEFAULT '',
+  location VARCHAR(60) NOT NULL DEFAULT '',
+  width_cm DECIMAL(6,1) NOT NULL CHECK (width_cm > 0),
+  length_m DECIMAL(12,3) NOT NULL CHECK (length_m >= 0),
+  quantity DECIMAL(12,3) NOT NULL CHECK (quantity >= 0),
+  parent_id BIGINT NULL,
+  created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  FOREIGN KEY (product_id) REFERENCES products(id),
+  FOREIGN KEY (parent_id) REFERENCES stock_lots(id)
 ) ENGINE=InnoDB;
 
 CREATE TABLE stock_movements (
@@ -108,9 +126,11 @@ CREATE TABLE stock_movements (
   ref_id BIGINT NULL,
   user_id INT NOT NULL,
   created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  lot_id BIGINT NULL,
   FOREIGN KEY (product_id) REFERENCES products(id),
   FOREIGN KEY (user_id) REFERENCES users(id),
-  INDEX (product_id, created_at)
+  INDEX (product_id, created_at),
+  CONSTRAINT fk_movement_lot FOREIGN KEY (lot_id) REFERENCES stock_lots(id)
 ) ENGINE=InnoDB;
 
 CREATE TABLE number_series (
@@ -205,6 +225,16 @@ CREATE TABLE sales_document_lines (
   CONSTRAINT fk_line_source FOREIGN KEY (source_line_id) REFERENCES sales_document_lines(id),
   CONSTRAINT fk_line_advance FOREIGN KEY (advance_id) REFERENCES sales_documents(id),
   CONSTRAINT fk_line_estimate FOREIGN KEY (estimate_id) REFERENCES estimate_items(id)
+) ENGINE=InnoDB;
+-- on_invoice: 1 si el material sale al facturar (línea con producto); 0 si se gasta en el taller (trabajo de tapicería).
+CREATE TABLE stock_reservations (
+  sales_document_id BIGINT NOT NULL,
+  product_id INT NOT NULL,
+  on_invoice TINYINT(1) NOT NULL,
+  quantity DECIMAL(12,3) NOT NULL CHECK (quantity > 0),
+  PRIMARY KEY (sales_document_id, product_id, on_invoice),
+  FOREIGN KEY (sales_document_id) REFERENCES sales_documents(id),
+  FOREIGN KEY (product_id) REFERENCES products(id)
 ) ENGINE=InnoDB;
 
 CREATE TABLE invoice_parties (
