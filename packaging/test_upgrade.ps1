@@ -45,7 +45,10 @@ Setup $Old @("/HOST=127.0.0.1", "/DBPASS=$password", "/SERVER=1")
 Check ((Get-ItemProperty $key).DisplayVersion -eq $OldVersion) "Instalada la $OldVersion"
 $env:TAPICERIA_ADMIN_USER = "admin"; $env:TAPICERIA_ADMIN_NAME = "Prueba"; $env:TAPICERIA_ADMIN_PASSWORD = "Clave1234x"
 Admin "init-db"
+$path = $env:PATH                                     # la 1.0.0 usaría el mysqldump de MySQL si está antes en el PATH
+$env:PATH = "$(Split-Path $mariadb);$path"
 Admin "backup"
+$env:PATH = $path
 Sql "INSERT INTO customers (code, name) VALUES ('C-0001', 'Cliente de prueba');
      INSERT INTO products (reference, name, unit, sale_price, stock) VALUES ('T-1', 'Tela', 'm', 22.55, 12.345);" "tapiceria"
 $ini = (Get-FileHash "$dir\config\app.ini").Hash
