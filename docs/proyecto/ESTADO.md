@@ -1,7 +1,7 @@
 # Estado del proyecto
 
 Versión publicada: **1.0.0**. Fase actual: **4, operativa de tapicería**; de la 3 quedan los impuestos.
-La **1.1.0** (fase 1), la **1.2.0** (facturación), la **1.3.0** (gastos), la **1.4.0** (diseño de factura), la **1.5.0** (contabilidad), la **1.6.0** (tesorería), la **1.7.0** (presupuestos de tapicería), la **1.8.0** (rollos y reservas), la **1.9.0** (muebles), la **1.10.0** (órdenes de trabajo) y la **1.11.0** (rentabilidad) están programadas; falta generar el instalador en Windows y publicar.
+La **1.1.0** (fase 1), la **1.2.0** (facturación), la **1.3.0** (gastos), la **1.4.0** (diseño de factura), la **1.5.0** (contabilidad), la **1.6.0** (tesorería), la **1.7.0** (presupuestos de tapicería), la **1.8.0** (rollos y reservas), la **1.9.0** (muebles), la **1.10.0** (órdenes de trabajo) y la **1.11.0** (rentabilidad) están programadas. El instalador se genera y se prueba en GitHub; falta usarlo en el taller y publicar.
 Se actualiza en el mismo PR que cierra o empieza una tarea.
 
 ## Avisos
@@ -28,10 +28,10 @@ Una fase se cierra cuando pasan todas las pruebas, no quedan fallos graves y se 
 | Fase | Criterio de avance | Estado |
 |---|---|---|
 | 0. Decisiones y requisitos | Base de datos decidida y requisitos aprobados | Cerrada el 22/12/2026 |
-| 1. Núcleo de datos y seguridad | Una base 1.0.0 se actualiza sin perder datos y una copia cifrada se restaura | Programada; falta probar el instalador en Windows |
+| 1. Núcleo de datos y seguridad | Una base 1.0.0 se actualiza sin perder datos y una copia cifrada se restaura | Programada; la actualización de una 1.0.0 se prueba en cada instalador nuevo |
 | 2. Facturación y gastos | Factura completa, inalterable y revisada por la gestoría | Programada; falta la revisión de la gestoría |
 | 3. Contabilidad, fiscalidad y tesorería | Un trimestre real coincide al céntimo con la gestoría | Contabilidad y tesorería programadas; los impuestos esperan a la gestoría |
-| 4. Operativa de tapicería | Un encargo real recorre todo el programa y muestra su margen | En curso |
+| 4. Operativa de tapicería | Un encargo real recorre todo el programa y muestra su margen | Programada; falta pasar un encargo real |
 | 5. Entrega de la 2.0 | Instalar, actualizar y restaurar solo con el manual | Por empezar |
 | 6. Asistentes (opcional) | Responden bien y no cambian nada sin confirmación | Por empezar |
 
@@ -70,12 +70,13 @@ Una fase se cierra cuando pasan todas las pruebas, no quedan fallos graves y se 
 | 1 | Presupuestos: tela, espuma, mano de obra, margen y seguimiento | PRE-01 a PRE-05 | Sí (`0008`) | Integrada |
 | 2 | Rollos, retales y reservas | INV-01 a INV-03 | Sí (`0009`) | Integrada |
 | 3 | Muebles y fotos | MUE-01, MUE-02 | Sí (`0010`) | Integrada |
-| 4 | Órdenes de trabajo, tiempos, consumos y tablero | OT-01 a OT-04 | Sí (`0011`) | En revisión |
-| 5 | Rentabilidad por encargo y por tipo de trabajo | INF-01 | No | En revisión |
+| 4 | Órdenes de trabajo, tiempos, consumos y tablero | OT-01 a OT-04 | Sí (`0011`) | Integrada |
+| 5 | Rentabilidad por encargo y por tipo de trabajo | INF-01 | No | Integrada |
 
 ## Decisiones
 | Fecha | Decisión |
 |---|---|
+| 24/12/2026 | El instalador se genera en GitHub y no en el equipo del taller: así siempre sale del código integrado y se prueba antes |
 | 23/12/2026 | El margen de un trabajo es su precio sin IVA menos el material real. Las horas se enseñan aparte, como margen por hora, porque no hay empleados ni un coste por hora decidido |
 | 23/12/2026 | Las órdenes de trabajo se crean solas al emitir el pedido, una por trabajo; no se dan de alta a mano |
 | 23/12/2026 | La tela de un encargo se corta desde su orden, no desde Inventario, para que cuente en su coste |

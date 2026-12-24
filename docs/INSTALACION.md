@@ -268,6 +268,11 @@ siendo sustituibles), copia `db`, `config`, `docs` y las licencias, y comprueba 
 En Linux o macOS: `./packaging/build.sh` (la aplicación es multiplataforma, aunque solo se ha probado el empaquetado en Windows).
 
 ### Generar el instalador
+**En GitHub (recomendado):** en *Actions*, «Instalador», pulse *Run workflow*. También se ejecuta solo en los PR que cambian la
+versión o el empaquetado. Genera el instalador en un Windows limpio, instala una 1.0.0, le pone la nueva encima y comprueba que
+se conservan la configuración, las copias y los datos. El resultado se descarga al pie de la ejecución, en *Artifacts*.
+
+**En su equipo:**
 Se hace con **NSIS** (software libre, licencia zlib; no se instala: basta su zip portátil de nsis.sourceforge.io, por ejemplo en `D:\Tools\NSIS`).
 ```powershell
 .\packaging\build.ps1                      # 1) la aplicación (dist\TapiceriaERP)

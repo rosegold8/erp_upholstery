@@ -78,10 +78,6 @@ def find_tool(names: tuple[str, ...], bin_dir: Path | None = None) -> Path:
             hit = shutil.which(n, path=str(bin_dir))
             if hit:
                 return Path(hit)
-    for n in names:
-        hit = shutil.which(n)
-        if hit:
-            return Path(hit)
     patterns = []
     if sys.platform == "win32":
         for root in (os.environ.get("ProgramFiles", r"C:\Program Files"),
@@ -89,12 +85,13 @@ def find_tool(names: tuple[str, ...], bin_dir: Path | None = None) -> Path:
             patterns += [os.path.join(root, "MariaDB*", "bin"), os.path.join(root, "MySQL", "MySQL Server*", "bin")]
     else:
         patterns += ["/usr/bin", "/usr/local/bin", "/usr/local/mysql/bin"]
-    for pat in patterns:
-        for d in sorted(glob.glob(pat), reverse=True):
-            for n in names:
-                hit = shutil.which(n, path=d)
-                if hit:
-                    return Path(hit)
+    # Nombre a nombre: si en el PATH solo está el «mysqldump» de MySQL, que no sirve con MariaDB, se sigue buscando
+    # «mariadb-dump» en las carpetas habituales antes de conformarse con él.
+    for n in names:
+        for folder in (None, *(d for pat in patterns for d in sorted(glob.glob(pat), reverse=True))):
+            hit = shutil.which(n, path=folder)
+            if hit:
+                return Path(hit)
     raise AppError(
         f"No se encuentra «{names[0]}». Instale MariaDB en este equipo o indique la carpeta "
         "con sus herramientas en config/app.ini (sección [backup], clave bin_dir).")

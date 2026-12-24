@@ -217,3 +217,23 @@ def test_operaciones_exigen_administrador(svc, tmp_path):
         svc.restore_backup(VEND, tmp_path / "x.sql.gz")
     with pytest.raises(ValidationError, match="manual"):
         svc.create_backup(ADMIN, "auto")
+
+
+def test_prefiere_mariadb_aunque_mysql_este_en_el_path(tmp_path, monkeypatch):
+    """Con MySQL en el PATH y MariaDB en Archivos de programa se usa MariaDB: el mysqldump de MySQL no sabe copiarla."""
+    from tapiceria.services import backup
+    mysql, maria = tmp_path / "mysql", tmp_path / "MariaDB 11.8" / "bin"
+    for folder, name in ((mysql, "mysqldump.exe"), (maria, "mariadb-dump.exe")):
+        folder.mkdir(parents=True)
+        (folder / name).write_text("")
+        (folder / name).chmod(0o755)
+    monkeypatch.setattr(backup.sys, "platform", "win32")
+    monkeypatch.setenv("ProgramFiles", str(tmp_path))
+    monkeypatch.setenv("ProgramFiles(x86)", str(tmp_path / "x86"))
+    monkeypatch.setattr(backup.shutil, "which", lambda n, path=None: next(
+        (str(p) for p in [(mysql if path is None else Path(path)) / f"{n}.exe"] if p.exists()), None))
+    names = ("mariadb-dump", "mysqldump")
+    assert backup.find_tool(names).parent == maria
+    (maria / "mariadb-dump.exe").unlink()
+    assert backup.find_tool(names).parent == mysql                 # si no hay otra cosa, lo que haya
+    assert backup.find_tool(names, mysql).parent == mysql          # la carpeta configurada manda
