@@ -26,6 +26,15 @@ python -m tapiceria.main                             # arrancar la aplicación
 pytest                                               # pruebas unitarias
 ```
 
+## Claude Code con ponytail (opcional)
+El repositorio activa [ponytail](https://github.com/DietrichGebert/ponytail), un complemento de Claude Code que pide el mínimo
+código necesario. Necesita Node.js. Se instala una vez en cada copia del repositorio, desde su carpeta:
+```powershell
+claude plugin marketplace add "DietrichGebert/ponytail#v5.4.0" --scope project
+claude plugin install ponytail@ponytail --scope project
+```
+Para no usarlo en su equipo: `claude plugin disable ponytail@ponytail --scope local`.
+
 ## Generar el ejecutable y el instalador de Windows
 ```powershell
 .\packaging\build.ps1             # → dist\TapiceriaERP\ y dist\TapiceriaERP-<versión>-win64.zip
