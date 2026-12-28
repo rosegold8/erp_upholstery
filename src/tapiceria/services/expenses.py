@@ -21,7 +21,7 @@ from ..domain.changes import diff
 from ..domain.expenses import ExpenseCategory, ExpenseLine, SupplierInvoice, clean_category, clean_expense, number_key
 from ..domain.ledger import Account
 from ..domain.purchases import PurchaseOrder
-from ..domain.tax import compute_totals, line_amounts, percent
+from ..domain.tax import compute_totals, line_amounts
 from . import attachments
 from .base import Service
 from .ledger import ensure_open
@@ -29,18 +29,6 @@ from .ledger import ensure_open
 ENTITY = "supplier_invoice"
 _AUDITED = ("kind", "number", "invoice_date", "posted_on", "due_date", "subtotal", "vat_total",
             "total", "withholding_total", "order_ids", "notes")
-
-
-def vat_deductible(uow, date_from: date, date_to: date) -> list[tuple[Decimal, Decimal, Decimal]]:
-    """[(tipo, base, cuota deducible)] de lo registrado en el periodo, para la liquidación del IVA."""
-    acc: dict[Decimal, list[Decimal]] = {}
-    for inv, _, lines in uow.expenses.with_lines(date_from, date_to):
-        for ln in lines:
-            if inv.kind == "factura" and ln.vat_rate and ln.vat_pct:
-                a = acc.setdefault(ln.vat_rate, [Decimal("0.00"), Decimal("0.00")])
-                a[0] += percent(ln.base, ln.vat_pct)
-                a[1] += ln.deductible_vat
-    return [(rate, *acc[rate]) for rate in sorted(acc)]
 
 
 class ExpensesService(Service):
