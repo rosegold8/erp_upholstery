@@ -30,7 +30,6 @@ from ..domain.sales import (COMPLETE, FISCAL_TYPES, LABELS, RECTIFIES, SERIES, S
                             clean_pct, deduction_lines, format_number, invoice_type, missing_data,
                             pending_quantities, rectification_lines, with_lines)
 from ..domain.tax import compute_totals
-from ..repositories.sales import add_days
 from .billing import append_billing_record, freeze_parties, party_data, require_issuer
 from .company import get_company
 from .estimates import estimate_ids, get_defaults, price_estimates, store_estimates
@@ -193,7 +192,7 @@ class SalesService:
         ftype = invoice_type(self._operation_total(doc, order), recipient)
         series = SERIES["factura"] if ftype == COMPLETE else SIMPLIFIED_SERIES["factura"]
         full = self._assign_number(uow, doc, series, when,
-                                   add_days(when, customer.payment_terms_days), ftype, changed)
+                                   when + timedelta(days=customer.payment_terms_days), ftype, changed)
         freeze_parties(uow, doc.id, issuer, recipient)
         # lo que ya se gastó en el taller no vuelve a salir
         already_out = uow.work.already_out(order.id) if order and not doc.is_advance else {}

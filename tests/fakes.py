@@ -509,9 +509,10 @@ class FakePurchasesRepo:
 
     def add_receipt(self, order_id, user_id, notes):
         u = self._users.rows.get(user_id)
-        r = GoodsReceipt(self._rid, order_id, datetime.now(), u.full_name if u else "?", notes)
+        r = GoodsReceipt(self._rid, datetime.now(), u.full_name if u else "?", notes)
         self._rid += 1
         self.receipts.append(r)
+        self._order_of = {**getattr(self, "_order_of", {}), r.id: order_id}
         return r.id
 
     def add_receipt_line(self, receipt_id, order_line_id, quantity):
@@ -524,7 +525,7 @@ class FakePurchasesRepo:
                     rec.lines.append((p.reference, p.name, quantity))
 
     def list_receipts(self, order_id):
-        return [copy.deepcopy(r) for r in self.receipts if r.order_id == order_id]
+        return [copy.deepcopy(r) for r in self.receipts if self._order_of[r.id] == order_id]
 
     def set_received(self, order_id, status, received_total, due_date):
         o = self.rows[order_id]

@@ -12,7 +12,7 @@ from ..core import permissions
 from ..core.errors import AppError, ReservedStockError
 from ..core.models import User
 from ..domain.product import Product
-from ..domain.rolls import KIND_LABELS, Cut, Lot, Reservation, cut_lot, metres
+from ..domain.rolls import KIND_LABELS, Cut, Lot, cut_lot, metres
 from ..services.inventory import InventoryService
 from .widgets import buttons, button, cm, dec, fill, note, row_of, spin, table
 

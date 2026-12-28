@@ -9,7 +9,7 @@
 from __future__ import annotations
 
 from dataclasses import replace
-from datetime import date
+from datetime import date, timedelta
 from decimal import Decimal
 from typing import Callable
 
@@ -23,8 +23,7 @@ from ..domain.expenses import (ExpenseCategory, ExpenseLine, SupplierInvoice, cl
                                clean_expense, number_key)
 from ..domain.ledger import Account
 from ..domain.purchases import PurchaseOrder
-from ..domain.tax import HUNDRED, compute_totals, line_amounts, round2
-from ..repositories.sales import add_days
+from ..domain.tax import compute_totals, line_amounts, percent
 from . import attachments
 from .ledger import ensure_open
 
@@ -40,7 +39,7 @@ def vat_deductible(uow, date_from: date, date_to: date) -> list[tuple[Decimal, D
         for ln in lines:
             if inv.kind == "factura" and ln.vat_rate and ln.vat_pct:
                 a = acc.setdefault(ln.vat_rate, [Decimal("0.00"), Decimal("0.00")])
-                a[0] += round2(ln.base * ln.vat_pct / HUNDRED)
+                a[0] += percent(ln.base, ln.vat_pct)
                 a[1] += ln.deductible_vat
     return [(rate, *acc[rate]) for rate in sorted(acc)]
 
@@ -120,7 +119,7 @@ class ExpensesService:
             clean = self._check_categories(uow, clean)
             self._check_orders(uow, clean)
             if clean.due_date is None and supplier.payment_terms_days:
-                clean = replace(clean, due_date=add_days(clean.invoice_date, supplier.payment_terms_days))
+                clean = replace(clean, due_date=clean.invoice_date + timedelta(days=supplier.payment_terms_days))
             if current is None:
                 invoice_id = uow.expenses.insert(replace(clean, created_by=actor.id))
                 uow.audit.log(actor.id, "gasto_alta", "supplier_invoices", invoice_id,

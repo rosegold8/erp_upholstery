@@ -4,6 +4,7 @@ from __future__ import annotations
 from datetime import date
 
 from ..domain.expenses import (ExpenseCategory, ExpenseLine, FixedAsset, SupplierInvoice, number_key)
+from .base import Repository, Where
 
 _SELECT = (
     "SELECT i.*, s.name AS supplier_name,"
@@ -33,15 +34,7 @@ def _line(r: dict) -> ExpenseLine:
                        r["category_name"], r["id"])
 
 
-class ExpensesRepository:
-    def __init__(self, conn):
-        self._conn = conn
-
-    def _all(self, sql, params=()) -> list[dict]:
-        with self._conn.cursor() as cur:
-            cur.execute(sql, params)
-            return list(cur.fetchall())
-
+class ExpensesRepository(Repository):
     # ---------- categorías ----------
     def categories(self, include_inactive: bool = False) -> list[ExpenseCategory]:
         return [ExpenseCategory(r["name"], r["vat_pct"], r["expense_pct"], bool(r["active"]), r["id"],
@@ -50,15 +43,12 @@ class ExpensesRepository:
                                    + ("" if include_inactive else " WHERE active=1") + " ORDER BY name")]
 
     def save_category(self, c: ExpenseCategory) -> int:
-        with self._conn.cursor() as cur:
-            if c.id is None:
-                cur.execute("INSERT INTO expense_categories (name, vat_pct, expense_pct, active, account)"
-                            " VALUES (%s,%s,%s,%s,%s)", (c.name, c.vat_pct, c.expense_pct, c.active, c.account))
-                return cur.lastrowid
-            cur.execute("UPDATE expense_categories SET name=%s, vat_pct=%s, expense_pct=%s, active=%s,"
-                        " account=%s WHERE id=%s",
-                        (c.name, c.vat_pct, c.expense_pct, c.active, c.account, c.id))
-            return c.id
+        values = {"name": c.name, "vat_pct": c.vat_pct, "expense_pct": c.expense_pct, "active": c.active,
+                  "account": c.account}
+        if c.id is None:
+            return self._insert("expense_categories", **values)
+        self._update("expense_categories", c.id, **values)
+        return c.id
 
     # ---------- lectura ----------
     def get(self, invoice_id: int, for_update: bool = False) -> SupplierInvoice | None:
@@ -77,26 +67,19 @@ class ExpensesRepository:
                date_to: date | None = None, include_voided: bool = False,
                limit: int = 500) -> list[SupplierInvoice]:
         """Las fechas filtran por la de registro."""
-        sql, params = _SELECT + " WHERE 1=1", []
+        where = Where().opt("i.posted_on >= %s", date_from).opt("i.posted_on <= %s", date_to)
         text = (text or "").strip()
         if text:
-            sql += (" AND (i.number LIKE %s OR s.name LIKE %s OR s.tax_id LIKE %s OR EXISTS (SELECT 1"
-                    " FROM supplier_invoice_lines l WHERE l.invoice_id=i.id AND l.description LIKE %s))")
-            params += [f"%{text}%"] * 4
+            where.add("(i.number LIKE %s OR s.name LIKE %s OR s.tax_id LIKE %s OR EXISTS (SELECT 1"
+                      " FROM supplier_invoice_lines l WHERE l.invoice_id=i.id AND l.description LIKE %s))",
+                      *[f"%{text}%"] * 4)
         if category_id is not None:
-            sql += (" AND EXISTS (SELECT 1 FROM supplier_invoice_lines l WHERE l.invoice_id=i.id"
-                    " AND l.category_id=%s)")
-            params.append(category_id)
-        if date_from:
-            sql += " AND i.posted_on >= %s"
-            params.append(date_from)
-        if date_to:
-            sql += " AND i.posted_on <= %s"
-            params.append(date_to)
+            where.add("EXISTS (SELECT 1 FROM supplier_invoice_lines l WHERE l.invoice_id=i.id AND l.category_id=%s)",
+                      category_id)
         if not include_voided:
-            sql += " AND i.voided=0"
-        sql += " ORDER BY i.posted_on DESC, i.id DESC LIMIT %s"
-        return [_invoice(r) for r in self._all(sql, params + [int(limit)])]
+            where.add("i.voided=0")
+        return [_invoice(r) for r in self._all(f"{_SELECT}{where} ORDER BY i.posted_on DESC, i.id DESC LIMIT %s",
+                                               [*where.params, int(limit)])]
 
     def with_lines(self, date_from: date, date_to: date) -> list[tuple[SupplierInvoice, str, list[ExpenseLine]]]:
         """(factura, NIF del proveedor, líneas) registradas en el periodo, de la más antigua a la más nueva."""
@@ -131,59 +114,46 @@ class ExpensesRepository:
                     " JOIN suppliers s ON s.id=i.supplier_id ORDER BY a.start_date, a.line_id")]
 
     # ---------- escritura ----------
-    def _store_details(self, cur, invoice_id: int, inv: SupplierInvoice) -> None:
+    def _store_details(self, invoice_id: int, inv: SupplierInvoice) -> None:
         for ln in inv.lines:
-            cur.execute(
-                "INSERT INTO supplier_invoice_lines (invoice_id, category_id, description, base, vat_rate,"
-                " vat, vat_pct, expense_pct) VALUES (%s,%s,%s,%s,%s,%s,%s,%s)",
-                (invoice_id, ln.category_id, ln.description, ln.base, ln.vat_rate, ln.vat, ln.vat_pct,
-                 ln.expense_pct))
+            line_id = self._insert("supplier_invoice_lines", invoice_id=invoice_id, category_id=ln.category_id,
+                                   description=ln.description, base=ln.base, vat_rate=ln.vat_rate, vat=ln.vat,
+                                   vat_pct=ln.vat_pct, expense_pct=ln.expense_pct)
             if ln.is_asset:
-                cur.execute("INSERT INTO fixed_assets (line_id, start_date, annual_pct, value)"
-                            " VALUES (%s,%s,%s,%s)", (cur.lastrowid, ln.asset_start, ln.asset_pct, ln.cost))
+                self._insert("fixed_assets", line_id=line_id, start_date=ln.asset_start, annual_pct=ln.asset_pct,
+                             value=ln.cost)
         for order_id in inv.order_ids:
-            cur.execute("INSERT INTO supplier_invoice_orders (invoice_id, order_id) VALUES (%s,%s)",
-                        (invoice_id, order_id))
+            self._insert("supplier_invoice_orders", invoice_id=invoice_id, order_id=order_id)
+
+    @staticmethod
+    def _values(i: SupplierInvoice) -> dict:
+        return {"kind": i.kind, "number": i.number, "number_key": number_key(i.number), "year": i.invoice_date.year,
+                "invoice_date": i.invoice_date, "posted_on": i.posted_on, "due_date": i.due_date,
+                "subtotal": i.subtotal, "vat_total": i.vat_total, "total": i.total,
+                "withholding_pct": i.withholding_pct, "withholding_total": i.withholding_total, "notes": i.notes}
 
     def insert(self, i: SupplierInvoice) -> int:
-        with self._conn.cursor() as cur:
-            cur.execute(
-                "INSERT INTO supplier_invoices (supplier_id, kind, number, number_key, year, invoice_date,"
-                " posted_on, due_date, subtotal, vat_total, total, withholding_pct, withholding_total, notes,"
-                " created_by) VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)",
-                (i.supplier_id, i.kind, i.number, number_key(i.number), i.invoice_date.year, i.invoice_date,
-                 i.posted_on, i.due_date, i.subtotal, i.vat_total, i.total, i.withholding_pct,
-                 i.withholding_total, i.notes, i.created_by))
-            invoice_id = cur.lastrowid
-            self._store_details(cur, invoice_id, i)
+        invoice_id = self._insert("supplier_invoices", supplier_id=i.supplier_id, created_by=i.created_by,
+                                  **self._values(i))
+        self._store_details(invoice_id, i)
         return invoice_id
 
     def update(self, i: SupplierInvoice) -> None:
-        with self._conn.cursor() as cur:
-            cur.execute(
-                "UPDATE supplier_invoices SET kind=%s, number=%s, number_key=%s, year=%s, invoice_date=%s,"
-                " posted_on=%s, due_date=%s, subtotal=%s, vat_total=%s, total=%s, withholding_pct=%s,"
-                " withholding_total=%s, notes=%s WHERE id=%s",
-                (i.kind, i.number, number_key(i.number), i.invoice_date.year, i.invoice_date, i.posted_on,
-                 i.due_date, i.subtotal, i.vat_total, i.total, i.withholding_pct, i.withholding_total,
-                 i.notes, i.id))
-            cur.execute("DELETE FROM supplier_invoice_lines WHERE invoice_id=%s", (i.id,))
-            cur.execute("DELETE FROM supplier_invoice_orders WHERE invoice_id=%s", (i.id,))
-            self._store_details(cur, i.id, i)
+        self._update("supplier_invoices", i.id, **self._values(i))
+        self._run("DELETE FROM supplier_invoice_lines WHERE invoice_id=%s", (i.id,))
+        self._run("DELETE FROM supplier_invoice_orders WHERE invoice_id=%s", (i.id,))
+        self._store_details(i.id, i)
 
     def void(self, invoice_id: int, reason: str) -> None:
-        with self._conn.cursor() as cur:
-            cur.execute("UPDATE supplier_invoices SET voided=1, void_reason=%s, number_key=NULL"
-                        " WHERE id=%s", (reason, invoice_id))
+        self._update("supplier_invoices", invoice_id, voided=1, void_reason=reason, number_key=None)
 
     def reassign_order_payments(self, supplier_id: int, invoice_id: int) -> None:
         """Los pagos hechos a un pedido cuentan en la primera factura en vigor que lo incluye.
         Se llama tras cambiar o anular `invoice_id`. Lo pagado directamente a una factura no se toca."""
-        with self._conn.cursor() as cur:
-            cur.execute("UPDATE payments SET supplier_invoice_id=NULL WHERE supplier_invoice_id=%s"
-                        " AND purchase_order_id IS NOT NULL", (invoice_id,))
-            cur.execute("UPDATE payments p SET p.supplier_invoice_id=(SELECT MIN(i.id)"
-                        " FROM supplier_invoice_orders x JOIN supplier_invoices i ON i.id=x.invoice_id"
-                        " AND i.voided=0 WHERE x.order_id=p.purchase_order_id)"
-                        " WHERE p.supplier_id=%s AND p.purchase_order_id IS NOT NULL"
-                        " AND p.supplier_invoice_id IS NULL AND p.voided=0", (supplier_id,))
+        self._run("UPDATE payments SET supplier_invoice_id=NULL WHERE supplier_invoice_id=%s"
+                  " AND purchase_order_id IS NOT NULL", (invoice_id,))
+        self._run("UPDATE payments p SET p.supplier_invoice_id=(SELECT MIN(i.id)"
+                  " FROM supplier_invoice_orders x JOIN supplier_invoices i ON i.id=x.invoice_id"
+                  " AND i.voided=0 WHERE x.order_id=p.purchase_order_id)"
+                  " WHERE p.supplier_id=%s AND p.purchase_order_id IS NOT NULL"
+                  " AND p.supplier_invoice_id IS NULL AND p.voided=0", (supplier_id,))

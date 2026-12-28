@@ -186,7 +186,7 @@ class DocumentDialog(QDialog):
         self._fill()
 
     def _fill(self) -> None:
-        cleaned, errors = [], False
+        cleaned, _errors = [], False
         for i, ln in enumerate(self.lines, start=1):
             if self._readonly or ln.advance_id:         # importes ya fijados: no se recalculan
                 cleaned.append(ln)
@@ -194,7 +194,6 @@ class DocumentDialog(QDialog):
             try:
                 cleaned.append(clean_line(ln, i))
             except AppError:
-                errors = True
                 cleaned.append(ln)
         self.table.setRowCount(len(cleaned))
         for i, ln in enumerate(cleaned):

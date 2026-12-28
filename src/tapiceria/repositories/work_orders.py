@@ -7,6 +7,7 @@ from decimal import Decimal
 
 from ..domain.profit import OTHER, JobProfit
 from ..domain.work import Material, StageMark, TimeEntry, WorkOrder
+from .base import Repository, Where
 
 _SELECT = ("SELECT w.*, d.full_number, c.name AS customer_name, l.description, l.quantity, l.estimate_id,"
            " f.name AS furniture_name,"
@@ -29,22 +30,14 @@ def _material(r: dict) -> Material:
                     r["from_shop"], r["from_line"], bool(r["returned"]), r["name"], r["unit"], r["created_at"], r["id"])
 
 
-class WorkOrdersRepository:
-    def __init__(self, conn):
-        self._conn = conn
-
-    def _run(self, sql: str, params=()):
-        with self._conn.cursor() as cur:
-            cur.execute(sql, params)
-            return cur.fetchall() if cur.description else cur.lastrowid
-
+class WorkOrdersRepository(Repository):
     # ---------- órdenes ----------
     def _orders(self, where: str, params=()) -> list[WorkOrder]:
-        rows = self._run(_SELECT + where, params)
+        rows = self._all(_SELECT + where, params)
         marks: dict[int, dict[str, StageMark]] = defaultdict(dict)
         if rows:
             ids = [r["id"] for r in rows]
-            for m in self._run("SELECT * FROM work_order_stages WHERE work_order_id IN ("
+            for m in self._all("SELECT * FROM work_order_stages WHERE work_order_id IN ("
                                + ",".join(["%s"] * len(ids)) + ")", ids):
                 marks[m["work_order_id"]][m["stage"]] = StageMark(m["stage"], bool(m["skipped"]), m["reason"],
                                                                   m["closed_at"])
@@ -63,14 +56,8 @@ class WorkOrdersRepository:
         return self._orders(" WHERE w.sales_document_id=%s ORDER BY w.id", (document_id,))
 
     def search(self, text: str = "", status: str | None = None) -> list[WorkOrder]:
-        sql, params = " WHERE 1=1", []
-        if status:
-            sql += " AND w.status=%s"
-            params.append(status)
-        if (text or "").strip():
-            sql += " AND (d.full_number LIKE %s OR c.name LIKE %s OR l.description LIKE %s OR f.name LIKE %s)"
-            params += [f"%{text.strip()}%"] * 4
-        return self._orders(sql + " ORDER BY w.promised_on IS NULL, w.promised_on, w.id LIMIT 1000", params)
+        where = Where().opt("w.status=%s", status).like(text, "d.full_number", "c.name", "l.description", "f.name")
+        return self._orders(f"{where} ORDER BY w.promised_on IS NULL, w.promised_on, w.id LIMIT 1000", where.params)
 
     def insert(self, document_id: int, line_id: int) -> int:
         return self._run("INSERT INTO work_orders (sales_document_id, sales_line_id) VALUES (%s,%s)",
@@ -92,45 +79,43 @@ class WorkOrdersRepository:
 
     # ---------- tiempos ----------
     def times(self, order_id: int) -> list[TimeEntry]:
-        return [_time(r) for r in self._run(_TIMES + " WHERE t.work_order_id=%s ORDER BY t.started_at, t.id",
+        return [_time(r) for r in self._all(_TIMES + " WHERE t.work_order_id=%s ORDER BY t.started_at, t.id",
                                             (order_id,))]
 
     def time(self, entry_id: int) -> TimeEntry | None:
-        rows = self._run(_TIMES + " WHERE t.id=%s", (entry_id,))
+        rows = self._all(_TIMES + " WHERE t.id=%s", (entry_id,))
         return _time(rows[0]) if rows else None
 
     def running(self, user_id: int) -> TimeEntry | None:
-        rows = self._run(_TIMES + " WHERE t.user_id=%s AND t.minutes IS NULL", (user_id,))
+        rows = self._all(_TIMES + " WHERE t.user_id=%s AND t.minutes IS NULL", (user_id,))
         return _time(rows[0]) if rows else None
 
     def insert_time(self, t: TimeEntry) -> int:
-        return self._run("INSERT INTO work_time_entries (work_order_id, stage, user_id, started_at, minutes, correction)"
-                         " VALUES (%s,%s,%s,%s,%s,%s)",
-                         (t.work_order_id, t.stage, t.user_id, t.started_at, t.minutes, t.correction))
+        return self._insert("work_time_entries", work_order_id=t.work_order_id, stage=t.stage, user_id=t.user_id,
+                            started_at=t.started_at, minutes=t.minutes, correction=t.correction)
 
     def set_minutes(self, entry_id: int, minutes: int, correction: str = "") -> None:
         self._run("UPDATE work_time_entries SET minutes=%s, correction=%s WHERE id=%s", (minutes, correction, entry_id))
 
     # ---------- material ----------
     def materials(self, order_id: int) -> list[Material]:
-        return [_material(r) for r in self._run(_MATERIALS + " WHERE m.work_order_id=%s ORDER BY m.id", (order_id,))]
+        return [_material(r) for r in self._all(_MATERIALS + " WHERE m.work_order_id=%s ORDER BY m.id", (order_id,))]
 
     def material(self, material_id: int) -> Material | None:
-        rows = self._run(_MATERIALS + " WHERE m.id=%s", (material_id,))
+        rows = self._all(_MATERIALS + " WHERE m.id=%s", (material_id,))
         return _material(rows[0]) if rows else None
 
     def insert_material(self, m: Material, user_id: int) -> int:
-        return self._run("INSERT INTO work_order_materials (work_order_id, product_id, lot_id, quantity, waste, unit_cost,"
-                         " from_shop, from_line, user_id) VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s)",
-                         (m.work_order_id, m.product_id, m.lot_id, m.quantity, m.waste, m.unit_cost, m.from_shop,
-                          m.from_line, user_id))
+        return self._insert("work_order_materials", work_order_id=m.work_order_id, product_id=m.product_id,
+                            lot_id=m.lot_id, quantity=m.quantity, waste=m.waste, unit_cost=m.unit_cost,
+                            from_shop=m.from_shop, from_line=m.from_line, user_id=user_id)
 
     def set_returned(self, material_id: int) -> None:
         self._run("UPDATE work_order_materials SET returned=1 WHERE id=%s", (material_id,))
 
     def already_out(self, document_id: int) -> dict[int, Decimal]:
         """Por producto, lo que las órdenes de un pedido ya sacaron de sus líneas de venta."""
-        return {r["product_id"]: r["q"] for r in self._run(
+        return {r["product_id"]: r["q"] for r in self._all(
             "SELECT m.product_id, SUM(m.from_line) AS q FROM work_order_materials m JOIN work_orders w"
             " ON w.id=m.work_order_id WHERE w.sales_document_id=%s AND m.returned=0 GROUP BY m.product_id"
             " HAVING q>0", (document_id,))}
@@ -139,7 +124,7 @@ class WorkOrdersRepository:
         """Trabajos entregados en el periodo y, si se pide, los que siguen en el taller.
 
         Si la línea vende un producto, cuenta también el coste de lo que sale al facturar y no se gastó en la orden."""
-        rows = self._run(
+        rows = self._all(
             "SELECT w.id, w.status, w.delivered_on, l.line_subtotal, l.description, c.name AS customer, k.name AS kind,"
             " d.full_number, d.status AS order_status, d.subtotal,"
             " EXISTS (SELECT 1 FROM estimate_components e WHERE e.item_id=l.estimate_id) AS planned,"
@@ -160,6 +145,6 @@ class WorkOrdersRepository:
             " WHERE (w.status='entregada' AND w.delivered_on BETWEEN %s AND %s) OR (%s AND w.status='abierta')"
             " ORDER BY w.delivered_on IS NULL, w.delivered_on, w.id", (date_from, date_to, include_open))
         return [JobProfit(r["line_subtotal"], (r["material"] or Decimal(0)) + r["sold_cost"], int(r["minutes"]),
-                          f"OT{r['id']:04d}", r["customer"], r["description"], r["kind"] or OTHER, r["delivered_on"],
+                          WorkOrder.code_of(r["id"]), r["customer"], r["description"], r["kind"] or OTHER, r["delivered_on"],
                           r["full_number"], r["subtotal"], r["invoiced"] if r["order_status"] == "facturado" else None,
                           bool(r["planned"]), r["material"] is not None) for r in rows]

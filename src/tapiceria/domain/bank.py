@@ -12,8 +12,8 @@ from decimal import Decimal, InvalidOperation
 
 from ..core.errors import ValidationError
 from .accounting import OpenItem, Payment
+from .tax import ZERO
 
-ZERO = Decimal("0.00")
 PENDING, MATCHED, POSTED, DISCARDED = "pendiente", "conciliado", "anotado", "descartado"
 STATUS_LABELS = {PENDING: "Pendiente", MATCHED: "Conciliado", POSTED: "Anotado en cuenta", DISCARDED: "Descartado"}
 NEAR_DAYS = 7                # diferencia de fechas con la que un cobro o pago del mismo importe se propone

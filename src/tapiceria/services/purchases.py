@@ -8,8 +8,7 @@ al proveedor. Si algo falla, no queda nada a medias.
 from __future__ import annotations
 
 from dataclasses import replace
-from datetime import date
-from decimal import Decimal
+from datetime import date, timedelta
 from typing import Callable
 
 from ..core import permissions
@@ -19,7 +18,6 @@ from ..domain.changes import diff
 from ..domain.purchases import (SERIES, GoodsReceipt, PurchaseOrder, SupplierPrice, clean_order,
                                 received_value)
 from ..domain.stock import parse_quantity
-from ..repositories.sales import add_days
 from .inventory import apply_movement
 
 
@@ -156,7 +154,7 @@ class PurchasesService:
                 received[ln.id] += q
             complete = all(received[ln.id] >= ln.quantity for ln in order.lines)
             supplier = uow.suppliers.get(order.supplier_id)
-            due = add_days(self._today(), supplier.payment_terms_days) if supplier else None
+            due = self._today() + timedelta(days=supplier.payment_terms_days) if supplier else None
             uow.purchases.set_received(order_id, "recibido" if complete else "parcial",
                                        received_value(order.lines, received), due)
             uow.audit.log(actor.id, "compra_recepcion", "purchase_orders", order_id,

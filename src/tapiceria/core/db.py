@@ -1,11 +1,47 @@
 """Conexión a MariaDB y Unit of Work (una transacción atómica por caso de uso)."""
 from __future__ import annotations
 
+from functools import partial
+
 import pymysql
 from pymysql.cursors import DictCursor
 
+from ..repositories.attachments import AttachmentsRepository
+from ..repositories.audit import AuditRepository
+from ..repositories.backups import BackupsRepository
+from ..repositories.bank import BankRepository
+from ..repositories.billing import BillingRepository
+from ..repositories.company import CompanyRepository
+from ..repositories.estimates import EstimatesRepository
+from ..repositories.expenses import ExpensesRepository
+from ..repositories.furniture import FurnitureRepository
+from ..repositories.ledger import LedgerRepository
+from ..repositories.parties import PartiesRepository
+from ..repositories.payments import PaymentsRepository
+from ..repositories.products import CategoriesRepository, ProductsRepository
+from ..repositories.purchases import PurchasesRepository
+from ..repositories.rolls import RollsRepository
+from ..repositories.sales import SalesRepository, SeriesRepository
+from ..repositories.stock import SettingsRepository, StockRepository
+from ..repositories.users import UsersRepository
+from ..repositories.work_orders import WorkOrdersRepository
+
 from .config import DbConfig
 from .errors import AppError
+
+
+_REPOSITORIES = {
+    "users": UsersRepository,
+    "customers": partial(PartiesRepository, table="customers"),
+    "suppliers": partial(PartiesRepository, table="suppliers"),
+    "products": ProductsRepository, "categories": CategoriesRepository, "stock": StockRepository,
+    "rolls": RollsRepository, "furniture": FurnitureRepository, "work": WorkOrdersRepository,
+    "settings": SettingsRepository, "company": CompanyRepository, "sales": SalesRepository,
+    "estimates": EstimatesRepository, "series": SeriesRepository, "purchases": PurchasesRepository,
+    "expenses": ExpensesRepository, "attachments": AttachmentsRepository, "bank": BankRepository,
+    "ledger": LedgerRepository, "payments": PaymentsRepository, "billing": BillingRepository,
+    "backups": BackupsRepository, "audit": AuditRepository,
+}
 
 
 class Database:
@@ -44,51 +80,9 @@ class UnitOfWork:
         self.conn = None
 
     def __enter__(self) -> "UnitOfWork":
-        # Importación diferida para evitar ciclos entre capas.
-        from ..repositories.attachments import AttachmentsRepository
-        from ..repositories.audit import AuditRepository
-        from ..repositories.billing import BillingRepository
-        from ..repositories.backups import BackupsRepository
-        from ..repositories.company import CompanyRepository
-        from ..repositories.estimates import EstimatesRepository
-        from ..repositories.expenses import ExpensesRepository
-        from ..repositories.furniture import FurnitureRepository
-        from ..repositories.parties import PartiesRepository
-        from ..repositories.payments import PaymentsRepository
-        from ..repositories.products import CategoriesRepository, ProductsRepository
-        from ..repositories.purchases import PurchasesRepository
-        from ..repositories.rolls import RollsRepository
-        from ..repositories.sales import SalesRepository, SeriesRepository
-        from ..repositories.stock import SettingsRepository, StockRepository
-        from ..repositories.bank import BankRepository
-        from ..repositories.ledger import LedgerRepository
-        from ..repositories.users import UsersRepository
-        from ..repositories.work_orders import WorkOrdersRepository
-
         self.conn = self._database.connect()
-        self.users = UsersRepository(self.conn)
-        self.customers = PartiesRepository(self.conn, "customers")
-        self.suppliers = PartiesRepository(self.conn, "suppliers")
-        self.products = ProductsRepository(self.conn)
-        self.categories = CategoriesRepository(self.conn)
-        self.stock = StockRepository(self.conn)
-        self.rolls = RollsRepository(self.conn)
-        self.furniture = FurnitureRepository(self.conn)
-        self.work = WorkOrdersRepository(self.conn)
-        self.settings = SettingsRepository(self.conn)
-        self.company = CompanyRepository(self.conn)
-        self.sales = SalesRepository(self.conn)
-        self.estimates = EstimatesRepository(self.conn)
-        self.series = SeriesRepository(self.conn)
-        self.purchases = PurchasesRepository(self.conn)
-        self.expenses = ExpensesRepository(self.conn)
-        self.attachments = AttachmentsRepository(self.conn)
-        self.bank = BankRepository(self.conn)
-        self.ledger = LedgerRepository(self.conn)
-        self.payments = PaymentsRepository(self.conn)
-        self.billing = BillingRepository(self.conn)
-        self.backups = BackupsRepository(self.conn)
-        self.audit = AuditRepository(self.conn)
+        for name, repository in _REPOSITORIES.items():
+            setattr(self, name, repository(self.conn))
         return self
 
     def __exit__(self, exc_type, exc, tb) -> bool:

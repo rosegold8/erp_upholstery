@@ -8,7 +8,6 @@
 from __future__ import annotations
 
 from datetime import date, timedelta
-from decimal import Decimal
 from typing import Callable
 
 from ..core import permissions
@@ -22,8 +21,8 @@ from ..domain.ledger import (MANUAL, Account, JournalEntry, clean_account, clean
                              next_closing_limit, payment_entry, trial_balance)
 from ..domain.reports import Column, Report
 from .company import get_company
+from ..domain.tax import ZERO
 
-ZERO = Decimal("0.00")
 _START = date(1900, 1, 1)
 
 

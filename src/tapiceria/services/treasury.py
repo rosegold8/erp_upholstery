@@ -27,9 +27,9 @@ from ..domain.reports import Column, Report
 from .accounting import collect, pay
 from .company import get_company
 from .ledger import ensure_open, insert_manual
+from ..domain.tax import ZERO
 
 MAX_FILE = 10 * 1024 * 1024
-ZERO = Decimal("0.00")
 
 
 def read_statement(data: bytes) -> Statement:

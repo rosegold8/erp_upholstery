@@ -13,8 +13,8 @@ from decimal import Decimal
 from ..core.errors import ValidationError
 from .accounting import Payment, parse_amount
 from .expenses import ExpenseLine, FixedAsset, SupplierInvoice
+from .tax import ZERO
 
-ZERO = Decimal("0.00")
 CUSTOMERS, SUPPLIERS, ADVANCES = "430", "400", "438"
 VAT_OUT, VAT_IN, WITHHELD = "477", "472", "4751"
 CASH, BANK = "570", "572"

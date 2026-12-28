@@ -1,7 +1,6 @@
 """Compras: pedidos a proveedores, recepción de mercancía y factura del proveedor."""
 from __future__ import annotations
 
-from datetime import date
 from decimal import Decimal
 
 from PySide6.QtCore import QDate, Qt

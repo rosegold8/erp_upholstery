@@ -18,7 +18,7 @@ from ..core.errors import AppError
 from ..core.models import User
 from ..domain.accounting import METHOD_LABELS, METHODS
 from ..domain.expenses import KIND_LABELS, ExpenseCategory, ExpenseLine, SupplierInvoice, clean_expense_line
-from ..domain.tax import HUNDRED, compute_totals, round2
+from ..domain.tax import compute_totals, percent
 from ..reports.document_pdf import money
 from ..services.expenses import ExpensesService
 from ..services.parties import PartiesService
@@ -145,7 +145,7 @@ class ExpenseLineDialog(QDialog):
             self.expense_pct.setValue(float(c.expense_pct))
 
     def _suggest_vat(self) -> None:
-        self.vat.setValue(float(round2(_dec(self.base) * self.rate.currentData() / HUNDRED)))
+        self.vat.setValue(float(percent(_dec(self.base), self.rate.currentData())))
 
     def value(self) -> ExpenseLine:
         asset = self.asset.isChecked()
@@ -287,7 +287,7 @@ class ExpenseDialog(QDialog):
              f"{ln.vat_pct:.0f} % / {ln.expense_pct:.0f} %",
              f"{ln.asset_pct:.2f} % al año".replace(".", ",") if ln.is_asset else "") for ln in self.lines], (2, 3, 4))
         t = compute_totals(self.lines)
-        held = round2(t.subtotal * _dec(self.withholding) / HUNDRED)
+        held = percent(t.subtotal, _dec(self.withholding))
         self.totals.setText(f"Base {money(t.subtotal)}   IVA {money(t.vat_total)}   TOTAL {money(t.total)}"
                             + (f"   Retención {money(held)}   A PAGAR {money(t.total - held)}" if held else ""))
 
