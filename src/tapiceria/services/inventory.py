@@ -9,12 +9,7 @@ from dataclasses import replace
 from datetime import date
 from decimal import ROUND_HALF_UP, Decimal
 
-from ..core.errors import (
-    ConflictError,
-    NotFoundError,
-    ReservedStockError,
-    ValidationError,
-)
+from ..core.errors import ConflictError, NotFoundError, ReservedStockError, ValidationError
 from ..core.models import User
 from ..domain.changes import diff
 from ..domain.product import Product
@@ -31,12 +26,7 @@ from ..domain.rolls import (
     order_needs,
     pick_lots,
 )
-from ..domain.stock import (
-    StockMovement,
-    check_resulting_stock,
-    movement_delta,
-    parse_quantity,
-)
+from ..domain.stock import StockMovement, check_resulting_stock, movement_delta, parse_quantity
 from .base import Service
 
 

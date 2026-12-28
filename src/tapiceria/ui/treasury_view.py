@@ -29,13 +29,7 @@ from ..core import permissions
 from ..core.errors import AppError
 from ..core.models import User
 from ..domain.accounting import METHOD_LABELS, METHODS
-from ..domain.bank import (
-    PENDING,
-    STATUS_LABELS,
-    BankAccount,
-    BankTransaction,
-    Candidate,
-)
+from ..domain.bank import PENDING, STATUS_LABELS, BankAccount, BankTransaction, Candidate
 from ..domain.reports import Report, money
 from ..services.treasury import TreasuryService
 from .widgets import button, export_report, fill, note, row_of, show_report, table
@@ -171,11 +165,11 @@ class TreasuryView(QWidget):
         self.table.resizeColumnsToContents()
         self.table.setColumnWidth(1, 420)
         self.table.clearSelection()
-        self.table.blockSignals(False)
         if self._rows:
             # el mismo movimiento o, si ya no está en la lista, el que ocupa su lugar
             same = next((i for i, t in enumerate(self._rows) if current and t.id == current.id), None)
             self.table.selectRow(same if same is not None else min(max(position, 0), len(self._rows) - 1))
+        self.table.blockSignals(False)                  # así las propuestas se buscan una sola vez
         self._load_options()
 
     def _selected(self) -> BankTransaction | None:

@@ -29,16 +29,7 @@ from ..domain.books import BOOKS
 from ..domain.ledger import Account, JournalEntry, JournalLine
 from ..domain.reports import Report, money
 from ..services.ledger import LedgerService
-from .widgets import (
-    button,
-    date_edit,
-    export_report,
-    fill,
-    note,
-    row_of,
-    show_report,
-    table,
-)
+from .widgets import button, date_edit, export_report, fill, note, row_of, show_report, table
 
 TITLE = "Libros contables"
 VIEWS = {"trial": "Balance de sumas y saldos", "result": "Resultado: ingresos y gastos", "journal": "Libro diario",

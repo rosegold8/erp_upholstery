@@ -12,14 +12,7 @@ from ..core import permissions
 from ..core.errors import ValidationError
 from ..core.models import User
 from ..domain.profit import add_up, by_kind, warnings
-from ..domain.reports import (
-    AGING_BUCKETS,
-    Column,
-    Report,
-    aging_bucket,
-    fmt_money,
-    month_label,
-)
+from ..domain.reports import AGING_BUCKETS, Column, Report, aging_bucket, fmt_money, month_label
 from .base import Service
 
 PROFIT_GROUP_BY = ("trabajo", "tipo")

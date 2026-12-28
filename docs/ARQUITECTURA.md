@@ -157,11 +157,8 @@ get_company(uow) -> Company                              # nombre fiscal, NIF, d
 freeze_parties(uow, document_id, issuer, customer)       # al emitir: copia emisor y cliente
 append_billing_record(uow, doc, issuer, kind, now) -> str    # kind: alta | anulacion; devuelve la huella
 rectify(actor, invoice_id, reason, quantities, restock) -> int   # quantities: {id de línea: cantidad}; None = todo
-issue_advance(actor, order_id, pct, method) -> SalesDocument     # con method, registra también el cobro
+issue_advance(actor, order_id, pct, method, remember) -> SalesDocument   # method: registra el cobro; remember: fija el %
 for_pdf(actor, doc_id) -> (SalesDocument, cabecera)      # lo emitido, con sus datos fijos
-
-# Gastos
-vat_deductible(uow, date_from, date_to) -> list[(tipo, base, cuota)]
 
 # Contabilidad
 collect(uow, actor, payment, today) -> int               # cobro; pay(...) para un pago
@@ -187,7 +184,6 @@ uow.work.already_out(order_id) -> {producto: cantidad}       # lo que la factura
 # Tapicería: cálculo puro
 store_estimates(uow, lines, current) -> list[DocLine]     # al guardar un borrador
 fabric_length(pieces, usable_width, pattern_repeat) -> Decimal   # metros
-foam_cost(length, width, thickness, density, price_per_kg) -> Decimal
 price_from_margin(cost, margin_pct) -> Decimal
 ```
 

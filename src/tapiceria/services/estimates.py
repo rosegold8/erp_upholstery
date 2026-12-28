@@ -12,14 +12,7 @@ from ..core import permissions
 from ..core.errors import ConflictError, NotFoundError, ValidationError
 from ..core.models import User
 from ..domain.changes import diff
-from ..domain.estimates import (
-    Estimate,
-    PieceType,
-    clean_estimate,
-    clean_margin,
-    clean_piece_type,
-    whole,
-)
+from ..domain.estimates import Estimate, PieceType, clean_estimate, clean_margin, clean_piece_type, whole
 from ..domain.sales import DocLine
 from .base import Service
 

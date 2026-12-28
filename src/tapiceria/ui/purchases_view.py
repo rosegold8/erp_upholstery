@@ -30,12 +30,7 @@ from PySide6.QtWidgets import (
 from ..core import permissions
 from ..core.errors import AppError
 from ..core.models import User
-from ..domain.purchases import (
-    STATUS_LABELS,
-    PurchaseLine,
-    PurchaseOrder,
-    clean_purchase_line,
-)
+from ..domain.purchases import STATUS_LABELS, PurchaseLine, PurchaseOrder, clean_purchase_line
 from ..domain.reports import money, qty
 from ..domain.tax import compute_totals
 from ..services.catalog import CatalogService

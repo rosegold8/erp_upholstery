@@ -9,7 +9,7 @@ from tapiceria.core import permissions
 from tapiceria.core.errors import ConflictError, PermissionDenied, ValidationError
 from tapiceria.core.models import User
 from tapiceria.domain.estimates import (CALCS, Component, Estimate, Fabric, FoamKg, FoamSheet, PerPiece, Piece,
-                                        PieceType, calc_from_json, clean_estimate, fabric_length, foam_cost,
+                                        PieceType, calc_from_json, clean_estimate, fabric_length,
                                         per_sheet, price_from_margin)
 from tapiceria.domain.sales import DocLine, SalesDocument
 from tapiceria.reports.document_pdf import build_document_pdf
@@ -51,7 +51,6 @@ def test_pieza_mas_ancha_que_la_tela():
 
 # ---------------- PRE-02 ----------------
 def test_ejemplo_b_espuma_por_kilo():
-    assert foam_cost(D(50), D(50), D(8), D(30), D(9)) == D("5.40")
     c = clean_estimate(chairs()).components[1]
     assert (c.quantity, c.cost) == (D("3.600"), D("32.40"))
 

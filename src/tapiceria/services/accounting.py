@@ -13,14 +13,7 @@ from datetime import date
 from ..core import permissions
 from ..core.errors import ConflictError, NotFoundError, ValidationError
 from ..core.models import User
-from ..domain.accounting import (
-    BalanceRow,
-    OpenItem,
-    Payment,
-    StatementLine,
-    build_statement,
-    clean_payment,
-)
+from ..domain.accounting import BalanceRow, OpenItem, Payment, StatementLine, build_statement, clean_payment
 from ..domain.reports import money
 from ..domain.tax import compute_totals
 from .base import Service

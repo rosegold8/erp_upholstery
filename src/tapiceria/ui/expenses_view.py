@@ -30,29 +30,12 @@ from ..core import permissions
 from ..core.errors import AppError
 from ..core.models import User
 from ..domain.accounting import METHOD_LABELS, METHODS
-from ..domain.expenses import (
-    KIND_LABELS,
-    ExpenseCategory,
-    ExpenseLine,
-    SupplierInvoice,
-    clean_expense_line,
-)
+from ..domain.expenses import KIND_LABELS, ExpenseCategory, ExpenseLine, SupplierInvoice, clean_expense_line
 from ..domain.reports import money
 from ..domain.tax import compute_totals, percent
 from ..services.expenses import ExpensesService
 from ..services.parties import PartiesService
-from .widgets import (
-    VatCombo,
-    attempt,
-    date_edit,
-    dec,
-    dialog_buttons,
-    fill,
-    guarded,
-    save_loop,
-    spin,
-    table,
-)
+from .widgets import VatCombo, attempt, date_edit, dec, dialog_buttons, fill, guarded, save_loop, spin, table
 
 TITLE = "Gastos"
 GREY_ROW = QColor("#777777")

@@ -14,14 +14,7 @@ from ..core import permissions
 from ..core.errors import ConflictError, NotFoundError, ValidationError
 from ..core.models import User
 from ..domain.changes import diff
-from ..domain.purchases import (
-    SERIES,
-    GoodsReceipt,
-    PurchaseOrder,
-    SupplierPrice,
-    clean_order,
-    received_value,
-)
+from ..domain.purchases import SERIES, GoodsReceipt, PurchaseOrder, SupplierPrice, clean_order, received_value
 from ..domain.stock import parse_quantity
 from .base import Service
 from .inventory import apply_movement

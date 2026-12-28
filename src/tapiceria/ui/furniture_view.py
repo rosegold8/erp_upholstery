@@ -33,17 +33,7 @@ from ..domain.furniture import STAGES, Furniture
 from ..domain.reports import money
 from ..domain.sales import LABELS, STATUS_LABELS
 from ..services.furniture import FurnitureService
-from .widgets import (
-    attempt,
-    button,
-    buttons,
-    fill,
-    guarded,
-    note,
-    row_of,
-    save_loop,
-    table,
-)
+from .widgets import attempt, button, buttons, fill, guarded, note, row_of, save_loop, table
 
 TITLE = "Muebles"
 

@@ -12,12 +12,7 @@ from decimal import Decimal
 from typing import Callable
 
 from ..core import permissions
-from ..core.errors import (
-    ConflictError,
-    NotFoundError,
-    PermissionDenied,
-    ValidationError,
-)
+from ..core.errors import ConflictError, NotFoundError, PermissionDenied, ValidationError
 from ..core.models import User
 from ..domain.changes import diff
 from ..domain.estimates import Component

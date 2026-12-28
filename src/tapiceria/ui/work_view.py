@@ -36,20 +36,7 @@ from ..domain.rolls import Lot, metres
 from ..domain.work import ORDER, STAGES, STATUS_LABELS, WorkOrder, hours
 from ..services.work_orders import WorkDetail, WorkOrdersService
 from .rolls_view import CutDialog, run_confirming
-from .widgets import (
-    attempt,
-    button,
-    buttons,
-    date_edit,
-    dec,
-    fill,
-    guarded,
-    note,
-    row_of,
-    save_loop,
-    spin,
-    table,
-)
+from .widgets import attempt, button, buttons, date_edit, dec, fill, guarded, note, row_of, save_loop, spin, table
 
 TITLE = "Órdenes de trabajo"
 LATE = QColor("#ffe0e0")

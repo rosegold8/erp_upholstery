@@ -36,15 +36,7 @@ from ..core.errors import AppError
 from ..core.models import User
 from ..domain.accounting import METHOD_LABELS
 from ..domain.reports import money, qty
-from ..domain.sales import (
-    DOC_TYPES,
-    LABELS,
-    STATUS_LABELS,
-    DocLine,
-    SalesDocument,
-    advance_lines,
-    clean_line,
-)
+from ..domain.sales import DOC_TYPES, LABELS, STATUS_LABELS, DocLine, SalesDocument, advance_lines, clean_line
 from ..domain.tax import compute_totals
 from ..reports.document_pdf import build_document_pdf
 from ..services.billing import BillingService

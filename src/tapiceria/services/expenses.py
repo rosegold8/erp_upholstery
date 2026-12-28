@@ -18,14 +18,7 @@ from ..core.models import User
 from ..domain.accounting import Payment, clean_payment
 from ..domain.attachments import Attachment
 from ..domain.changes import diff
-from ..domain.expenses import (
-    ExpenseCategory,
-    ExpenseLine,
-    SupplierInvoice,
-    clean_category,
-    clean_expense,
-    number_key,
-)
+from ..domain.expenses import ExpenseCategory, ExpenseLine, SupplierInvoice, clean_category, clean_expense, number_key
 from ..domain.ledger import Account
 from ..domain.purchases import PurchaseOrder
 from ..domain.tax import compute_totals, line_amounts, percent

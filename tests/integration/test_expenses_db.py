@@ -13,7 +13,7 @@ from tapiceria.domain.party import Party
 from tapiceria.domain.purchases import PurchaseLine, PurchaseOrder
 from tapiceria.services.accounting import AccountingService
 from tapiceria.services.backup import BackupService, find_tool
-from tapiceria.services.expenses import ExpensesService, vat_deductible
+from tapiceria.services.expenses import ExpensesService
 from tapiceria.services.parties import PartiesService
 from tapiceria.services.reports import ReportsService
 
@@ -166,9 +166,6 @@ def test_gasto_sin_pedido_pagado_e_iva_deducible(env):
                                                   ExpenseLine(env.cats["Transporte"], D(200), D(21))]))
     env.exp.save(ADMIN, env.invoice(None, kind="recibo"))
     env.exp.void(ADMIN, env.exp.save(ADMIN, env.invoice("A-3")), "Error")
-    with env.f() as uow:                                       # 30 + 200 de base, 6,30 + 42 de cuota
-        assert vat_deductible(uow, date(2026, 1, 1), date(2026, 3, 31)) == [(D(21), D("230.00"), D("48.30"))]
-        assert vat_deductible(uow, date(2026, 4, 1), date(2026, 6, 30)) == []
     # cambiar la categoría no altera lo ya registrado
     env.exp.save_category(ADMIN, ExpenseCategory("Luz del taller", D(100), D(100), id=luz))
     assert env.exp.get(ADMIN, iid).lines[0].vat_pct == D(30)

@@ -43,19 +43,7 @@ from ..domain.estimates import (
 from ..domain.reports import money, qty
 from ..domain.sales import DocLine
 from ..services.estimates import EstimateDefaults, EstimatesService, line_from_estimate
-from .widgets import (
-    VatCombo,
-    button,
-    buttons,
-    cm,
-    dec,
-    fill,
-    guarded,
-    note,
-    row_of,
-    spin,
-    table,
-)
+from .widgets import VatCombo, button, buttons, cm, dec, fill, guarded, note, row_of, spin, table
 
 
 def count(value: int = 1) -> QSpinBox:
