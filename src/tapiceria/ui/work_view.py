@@ -36,7 +36,20 @@ from ..domain.rolls import Lot, metres
 from ..domain.work import ORDER, STAGES, STATUS_LABELS, WorkOrder, hours
 from ..services.work_orders import WorkDetail, WorkOrdersService
 from .rolls_view import CutDialog, run_confirming
-from .widgets import button, buttons, date_edit, dec, fill, note, row_of, spin, table
+from .widgets import (
+    attempt,
+    button,
+    buttons,
+    date_edit,
+    dec,
+    fill,
+    guarded,
+    note,
+    row_of,
+    save_loop,
+    spin,
+    table,
+)
 
 TITLE = "Órdenes de trabajo"
 LATE = QColor("#ffe0e0")
@@ -253,12 +266,9 @@ class WorkDialog(QDialog):
         self._reload()
         return ok
 
+    @guarded(TITLE)
     def _reload(self) -> None:
-        try:
-            self._d = self._svc.detail(self._actor, self._d.order.id)
-        except AppError as exc:
-            QMessageBox.warning(self, TITLE, str(exc))
-            return
+        self._d = self._svc.detail(self._actor, self._d.order.id)
         self.show_detail()
 
     def _reason(self, title: str, label: str) -> str | None:
@@ -319,13 +329,10 @@ class WorkDialog(QDialog):
                 break
 
     # ---------- material ----------
+    @guarded(TITLE)
     def use(self) -> None:
         w = self._d.order
-        try:
-            dlg = MaterialDialog(*self._svc.stock_options(self._actor), self._d.planned, self)
-        except AppError as exc:
-            QMessageBox.warning(self, TITLE, str(exc))
-            return
+        dlg = MaterialDialog(*self._svc.stock_options(self._actor), self._d.planned, self)
         while dlg.exec() == QDialog.DialogCode.Accepted and dlg.value():
             p, lot = dlg.value()
             if lot:
@@ -421,23 +428,20 @@ class WorkView(QWidget):
         super().showEvent(event)
         self.refresh()                                   # los pedidos emitidos mientras tanto
 
+    @guarded(TITLE)
     def refresh(self) -> None:
         status = self.status.currentData()
         self.late.setEnabled(status == "abierta")
         self.pages.setCurrentIndex(0 if status == "abierta" else 1)
-        try:
-            mine = self._svc.running(self._actor)
-            if status == "abierta":
-                self._show_board(self._svc.board(self._actor, self.search.text(), self.late.isChecked()))
-            else:
-                self._closed = self._svc.search(self._actor, self.search.text(), status)
-                fill(self.table, [(w.code, w.customer_name, w.description, w.order_number,
-                                   f"{w.promised_on:%d/%m/%Y}" if w.promised_on else "",
-                                   f"{w.delivered_on:%d/%m/%Y}" if w.delivered_on else "", hours(w.minutes))
-                                  for w in self._closed])
-        except AppError as exc:
-            QMessageBox.warning(self, TITLE, str(exc))
-            return
+        mine = self._svc.running(self._actor)
+        if status == "abierta":
+            self._show_board(self._svc.board(self._actor, self.search.text(), self.late.isChecked()))
+        else:
+            self._closed = self._svc.search(self._actor, self.search.text(), status)
+            fill(self.table, [(w.code, w.customer_name, w.description, w.order_number,
+                               f"{w.promised_on:%d/%m/%Y}" if w.promised_on else "",
+                               f"{w.delivered_on:%d/%m/%Y}" if w.delivered_on else "", hours(w.minutes))
+                              for w in self._closed])
         self.timer.setVisible(mine is not None)
         self.stop_b.setVisible(mine is not None)
         if mine:
@@ -463,23 +467,11 @@ class WorkView(QWidget):
                 view.addItem(item)
 
     def stop(self) -> None:
-        try:
-            self._svc.stop_timer(self._actor)
-        except AppError as exc:
-            QMessageBox.warning(self, TITLE, str(exc))
+        attempt(self, TITLE, lambda: self._svc.stop_timer(self._actor))
         self.refresh()
 
+    @guarded(TITLE)
     def show_order(self, order_id: int) -> None:
-        try:
-            dlg = WorkDialog(self._svc, self._actor, self._svc.detail(self._actor, order_id), self)
-        except AppError as exc:
-            QMessageBox.warning(self, TITLE, str(exc))
-            return
-        while dlg.exec() == QDialog.DialogCode.Accepted:
-            try:
-                dlg.save()
-            except AppError as exc:
-                QMessageBox.warning(self, TITLE, str(exc))
-                continue
-            break
+        dlg = WorkDialog(self._svc, self._actor, self._svc.detail(self._actor, order_id), self)
+        save_loop(self, dlg, TITLE, lambda: dlg.save())
         self.refresh()

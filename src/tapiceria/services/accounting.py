@@ -9,7 +9,6 @@ from __future__ import annotations
 
 from dataclasses import replace
 from datetime import date
-from decimal import Decimal
 
 from ..core import permissions
 from ..core.errors import ConflictError, NotFoundError, ValidationError
@@ -22,13 +21,10 @@ from ..domain.accounting import (
     build_statement,
     clean_payment,
 )
+from ..domain.reports import money
 from ..domain.tax import compute_totals
 from .base import Service
 from .ledger import ensure_open
-
-
-def _eur(d: Decimal) -> str:
-    return f"{d:,.2f}".replace(",", "X").replace(".", ",").replace("X", ".") + " €"
 
 
 def collect(uow, actor: User, p: Payment, today: date) -> int:
@@ -51,11 +47,11 @@ def collect(uow, actor: User, p: Payment, today: date) -> int:
         pending = doc.total - credited - uow.payments.paid_for_document(doc.id)
         if p.amount > pending:
             raise ConflictError(
-                f"El cobro ({_eur(p.amount)}) supera el pendiente de la factura "
-                f"{doc.full_number} ({_eur(pending)}).")
+                f"El cobro ({money(p.amount)}) supera el pendiente de la factura "
+                f"{doc.full_number} ({money(pending)}).")
     pid = uow.payments.insert(p)
     uow.audit.log(actor.id, "cobro", "payments", pid,
-                  f"{_eur(p.amount)} cliente={p.customer_id} factura={p.sales_document_id}")
+                  f"{money(p.amount)} cliente={p.customer_id} factura={p.sales_document_id}")
     return pid
 
 
@@ -75,8 +71,8 @@ def pay(uow, actor: User, p: Payment, today: date) -> int:
         if inv.voided:
             raise ConflictError("La factura está anulada: no se puede pagar.")
         if p.amount > inv.pending:
-            raise ConflictError(f"El pago ({_eur(p.amount)}) supera lo pendiente de la factura "
-                                f"{inv.display_number} ({_eur(inv.pending)}).")
+            raise ConflictError(f"El pago ({money(p.amount)}) supera lo pendiente de la factura "
+                                f"{inv.display_number} ({money(inv.pending)}).")
     if p.purchase_order_id is not None:
         order = uow.purchases.get(p.purchase_order_id, for_update=True)
         if order is None or order.supplier_id != p.supplier_id:
@@ -91,11 +87,11 @@ def pay(uow, actor: User, p: Payment, today: date) -> int:
         pending = order.received_total - uow.payments.paid_for_order(order.id)
         if p.amount > pending:
             raise ConflictError(
-                f"El pago ({_eur(p.amount)}) supera lo pendiente del pedido "
-                f"{order.number} ({_eur(pending)}).")
+                f"El pago ({money(p.amount)}) supera lo pendiente del pedido "
+                f"{order.number} ({money(pending)}).")
     pid = uow.payments.insert(p)
     uow.audit.log(actor.id, "pago", "payments", pid,
-                  f"{_eur(p.amount)} proveedor={p.supplier_id} pedido={p.purchase_order_id}"
+                  f"{money(p.amount)} proveedor={p.supplier_id} pedido={p.purchase_order_id}"
                   f" factura={p.supplier_invoice_id}")
     return pid
 

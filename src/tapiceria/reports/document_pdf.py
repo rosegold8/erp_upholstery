@@ -28,6 +28,7 @@ from reportlab.platypus import (
     Table,
 )
 
+from ..domain.reports import money, qty
 from ..domain.sales import FISCAL_TYPES, SalesDocument
 from ..domain.tax import compute_totals
 
@@ -42,14 +43,6 @@ QR_SIDE = 35 * mm       # hueco centrado para el código QR de Veri*Factu, bajo 
 SIDE = 62 * mm          # ancho de los datos del destinatario: no invaden el hueco del QR
 FOOTER = 21 * mm
 COLUMNS = (74 * mm, 23 * mm, 26 * mm, 16 * mm, 30 * mm)
-
-
-def money(d) -> str:
-    return f"{d:,.2f}".replace(",", "X").replace(".", ",").replace("X", ".") + " €"
-
-
-def qty(d) -> str:
-    return (f"{d:.3f}".rstrip("0").rstrip(".") or "0").replace(".", ",")
 
 
 def _register_fonts() -> None:

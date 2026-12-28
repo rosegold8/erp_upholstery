@@ -27,11 +27,18 @@ from ..core.errors import AppError
 from ..core.models import User
 from ..domain.books import BOOKS
 from ..domain.ledger import Account, JournalEntry, JournalLine
-from ..domain.reports import Report
-from ..reports.document_pdf import money
+from ..domain.reports import Report, money
 from ..services.ledger import LedgerService
-from .accounting_view import fill, make_table
-from .widgets import button, date_edit, export_report, note, row_of, show_report
+from .widgets import (
+    button,
+    date_edit,
+    export_report,
+    fill,
+    note,
+    row_of,
+    show_report,
+    table,
+)
 
 TITLE = "Libros contables"
 VIEWS = {"trial": "Balance de sumas y saldos", "result": "Resultado: ingresos y gastos", "journal": "Libro diario",
@@ -157,7 +164,7 @@ class LedgerView(QWidget):
         self.account.setMinimumWidth(260)
         self.title, self.subtitle, self.summary = QLabel(), QLabel(), note("")
         self.title.setStyleSheet("font-size:14pt; font-weight:bold;")
-        self.table = make_table(())
+        self.table = table(())
         self.table.setAlternatingRowColors(True)
         page = QWidget()
         lay = QVBoxLayout(page)
@@ -186,7 +193,7 @@ class LedgerView(QWidget):
         self.account.setCurrentIndex(max(self.account.findData(old or "572"), 0))
         self.account.blockSignals(False)
         self.account.setVisible(self.what.currentData() == "ledger")
-        fill(self.acc_table, [(a.code, a.name, "Sí" if a.active else "No") for a in self._accounts])
+        fill(self.acc_table, [(a.code, a.name, "Sí" if a.active else "No") for a in self._accounts], resize=False)
         self.acc_table.resizeColumnsToContents()
 
     def calculate(self) -> None:
@@ -213,7 +220,7 @@ class LedgerView(QWidget):
 
     # ---------- asientos manuales ----------
     def _manual_tab(self) -> QWidget:
-        self.manual_table = make_table(("Fecha", "Concepto", "Importe", "Cuentas", "Estado"))
+        self.manual_table = table(("Fecha", "Concepto", "Importe", "Cuentas", "Estado"))
         page = QWidget()
         lay = QVBoxLayout(page)
         lay.addWidget(note("Las ventas, los gastos, los cobros, los pagos y la amortización se anotan solos. Aquí va lo "
@@ -228,7 +235,7 @@ class LedgerView(QWidget):
         fill(self.manual_table, [
             (f"{e.entry_date:%d/%m/%Y}", e.concept, money(e.total),
              ", ".join(f"{ln.account} al {'debe' if ln.debit else 'haber'}" for ln in e.lines),
-             "Periodo cerrado" if e.period_id else "") for e in self._manual])
+             "Periodo cerrado" if e.period_id else "") for e in self._manual], resize=False)
         self.manual_table.resizeColumnsToContents()
 
     def new_entry(self) -> None:
@@ -286,7 +293,7 @@ class LedgerView(QWidget):
 
     # ---------- plan de cuentas ----------
     def _accounts_tab(self) -> QWidget:
-        self.acc_table = make_table(("Cuenta", "Nombre", "En uso"))
+        self.acc_table = table(("Cuenta", "Nombre", "En uso"))
         self.acc_table.currentCellChanged.connect(self._select_account)
         self.acc_code, self.acc_name, self.acc_active = QLineEdit(), QLineEdit(), QCheckBox("En uso")
         self.acc_active.setChecked(True)

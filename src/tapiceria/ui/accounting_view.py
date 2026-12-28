@@ -7,7 +7,6 @@ from decimal import Decimal
 from PySide6.QtCore import QDate
 from PySide6.QtGui import QColor, QKeySequence, QShortcut
 from PySide6.QtWidgets import (
-    QAbstractItemView,
     QCheckBox,
     QComboBox,
     QDateEdit,
@@ -21,8 +20,6 @@ from PySide6.QtWidgets import (
     QLineEdit,
     QMessageBox,
     QPushButton,
-    QTableWidget,
-    QTableWidgetItem,
     QTabWidget,
     QVBoxLayout,
     QWidget,
@@ -32,30 +29,12 @@ from ..core import permissions
 from ..core.errors import AppError
 from ..core.models import User
 from ..domain.accounting import METHOD_LABELS, METHODS
-from ..reports.document_pdf import money
+from ..domain.reports import money
 from ..services.accounting import AccountingService
+from .widgets import attempt, fill, guarded, table
 
 RED = QColor("#b00020")
 GREY = QColor("#777777")
-
-
-def make_table(columns) -> QTableWidget:
-    t = QTableWidget(0, len(columns))
-    t.setHorizontalHeaderLabels(columns)
-    t.setSelectionBehavior(QAbstractItemView.SelectionBehavior.SelectRows)
-    t.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
-    t.horizontalHeader().setStretchLastSection(True)
-    return t
-
-
-def fill(table: QTableWidget, rows: list[tuple], colors: list | None = None) -> None:
-    table.setRowCount(len(rows))
-    for i, vals in enumerate(rows):
-        for j, v in enumerate(vals):
-            item = QTableWidgetItem(str(v))
-            if colors and colors[i]:
-                item.setForeground(colors[i])
-            table.setItem(i, j, item)
 
 
 class PaymentDialog(QDialog):
@@ -120,12 +99,12 @@ class StatementDialog(QDialog):
         super().__init__(parent)
         self.setWindowTitle(title)
         self.resize(640, 420)
-        table = make_table(("Fecha", "Concepto", "Cargo", "Abono", "Saldo"))
-        fill(table, [(f"{s.when:%d/%m/%Y}", s.concept, money(s.debit) if s.debit else "",
-                      money(s.credit) if s.credit else "", money(s.balance)) for s in lines])
+        grid = table(("Fecha", "Concepto", "Cargo", "Abono", "Saldo"))
+        fill(grid, [(f"{s.when:%d/%m/%Y}", s.concept, money(s.debit) if s.debit else "",
+                      money(s.credit) if s.credit else "", money(s.balance)) for s in lines], resize=False)
         total = lines[-1].balance if lines else Decimal("0")
         lay = QVBoxLayout(self)
-        lay.addWidget(table)
+        lay.addWidget(grid)
         lay.addWidget(QLabel(f"<b>Saldo actual: {money(total)}</b>"))
         bb = QDialogButtonBox(QDialogButtonBox.StandardButton.Close)
         bb.rejected.connect(self.reject)
@@ -150,9 +129,9 @@ class PartyTab(QWidget):
         for w in (self.show_zero, self.only_overdue):
             w.toggled.connect(self.refresh)
         self.search.textChanged.connect(self.refresh)
-        self.bal_table = make_table((kind.capitalize(), "Facturado" if cust else "Facturado o recibido",
+        self.bal_table = table((kind.capitalize(), "Facturado" if cust else "Facturado o recibido",
                                      "Cobrado" if cust else "Pagado", "Saldo"))
-        self.item_table = make_table(("Documento", kind.capitalize(), "Fecha", "Vence", "Importe",
+        self.item_table = table(("Documento", kind.capitalize(), "Fecha", "Vence", "Importe",
                                       "Pendiente", "Días de retraso"))
         self.summary = QLabel()
         self.summary.setStyleSheet("font-weight:bold; padding:4px;")
@@ -182,28 +161,25 @@ class PartyTab(QWidget):
         self.item_table.doubleClicked.connect(lambda: self.register(from_item=True))
         self.refresh()
 
+    @guarded("Contabilidad")
     def refresh(self) -> None:
         text = self.search.text().strip().lower()
-        try:
-            if self._cust:
-                bals = self._svc.customer_balances(self._actor, self.show_zero.isChecked())
-                items = self._svc.open_invoices(self._actor, None, self.only_overdue.isChecked())
-            else:
-                bals = self._svc.supplier_balances(self._actor, self.show_zero.isChecked())
-                items = self._svc.open_purchases(self._actor, None, self.only_overdue.isChecked())
-        except AppError as exc:
-            QMessageBox.warning(self, "Contabilidad", str(exc))
-            return
+        if self._cust:
+            bals = self._svc.customer_balances(self._actor, self.show_zero.isChecked())
+            items = self._svc.open_invoices(self._actor, None, self.only_overdue.isChecked())
+        else:
+            bals = self._svc.supplier_balances(self._actor, self.show_zero.isChecked())
+            items = self._svc.open_purchases(self._actor, None, self.only_overdue.isChecked())
         self._balances = [b for b in bals if text in b.name.lower()]
         self._items = [i for i in items if text in i.party_name.lower()]
         fill(self.bal_table, [(b.name, money(b.billed), money(b.paid), money(b.balance))
                               for b in self._balances],
-             [RED if b.balance < 0 else None for b in self._balances])
+             colors=[RED if b.balance < 0 else None for b in self._balances], resize=False)
         today = date.today()
         fill(self.item_table, [(i.number if self._cust else f"{i.kind.capitalize()} {i.number}", i.party_name, f"{i.doc_date:%d/%m/%Y}" if i.doc_date else "",
                                 f"{i.due_date:%d/%m/%Y}" if i.due_date else "", money(i.amount),
                                 money(i.pending), i.days_overdue(today) or "") for i in self._items],
-             [RED if i.days_overdue(today) else None for i in self._items])
+             colors=[RED if i.days_overdue(today) else None for i in self._items], resize=False)
         total = sum((i.pending for i in self._items), Decimal("0"))
         self.summary.setText(("Total pendiente de cobro: " if self._cust else "Total pendiente de pago: ")
                              + money(total))
@@ -212,6 +188,7 @@ class PartyTab(QWidget):
         r = self.bal_table.currentRow()
         return self._balances[r] if r >= 0 else None
 
+    @guarded("Contabilidad")
     def register(self, from_item: bool = False) -> None:
         item, party = None, None
         if from_item is True and self.item_table.currentRow() >= 0:
@@ -224,12 +201,8 @@ class PartyTab(QWidget):
                 QMessageBox.information(self, "Contabilidad", f"Seleccione un {self._kind} en la tabla de saldos.")
                 return
             party_id, party_name = party.party_id, party.name
-        try:
-            open_items = (self._svc.open_invoices(self._actor, party_id) if self._cust
-                          else self._svc.open_purchases(self._actor, party_id))
-        except AppError as exc:
-            QMessageBox.warning(self, "Contabilidad", str(exc))
-            return
+        open_items = (self._svc.open_invoices(self._actor, party_id) if self._cust
+                      else self._svc.open_purchases(self._actor, party_id))
         dlg = PaymentDialog("cobro" if self._cust else "pago", party_name, open_items,
                             (item.kind, item.doc_id) if item else None, self)
         while dlg.exec() == QDialog.DialogCode.Accepted:
@@ -254,17 +227,14 @@ class PartyTab(QWidget):
         if parent:
             parent.movements.refresh()
 
+    @guarded("Contabilidad")
     def statement(self) -> None:
         p = self._selected_party()
         if p is None:
             QMessageBox.information(self, "Contabilidad", f"Seleccione un {self._kind}.")
             return
-        try:
-            lines = (self._svc.customer_statement(self._actor, p.party_id) if self._cust
-                     else self._svc.supplier_statement(self._actor, p.party_id))
-        except AppError as exc:
-            QMessageBox.warning(self, "Contabilidad", str(exc))
-            return
+        lines = (self._svc.customer_statement(self._actor, p.party_id) if self._cust
+                 else self._svc.supplier_statement(self._actor, p.party_id))
         StatementDialog(f"Extracto — {p.name}", lines, self).exec()
 
 
@@ -283,7 +253,7 @@ class MovementsTab(QWidget):
         self.show_void = QCheckBox("Mostrar anulados")
         self.type.currentIndexChanged.connect(self.refresh)
         self.show_void.toggled.connect(self.refresh)
-        self.table = make_table(self.COLS)
+        self.table = table(self.COLS)
         top = QHBoxLayout()
         top.addWidget(self.type)
         top.addWidget(self.show_void)
@@ -297,18 +267,15 @@ class MovementsTab(QWidget):
         lay.addWidget(self.table)
         self.refresh()
 
+    @guarded("Contabilidad")
     def refresh(self) -> None:
-        try:
-            self._rows = self._svc.payments(self._actor, self.type.currentData(), None, None, None,
-                                            self.show_void.isChecked())
-        except AppError as exc:
-            QMessageBox.warning(self, "Contabilidad", str(exc))
-            return
+        self._rows = self._svc.payments(self._actor, self.type.currentData(), None, None, None,
+                                        self.show_void.isChecked())
         fill(self.table, [(f"{p.paid_on:%d/%m/%Y}", "Cobro" if p.direction == "cobro" else "Pago",
                            p.party_name or "", p.document_number or "(a cuenta)",
                            METHOD_LABELS[p.method], money(p.amount), p.notes or "", p.user_name or "",
                            "ANULADO: " + (p.void_reason or "") if p.voided else "") for p in self._rows],
-             [GREY if p.voided else None for p in self._rows])
+             colors=[GREY if p.voided else None for p in self._rows], resize=False)
 
     def void(self) -> None:
         r = self.table.currentRow()
@@ -319,10 +286,7 @@ class MovementsTab(QWidget):
         reason, ok = QInputDialog.getText(
             self, "Anular movimiento", f"Se anulará el {p.direction} de {money(p.amount)}.\nMotivo:")
         if ok:
-            try:
-                self._svc.void_payment(self._actor, p.id, reason)
-            except AppError as exc:
-                QMessageBox.warning(self, "Contabilidad", str(exc))
+            attempt(self, "Contabilidad", lambda: self._svc.void_payment(self._actor, p.id, reason))
             self.refresh()
             for tab in self.parent().parent().findChildren(PartyTab):
                 tab.refresh()

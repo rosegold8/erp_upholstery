@@ -22,6 +22,7 @@ from ..core import permissions
 from ..core.errors import AppError
 from ..core.models import User
 from ..services.auth import AuthService
+from .widgets import guarded
 
 
 class UserDialog(QDialog):
@@ -87,12 +88,9 @@ class UsersView(QWidget):
         layout.addWidget(self.table)
         self.refresh()
 
+    @guarded("Usuarios")
     def refresh(self) -> None:
-        try:
-            self._users = self._auth.list_users(self._actor)
-        except AppError as exc:
-            QMessageBox.warning(self, "Usuarios", str(exc))
-            return
+        self._users = self._auth.list_users(self._actor)
         self.table.setRowCount(len(self._users))
         for i, u in enumerate(self._users):
             last = u.last_login.strftime("%d/%m/%Y %H:%M") if u.last_login else "—"

@@ -36,12 +36,12 @@ from ..domain.purchases import (
     PurchaseOrder,
     clean_purchase_line,
 )
+from ..domain.reports import money, qty
 from ..domain.tax import compute_totals
-from ..reports.document_pdf import money, qty
 from ..services.catalog import CatalogService
 from ..services.parties import PartiesService
 from ..services.purchases import PurchasesService
-from .widgets import VatCombo
+from .widgets import VatCombo, guarded, save_loop
 
 
 class PurchaseLineDialog(QDialog):
@@ -301,12 +301,9 @@ class PricesDialog(QDialog):
         self.product.currentIndexChanged.connect(self.refresh)
         self.refresh()
 
+    @guarded("Compras")
     def refresh(self) -> None:
-        try:
-            prices = self._svc.compare_prices(self._actor, self.product.currentData() or 0)
-        except AppError as exc:
-            QMessageBox.warning(self, "Compras", str(exc))
-            return
+        prices = self._svc.compare_prices(self._actor, self.product.currentData() or 0)
         self.table.setRowCount(len(prices))
         for i, p in enumerate(prices):
             for j, v in enumerate((p.supplier_name, money(p.unit_cost), f"{p.order_date:%d/%m/%Y}", p.order_number)):
@@ -379,13 +376,10 @@ class PurchasesView(QWidget):
         self.refresh()
 
     # ---------- utilidades ----------
+    @guarded("Compras")
     def refresh(self) -> None:
-        try:
-            self._orders = self._svc.search(self._actor, self.status.currentData(), None,
-                                            self.search.text())
-        except AppError as exc:
-            QMessageBox.warning(self, "Compras", str(exc))
-            return
+        self._orders = self._svc.search(self._actor, self.status.currentData(), None,
+                                        self.search.text())
         self.table.setRowCount(len(self._orders))
         for i, o in enumerate(self._orders):
             vals = (o.display_number, f"{o.order_date:%d/%m/%Y}" if o.order_date else "",
@@ -422,25 +416,16 @@ class PurchasesView(QWidget):
     def _products(self):
         return [p for p in self._catalog.search(self._actor) if p.kind == "producto"]
 
+    @guarded("Compras")
     def compare_prices(self) -> None:
-        try:
-            products = self._products()
-        except AppError as exc:
-            QMessageBox.warning(self, "Compras", str(exc))
-            return
+        products = self._products()
         PricesDialog(self._svc, self._actor, products, self).exec()
 
     # ---------- acciones ----------
     def _edit_loop(self, order: PurchaseOrder) -> None:
         dlg = PurchaseDialog(order, self._suppliers.search(self._actor), self._products(),
                              parent=self)
-        while dlg.exec() == QDialog.DialogCode.Accepted:
-            try:
-                self._svc.save_draft(self._actor, dlg.value())
-            except AppError as exc:
-                QMessageBox.warning(self, "Compras", str(exc))
-                continue
-            break
+        save_loop(self, dlg, "Compras", lambda: self._svc.save_draft(self._actor, dlg.value()))
         self.refresh()
 
     def new(self) -> None:
@@ -465,28 +450,18 @@ class PurchasesView(QWidget):
         ) == QMessageBox.StandardButton.Yes:
             self._run(lambda: self._svc.send(self._actor, o.id))
 
+    @guarded("Compras")
     def receive(self) -> None:
         o = self._selected()
         if not o:
             return
-        try:
-            full = self._svc.get(self._actor, o.id)
-        except AppError as exc:
-            QMessageBox.warning(self, "Compras", str(exc))
-            return
+        full = self._svc.get(self._actor, o.id)
         if full.status not in ("enviado", "parcial"):
             QMessageBox.information(self, "Compras", "Solo se recibe mercancía de pedidos "
                                     "enviados o parcialmente recibidos.")
             return
         dlg = ReceiveDialog(full, self)
-        while dlg.exec() == QDialog.DialogCode.Accepted:
-            try:
-                self._svc.receive(self._actor, o.id, dlg.quantities(), dlg.notes.text())
-            except AppError as exc:
-                QMessageBox.warning(self, "Compras", str(exc))
-                continue
-            QMessageBox.information(self, "Compras", "Recepción registrada y stock actualizado.")
-            break
+        save_loop(self, dlg, "Compras", lambda: self._svc.receive(self._actor, o.id, dlg.quantities(), dlg.notes.text()), "Recepción registrada y stock actualizado.")
         self.refresh()
 
     def close_partial(self) -> None:

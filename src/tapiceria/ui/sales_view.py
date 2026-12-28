@@ -35,6 +35,7 @@ from ..core import permissions
 from ..core.errors import AppError
 from ..core.models import User
 from ..domain.accounting import METHOD_LABELS
+from ..domain.reports import money, qty
 from ..domain.sales import (
     DOC_TYPES,
     LABELS,
@@ -45,7 +46,7 @@ from ..domain.sales import (
     clean_line,
 )
 from ..domain.tax import compute_totals
-from ..reports.document_pdf import build_document_pdf, money, qty
+from ..reports.document_pdf import build_document_pdf
 from ..services.billing import BillingService
 from ..services.catalog import CatalogService
 from ..services.estimates import EstimatesService
@@ -54,7 +55,7 @@ from ..services.parties import PartiesService
 from ..services.sales import SalesService
 from .estimate_dialog import EstimateDialog, PieceTypesDialog
 from .furniture_view import create_furniture
-from .widgets import VatCombo
+from .widgets import VatCombo, guarded, save_loop
 
 
 class LineDialog(QDialog):
@@ -268,15 +269,12 @@ class DocumentDialog(QDialog):
             return
         self._work(r)
 
+    @guarded("Trabajo de tapicería")
     def _work(self, r: int | None) -> None:
         """Abre el cálculo de tapicería de una línea, o uno nuevo."""
         ln = self.lines[r] if r is not None else DocLine()
-        try:
-            e = ln.estimate or (self._estimates.get(self._actor, ln.estimate_id) if ln.estimate_id else None)
-            dlg = EstimateDialog(self._estimates, self._actor, self._products, e, ln.vat_rate, self._readonly, self)
-        except AppError as exc:
-            QMessageBox.warning(self, "Trabajo de tapicería", str(exc))
-            return
+        e = ln.estimate or (self._estimates.get(self._actor, ln.estimate_id) if ln.estimate_id else None)
+        dlg = EstimateDialog(self._estimates, self._actor, self._products, e, ln.vat_rate, self._readonly, self)
         if dlg.exec() == QDialog.DialogCode.Accepted:
             if r is None:
                 self.lines.append(dlg.value())
@@ -284,6 +282,7 @@ class DocumentDialog(QDialog):
                 self._replace(r, dlg.value())
             self._fill()
 
+    @guarded("Mueble")
     def pick_furniture(self) -> None:
         """Elige o crea el mueble de la línea, entre los del cliente del documento."""
         r = self.table.currentRow()
@@ -293,11 +292,7 @@ class DocumentDialog(QDialog):
             return
         if self._is_advance(r):
             return
-        try:
-            items = self._furniture.search(self._actor, customer_id=customer)
-        except AppError as exc:
-            QMessageBox.warning(self, "Mueble", str(exc))
-            return
+        items = self._furniture.search(self._actor, customer_id=customer)
         names = ["(ninguno)", *(f"{f.code}. {f.name}" for f in items), self.NEW_FURNITURE]
         current = next((i for i, f in enumerate(items, start=1) if f.id == self.lines[r].furniture_id),
                        0 if items else len(names) - 1)
@@ -541,22 +536,19 @@ class SalesView(QWidget):
         self.refresh()
 
     # ---------- utilidades ----------
+    @guarded("Ventas")
     def refresh(self) -> None:
-        try:
-            waiting = self.status.currentData() == self.UNANSWERED
-            self.type.setEnabled(not waiting)
-            self.search.setEnabled(not waiting)
-            self.info.setVisible(waiting)
-            if waiting:
-                days, self._docs = self._sales.unanswered_quotes(self._actor)
-                self.info.setText(f"Presupuestos emitidos hace más de {days} días que nadie ha aceptado ni anulado. "
-                                  "El más antiguo sale primero.")
-            else:
-                self._docs = self._sales.search(self._actor, self.type.currentData(),
-                                                self.status.currentData(), None, self.search.text())
-        except AppError as exc:
-            QMessageBox.warning(self, "Ventas", str(exc))
-            return
+        waiting = self.status.currentData() == self.UNANSWERED
+        self.type.setEnabled(not waiting)
+        self.search.setEnabled(not waiting)
+        self.info.setVisible(waiting)
+        if waiting:
+            days, self._docs = self._sales.unanswered_quotes(self._actor)
+            self.info.setText(f"Presupuestos emitidos hace más de {days} días que nadie ha aceptado ni anulado. "
+                              "El más antiguo sale primero.")
+        else:
+            self._docs = self._sales.search(self._actor, self.type.currentData(),
+                                            self.status.currentData(), None, self.search.text())
         self.table.setRowCount(len(self._docs))
         for i, d in enumerate(self._docs):
             sign = -1 if d.doc_type == "rectificativa" else 1
@@ -598,13 +590,7 @@ class SalesView(QWidget):
         products = [p for p in self._catalog.search(self._actor)]
         dlg = DocumentDialog(doc, customers, products, False, self, self._estimates, self._actor,
                              self._furniture)
-        while dlg.exec() == QDialog.DialogCode.Accepted:
-            try:
-                self._sales.save_draft(self._actor, dlg.value())
-            except AppError as exc:
-                QMessageBox.warning(self, "Ventas", str(exc))
-                continue
-            break
+        save_loop(self, dlg, "Ventas", lambda: self._sales.save_draft(self._actor, dlg.value()))
         self.refresh()
 
     def new(self, doc_type: str) -> None:
@@ -620,15 +606,12 @@ class SalesView(QWidget):
         else:
             DocumentDialog(full, [], [], True, self, self._estimates, self._actor).exec()
 
+    @guarded("Emitir")
     def issue(self) -> None:
         d = self._selected()
         if not d:
             return
-        try:
-            notice = self._sales.simplified_notice(self._actor, d.id)
-        except AppError as exc:
-            QMessageBox.warning(self, "Emitir", str(exc))
-            return
+        notice = self._sales.simplified_notice(self._actor, d.id)
         if QMessageBox.question(
                 self, "Emitir", f"{LABELS[d.doc_type]} de {d.customer_name}: {money(d.total)}. ¿Emitir?\n"
                 "Se le asignará su número definitivo y no podrá modificarse."
@@ -662,31 +645,25 @@ class SalesView(QWidget):
                 QMessageBox.StandardButton.Yes:
             self._run(lambda: self._sales.cancel(self._actor, d.id))
 
+    @guarded("Rectificar factura")
     def rectify(self) -> None:
         d = self._selected()
         if not d:
             return
-        try:
-            dlg = RectifyDialog(*self._sales.rectifiable(self._actor, d.id), parent=self)
-        except AppError as exc:
-            QMessageBox.warning(self, "Rectificar factura", str(exc))
-            return
+        dlg = RectifyDialog(*self._sales.rectifiable(self._actor, d.id), parent=self)
         while dlg.exec() == QDialog.DialogCode.Accepted:
             if self._run(lambda: self._sales.rectify(self._actor, d.id, dlg.reason.text(),
                                                      dlg.quantities(), dlg.restock.isChecked()),
                          "Rectificativa emitida."):
                 break
 
+    @guarded("Facturar adelanto")
     def advance(self) -> None:
         d = self._selected()
         if not d:
             return
         role = self._actor.role
-        try:
-            order, pct, done = self._sales.advance_info(self._actor, d.id)
-        except AppError as exc:
-            QMessageBox.warning(self, "Facturar adelanto", str(exc))
-            return
+        order, pct, done = self._sales.advance_info(self._actor, d.id)
         order.customer_name = d.customer_name
         dlg = AdvanceDialog(order, pct, done, permissions.can(role, "contabilidad.editar"),
                             permissions.can(role, "empresa.editar"), self)
@@ -698,12 +675,9 @@ class SalesView(QWidget):
             if self._run(issue, "Factura del adelanto emitida."):
                 break
 
+    @guarded("Registro de facturas")
     def check_records(self) -> None:
-        try:
-            count, problems = self._billing.verify(self._actor)
-        except AppError as exc:
-            QMessageBox.warning(self, "Registro de facturas", str(exc))
-            return
+        count, problems = self._billing.verify(self._actor)
         if problems:
             QMessageBox.critical(self, "Registro de facturas",
                                  "Hay facturas o registros alterados fuera del programa. Haga una copia "

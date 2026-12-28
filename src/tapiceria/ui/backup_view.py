@@ -30,6 +30,7 @@ from ..core.branding import APP_NAME
 from ..core.errors import AppError
 from ..core.models import User
 from ..services.backup import BackupInfo, BackupService
+from .widgets import guarded
 
 CHECK_EVERY_MS = 15 * 60 * 1000
 RETRY_AFTER_FAILURE_S = 60 * 60
@@ -212,13 +213,10 @@ class BackupsView(QWidget):
         self.refresh()
 
     # ---------- listado ----------
+    @guarded("Copias de seguridad")
     def refresh(self) -> None:
-        try:
-            self._backups = self._svc.list_backups(self._actor)
-            encrypted = self._svc.encryption_enabled()
-        except AppError as exc:
-            QMessageBox.warning(self, "Copias de seguridad", str(exc))
-            return
+        self._backups = self._svc.list_backups(self._actor)
+        encrypted = self._svc.encryption_enabled()
         self.table.setRowCount(len(self._backups))
         for i, b in enumerate(self._backups):
             for j, v in enumerate((f"{b.created:%d/%m/%Y %H:%M:%S}", b.kind_label, fmt_size(b.size),
@@ -271,14 +269,11 @@ class BackupsView(QWidget):
             return None
         return self._backups[r]
 
+    @guarded("Cifrado de las copias")
     def encryption(self) -> None:
         """Activa el cifrado o, si ya lo está, vuelve a mostrar la clave de recuperación."""
-        try:
-            if self._svc.encryption_enabled():
-                RecoveryKeyDialog(self._svc.recovery_key(self._actor), False, self).exec()
-                return
-        except AppError as exc:
-            QMessageBox.warning(self, "Cifrado de las copias", str(exc))
+        if self._svc.encryption_enabled():
+            RecoveryKeyDialog(self._svc.recovery_key(self._actor), False, self).exec()
             return
         key = crypto.new_key()
         dlg = RecoveryKeyDialog(key, True, self)

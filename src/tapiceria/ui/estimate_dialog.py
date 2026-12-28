@@ -40,10 +40,22 @@ from ..domain.estimates import (
     PieceType,
     clean_estimate,
 )
+from ..domain.reports import money, qty
 from ..domain.sales import DocLine
-from ..reports.document_pdf import money, qty
 from ..services.estimates import EstimateDefaults, EstimatesService, line_from_estimate
-from .widgets import VatCombo, button, buttons, cm, dec, fill, note, row_of, spin, table
+from .widgets import (
+    VatCombo,
+    button,
+    buttons,
+    cm,
+    dec,
+    fill,
+    guarded,
+    note,
+    row_of,
+    spin,
+    table,
+)
 
 
 def count(value: int = 1) -> QSpinBox:
@@ -224,12 +236,9 @@ class MaterialDialog(QDialog):
         self.result.setText(f"Para {self._n} {'mueble' if self._n == 1 else 'muebles'}: {qty(c.quantity)} "
                             f"{what[self._kind]}, {money(c.cost)}")
 
+    @guarded(lambda self: self.windowTitle())
     def _accept(self) -> None:
-        try:
-            self._checked(self.value())
-        except AppError as exc:
-            QMessageBox.warning(self, self.windowTitle(), str(exc))
-            return
+        self._checked(self.value())
         self.accept()
 
 
@@ -385,12 +394,9 @@ class EstimateDialog(QDialog):
             f"<b>{money(e.unit_price)}</b> por mueble, <b>{money(e.total)}</b> en total, sin IVA</span><br>"
             "<i>El cliente solo ve la descripción y el precio.</i>")
 
+    @guarded("Trabajo de tapicería")
     def _accept(self) -> None:
-        try:
-            self.value()
-        except AppError as exc:
-            QMessageBox.warning(self, "Trabajo de tapicería", str(exc))
-            return
+        self.value()
         self.accept()
 
 
@@ -444,12 +450,9 @@ class PieceTypesDialog(QDialog):
             self.name.setText(t.name)
             self.labour.setValue(float(t.labour_price))
 
+    @guarded(lambda self: self.windowTitle())
     def _run(self, action) -> None:
-        try:
-            action()
-        except AppError as exc:
-            QMessageBox.warning(self, self.windowTitle(), str(exc))
-            return
+        action()
         self.refresh()
 
     def add(self) -> None:
