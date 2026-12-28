@@ -1,6 +1,7 @@
 # Propuesta de cambios visuales
 
 **Sin aprobar y sin aplicar al programa.** Los datos de las capturas son inventados.
+Qué cambiaría en el programa, por etapas y con sus riesgos: [plan de impacto](../revision/IMPACTO_FRONTEND.md).
 
 ## Tres diseños nuevos (PySide6)
 Se recomienda **Muestrario**.
