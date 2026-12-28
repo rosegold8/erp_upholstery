@@ -5,41 +5,15 @@ from dataclasses import replace
 from decimal import Decimal
 
 from PySide6.QtCore import Qt
-from PySide6.QtWidgets import (
-    QAbstractItemView,
-    QCheckBox,
-    QComboBox,
-    QDialog,
-    QDialogButtonBox,
-    QDoubleSpinBox,
-    QFormLayout,
-    QGroupBox,
-    QLabel,
-    QLineEdit,
-    QMessageBox,
-    QRadioButton,
-    QSpinBox,
-    QStackedWidget,
-    QTableWidget,
-    QVBoxLayout,
-    QWidget,
-)
+from PySide6.QtWidgets import (QAbstractItemView, QCheckBox, QComboBox, QDialog, QDialogButtonBox, QDoubleSpinBox,
+                               QFormLayout, QGroupBox, QLabel, QLineEdit, QMessageBox, QRadioButton, QSpinBox,
+                               QStackedWidget, QTableWidget, QVBoxLayout, QWidget)
 
 from ..core import permissions
 from ..core.errors import AppError
 from ..core.models import User
-from ..domain.estimates import (
-    Calc,
-    Component,
-    Estimate,
-    Fabric,
-    FoamKg,
-    FoamSheet,
-    PerPiece,
-    Piece,
-    PieceType,
-    clean_estimate,
-)
+from ..domain.estimates import (Calc, Component, Estimate, Fabric, FoamKg, FoamSheet, PerPiece, Piece, PieceType,
+                                clean_estimate)
 from ..domain.reports import money, qty
 from ..domain.sales import DocLine
 from ..services.estimates import EstimateDefaults, EstimatesService, line_from_estimate

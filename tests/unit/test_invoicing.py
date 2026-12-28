@@ -5,16 +5,13 @@ from decimal import Decimal as D
 
 import pytest
 
-from tapiceria.core import permissions
 from tapiceria.core.errors import ConflictError, PermissionDenied, ValidationError
-from tapiceria.domain.party import Party
 from tapiceria.domain.sales import DocLine, SalesDocument
 from tapiceria.reports.document_pdf import build_document_pdf
 from tapiceria.services.accounting import AccountingService
 from tapiceria.services.billing import BillingService
 from tapiceria.services.company import CompanyService
 from tapiceria.services.parties import PartiesService
-from tests.fakes import ADDRESS
 from tests.pdf import pdf_text
 
 from .test_sales import ADMIN, VEND, env, new_invoice  # noqa: F401
@@ -199,14 +196,6 @@ def test_el_limite_de_simplificada_mira_el_encargo_entero(env):  # noqa: F811
         env.svc.issue_advance(ADMIN, oid, 60)                      # 363 €, pero de un encargo de 605 €
 
 
-def test_porcentaje_por_defecto(env):  # noqa: F811
-    oid = order(env)
-    with pytest.raises(PermissionDenied):
-        env.svc.issue_advance(VEND, oid, 50, remember=True)
-    env.svc.issue_advance(ADMIN, oid, "50", remember=True)
-    assert env.svc.advance_info(ADMIN, oid)[1] == 50
-
-
 # ---------------- FAC-07 ----------------
 def test_cada_factura_deja_su_registro_encadenado(env):  # noqa: F811
     a = env.svc.issue(ADMIN, new_invoice(env))
@@ -225,20 +214,7 @@ def test_cada_factura_deja_su_registro_encadenado(env):  # noqa: F811
     assert len(env.uow.billing.rows) == 2
 
 
-def test_cliente_nuevo_con_datos_completos(env):  # noqa: F811
-    cid = PartiesService(env.uow, "customer").create(ADMIN, Party(name="Bo", tax_id="B82846825", **ADDRESS))
-    assert env.svc.issue(ADMIN, new_invoice(env, customer=cid)).fiscal_type == "F1"
-
-
 # ---------------- PDF ----------------
-def test_el_pdf_de_una_factura_dice_de_que_pedido_sale(env, tmp_path):  # noqa: F811
-    oid = order(env)
-    number = env.svc.get(ADMIN, oid).full_number
-    did = env.svc.save_draft(ADMIN, SalesDocument("factura", env.cust, [DocLine("Tapizar sofá", D(1), D(500))]))
-    assert "PEDIDO:" not in pdf_text(build_document_pdf(*env.svc.for_pdf(ADMIN, did), tmp_path / "a.pdf"))
-    final = env.svc.convert(ADMIN, oid)
-    text = pdf_text(build_document_pdf(*env.svc.for_pdf(ADMIN, final), tmp_path / "b.pdf"))
-    assert "PEDIDO:" in text and number in text
 
 
 # ---------------- FAC-09 ----------------

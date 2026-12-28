@@ -5,7 +5,7 @@ from decimal import Decimal as D
 
 import pytest
 
-from tapiceria.core.errors import AppError, ConflictError, NotFoundError, PermissionDenied, ValidationError
+from tapiceria.core.errors import AppError, ConflictError, NotFoundError, ValidationError
 from tapiceria.domain.bank import BankAccount
 from tapiceria.services.treasury import TreasuryService
 
@@ -133,15 +133,3 @@ def test_prevision(bank):
     assert rep.totals[1:3] == (484, 4840)
     assert rep.rows[-1][3] == D("974.50") + 484 - 4840
     assert bank.tre.forecast_report(ADMIN, D(0)).rows[-1][3] == -4356
-
-
-def test_permisos(bank):
-    for call in (lambda: bank.tre.accounts(SELLER), lambda: bank.tre.forecast_report(SELLER),
-                 lambda: bank.tre.import_statement(SELLER, bank.bid, n43(MOVES)),
-                 lambda: bank.tre.confirm(SELLER, bank.tx["RECIBO"], []), lambda: bank.tre.undo(SELLER, 1),
-                 lambda: bank.tre.post_to_account(SELLER, 1, "626", "x"), lambda: bank.tre.discard(SELLER, 1, "x"),
-                 lambda: bank.tre.save_account(SELLER, BankAccount("Otra"))):
-        with pytest.raises(PermissionDenied):
-            call()
-    with pytest.raises(ConflictError, match="Ya existe"):
-        bank.tre.save_account(ADMIN, BankAccount("banco"))

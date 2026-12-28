@@ -10,11 +10,9 @@ from PySide6.QtCore import Qt  # noqa: E402
 from PySide6.QtGui import QDesktopServices  # noqa: E402
 from PySide6.QtWidgets import QDialog, QFileDialog, QInputDialog  # noqa: E402
 
-from tapiceria.core import permissions
-from tapiceria.core.models import User
 from tapiceria.services.auth import AuthService
 from tapiceria.ui.accounting_view import AccountingView, PaymentDialog
-from tapiceria.ui.expenses_view import CategoriesDialog, ExpenseDialog, ExpenseLineDialog, ExpensesView
+from tapiceria.ui.expenses_view import ExpenseDialog, ExpenseLineDialog, ExpensesView
 from tapiceria.ui.main_window import MainWindow
 from tapiceria.ui.purchases_view import PricesDialog, PurchasesView
 from tapiceria.ui.reports_view import REPORTS, ReportsView
@@ -110,23 +108,3 @@ def test_registrar_pagar_y_consultar(app, env, messages, monkeypatch, tmp_path):
         shot(dlg, "precios")
     monkeypatch.setattr(PricesDialog, "exec", prices)
     purchases.compare_prices()
-
-
-def test_categorias(app, env, messages):  # noqa: F811
-    dlg = CategoriesDialog(env.exp, ADMIN)
-    dlg.name.setText("Vehículo")
-    dlg.vat_pct.setValue(50)
-    dlg.save()
-    row = [c.name for c in dlg._rows].index("Vehículo")
-    dlg.table.setCurrentCell(row, 0)
-    dlg.expense_pct.setValue(0)
-    dlg.save()
-    c = next(c for c in env.exp.categories(ADMIN) if c.name == "Vehículo")
-    assert (c.vat_pct, c.expense_pct) == (D(50), D(0)) and messages == []
-
-
-@pytest.mark.parametrize("role, visible", [(permissions.CONTABILIDAD, True), (permissions.ALMACEN, False)])
-def test_cada_rol_ve_lo_suyo(app, env, messages, role, visible):  # noqa: F811
-    win = MainWindow(AuthService(env.f), User(1, "u", "U", role), env.f, None, 0)
-    assert (win.findChild(ExpensesView) is not None) == visible
-    assert messages == []

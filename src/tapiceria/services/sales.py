@@ -25,27 +25,9 @@ from ..core.errors import ConflictError, NotFoundError, ValidationError
 from ..core.models import User
 from ..domain.accounting import Payment, clean_payment
 from ..domain.changes import diff
-from ..domain.sales import (
-    COMPLETE,
-    FISCAL_TYPES,
-    LABELS,
-    RECTIFIES,
-    SERIES,
-    SIMPLIFIED,
-    SIMPLIFIED_SERIES,
-    DocLine,
-    SalesDocument,
-    advance_lines,
-    clean_document,
-    clean_pct,
-    deduction_lines,
-    format_number,
-    invoice_type,
-    missing_data,
-    pending_quantities,
-    rectification_lines,
-    with_lines,
-)
+from ..domain.sales import (COMPLETE, FISCAL_TYPES, LABELS, RECTIFIES, SERIES, SIMPLIFIED, SIMPLIFIED_SERIES, DocLine,
+                            SalesDocument, advance_lines, clean_document, clean_pct, deduction_lines, format_number,
+                            invoice_type, missing_data, pending_quantities, rectification_lines, with_lines)
 from ..domain.tax import compute_totals
 from .base import Service
 from .billing import append_billing_record, freeze_parties, party_data, require_issuer

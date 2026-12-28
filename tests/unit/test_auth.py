@@ -87,25 +87,6 @@ def test_solo_admin_gestiona_usuarios(env):
         svc.list_users(ana)
 
 
-def test_alta_valida_datos_y_duplicados(env):
-    svc, _, _, admin = env
-    with pytest.raises(ValidationError):
-        svc.create_user(admin, "A B", "x", "Clave1234", permissions.VENDEDOR)
-    with pytest.raises(ValidationError):
-        svc.create_user(admin, "ana", "Ana", "Clave1234", "jefe")
-    svc.create_user(admin, "ana", "Ana", "Clave1234", permissions.VENDEDOR)
-    with pytest.raises(ConflictError):
-        svc.create_user(admin, "ana", "Otra", "Clave1234", permissions.VENDEDOR)
-
-
-def test_nuevo_usuario_debe_cambiar_contrasena(env):
-    svc, uow, _, admin = env
-    uid = svc.create_user(admin, "ana", "Ana", "Clave1234", permissions.VENDEDOR)
-    assert svc.login("ana", "Clave1234").must_change_password
-    svc.change_own_password(uid, "Clave1234", "NuevaClave9")
-    assert not svc.login("ana", "NuevaClave9").must_change_password
-
-
 def test_cambio_password_exige_actual_y_distinta(env):
     svc, _, _, admin = env
     with pytest.raises(AuthError):

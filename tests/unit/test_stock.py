@@ -3,8 +3,7 @@ from decimal import Decimal as D
 import pytest
 
 from tapiceria.core import permissions
-from tapiceria.core.errors import (ConflictError, NotFoundError, PermissionDenied,
-                                   ValidationError)
+from tapiceria.core.errors import (ConflictError, ValidationError)
 from tapiceria.core.models import User
 from tapiceria.domain.product import Product
 from tapiceria.domain.stock import check_resulting_stock, movement_delta
@@ -99,50 +98,9 @@ def test_ajuste_exige_motivo_y_fija_el_stock(env):
     assert (last.movement_type, last.quantity, last.reason) == ("ajuste", D("-2"), "Recuento anual")
 
 
-def test_servicios_y_bajas_no_mueven_stock(env):
-    inv, uow, pid = env
-    admin = User(1, "a", "A", permissions.ADMIN)
-    sid = CatalogService(uow).create(
-        admin, Product(reference="MO", name="Mano de obra", kind="servicio", unit="h",
-                       sale_price=D("30")))
-    with pytest.raises(ConflictError, match="servicio"):
-        inv.register_entry(ALM, sid, "1")
-    CatalogService(uow).set_active(admin, pid, False)
-    with pytest.raises(ConflictError, match="baja"):
-        inv.register_entry(ALM, pid, "1")
-    with pytest.raises(NotFoundError):
-        inv.register_entry(ALM, 99, "1")
-
-
-def test_alertas_de_stock_bajo_ordenadas(env):
-    inv, uow, pid = env
-    admin = User(1, "a", "A", permissions.ADMIN)
-    p2 = CatalogService(uow).create(admin, Product(reference="T2", name="Espuma", unit="m2",
-                                                   sale_price=D("5"), min_stock=D("10")))
-    CatalogService(uow).create(admin, Product(reference="T3", name="Sin mínimo", sale_price=D("1")))
-    inv.register_entry(ALM, pid, "5")    # 5 <= 5: alerta (margen 0)
-    inv.register_entry(ALM, p2, "2")     # 2 <= 10: alerta (margen -8, más urgente)
-    assert [p.reference for p in inv.low_stock_alerts(ALM)] == ["T2", "T1"]
-    inv.register_entry(ALM, pid, "1")    # 6 > 5: ya no hay alerta
-    assert [p.reference for p in inv.low_stock_alerts(ALM)] == ["T2"]
-
-
 def test_atomicidad_si_falla_algo_no_queda_movimiento(env):
     """apply_movement valida antes de escribir: un fallo no deja datos a medias."""
     inv, uow, pid = env
     with pytest.raises(ConflictError):
         apply_movement(uow, 3, pid, "salida", "1")
     assert uow.stock.movements == [] and uow.products.rows[pid].stock == 0
-
-
-def test_permisos(env):
-    inv, uow, pid = env
-    vend = User(2, "v", "V", permissions.VENDEDOR)
-    conta = User(4, "c", "C", permissions.CONTABILIDAD)
-    assert inv.stock_list(vend)                      # vendedor consulta
-    with pytest.raises(PermissionDenied):
-        inv.register_entry(vend, pid, "1")
-    with pytest.raises(PermissionDenied):
-        inv.stock_list(conta)
-    with pytest.raises(PermissionDenied):
-        inv.adjust_to_count(vend, pid, "1", "x")

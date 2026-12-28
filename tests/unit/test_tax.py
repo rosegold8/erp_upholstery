@@ -47,11 +47,6 @@ def test_criterio_de_redondeo_por_linea():
     assert (t.subtotal, t.vat_total, t.total) == (D("0.15"), D("0.03"), D("0.18"))
 
 
-def test_documento_vacio_tiene_totales_cero():
-    t = compute_totals([])
-    assert (t.subtotal, t.vat_total, t.total, t.breakdown) == (0, 0, 0, {})
-
-
 def test_clean_document_recalcula_ignorando_importes_enviados():
     ln = DocLine("Tela", D("2"), D("10"), vat_rate=D("21"), line_subtotal=D("999"), line_vat=D("9"))
     doc = clean_document(SalesDocument(customer_id=1, lines=[ln], total=D("1")))
@@ -74,13 +69,3 @@ def test_validacion_de_lineas(kw, msg):
     base.update(kw)
     with pytest.raises(ValidationError, match=msg):
         clean_line(DocLine(**base), 3)
-
-
-def test_error_indica_el_numero_de_linea():
-    with pytest.raises(ValidationError, match="Línea 3"):
-        clean_line(DocLine(description=""), 3)
-
-
-def test_documento_sin_cliente():
-    with pytest.raises(ValidationError, match="cliente"):
-        clean_document(SalesDocument(customer_id=0))

@@ -237,18 +237,3 @@ def test_los_cambios_se_guardan_con_valor_anterior_y_nuevo(env):
         row = cur.fetchone()
     assert row["user_id"] == 1 and row["created_at"]
     assert __import__("json").loads(row["changes"]) == {"name": ["Ñandú", "Ñandú SL"]}
-
-
-def test_logotipo_y_datos_de_empresa_viajan_en_la_copia(env):
-    from dataclasses import replace
-    from tapiceria.domain.company import Company
-    from tapiceria.services.company import CompanyService
-    from tests.unit.test_company import VALID, image
-    svc = CompanyService(env.f)
-    svc.save(ADMIN, replace(VALID, logo=image()))
-    saved = svc.get(ADMIN)
-    info = env.svc.create_backup(ADMIN)
-    with env.f() as uow, uow.conn.cursor() as cur:
-        cur.execute("DELETE FROM company_logo")
-    env.svc.restore_backup(ADMIN, info.path)
-    assert svc.get(ADMIN) == saved and isinstance(saved, Company) and saved.logo

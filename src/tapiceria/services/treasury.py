@@ -17,23 +17,8 @@ from ..core import permissions
 from ..core.errors import ConflictError, NotFoundError, ValidationError
 from ..core.models import User
 from ..domain.accounting import OpenItem, Payment
-from ..domain.bank import (
-    DISCARDED,
-    NOT_READ,
-    PENDING,
-    POSTED,
-    BankAccount,
-    BankTransaction,
-    Candidate,
-    Statement,
-    allocate,
-    candidates,
-    clean_bank_account,
-    decode,
-    forecast,
-    parse_rows,
-    parse_text,
-)
+from ..domain.bank import (DISCARDED, NOT_READ, PENDING, POSTED, BankAccount, BankTransaction, Candidate, Statement,
+                           allocate, candidates, clean_bank_account, decode, forecast, parse_rows, parse_text)
 from ..domain.changes import diff
 from ..domain.ledger import BANK, Account, JournalEntry, JournalLine
 from ..domain.reports import Column, Report

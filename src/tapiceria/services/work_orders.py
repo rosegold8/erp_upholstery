@@ -19,20 +19,8 @@ from ..domain.estimates import Component
 from ..domain.product import Product
 from ..domain.rolls import Cut, Lot, Reservation
 from ..domain.stock import parse_quantity
-from ..domain.work import (
-    ORDER,
-    STAGES,
-    Material,
-    StageMark,
-    TimeEntry,
-    WorkOrder,
-    clean_minutes,
-    clean_reason,
-    elapsed_minutes,
-    hours,
-    require_open,
-    split_taken,
-)
+from ..domain.work import (ORDER, STAGES, Material, StageMark, TimeEntry, WorkOrder, clean_minutes, clean_reason,
+                           elapsed_minutes, hours, require_open, split_taken)
 from .base import Service
 from .inventory import apply_movement, check_reserved, cut_from_lot
 

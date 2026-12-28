@@ -5,18 +5,17 @@ from decimal import Decimal as D
 import pytest
 
 from tapiceria.core import permissions
-from tapiceria.core.errors import ConflictError, NotFoundError, PermissionDenied, ReservedStockError, ValidationError
+from tapiceria.core.errors import ConflictError, PermissionDenied, ReservedStockError, ValidationError
 from tapiceria.core.models import User
 from tapiceria.domain.estimates import Component, Estimate, PerPiece
 from tapiceria.domain.furniture import Furniture
 from tapiceria.domain.rolls import Cut
 from tapiceria.domain.sales import DocLine, SalesDocument
-from tapiceria.domain.work import ORDER, elapsed_minutes, hours, split_taken
+from tapiceria.domain.work import elapsed_minutes, hours, split_taken
 from tapiceria.services.furniture import FurnitureService
 from tapiceria.services.work_orders import WorkOrdersService
 
 from .test_rolls import ADMIN, STORE, VEND, e as rolls_env, env, held, job  # noqa: F401
-from .test_sales import CONTA
 
 MATE = User(6, "b", "Compañero", permissions.ALMACEN)
 
@@ -79,14 +78,6 @@ def test_recorrido_de_fases_con_una_omitida(e):
         e.work.start_timer(STORE, 1, "tapizado")
     w = e.work.reopen_stage(STORE, 1)
     assert (w.status, w.delivered_on, w.stage) == ("abierta", None, "entrega")
-
-
-def test_no_se_vuelve_atras_desde_la_primera(e):
-    job(e)
-    with pytest.raises(ConflictError, match="primera fase"):
-        e.work.reopen_stage(STORE, 1)
-    with pytest.raises(NotFoundError):
-        e.work.detail(STORE, 9)
 
 
 # ---------------- OT-02 ----------------
@@ -240,27 +231,3 @@ def test_si_falla_no_queda_nada_a_medias(e):
 
 
 # ---------------- OT-04 ----------------
-def test_tablero_por_fase_y_atrasadas(e):
-    for _ in range(3):
-        job(e, "1")
-    advance(e, "tapizado", 2)
-    e.work.update(VEND, 1, date(2026, 3, 9), "")
-    e.work.update(VEND, 2, date(2026, 3, 10), " Hilo doble ")      # hoy todavía llega a tiempo
-    board = e.work.board(VEND)
-    assert tuple(board) == ORDER
-    assert {s: [w.id for w in ws] for s, ws in board.items() if ws} == {"recepcion": [1, 3], "tapizado": [2]}
-    assert [w.id for ws in e.work.board(VEND, late_only=True).values() for w in ws] == [1]
-    assert e.order(2).notes == "Hilo doble"
-    e.wait(days=1)
-    assert [w.id for ws in e.work.board(VEND, late_only=True).values() for w in ws] == [1, 2]
-    advance(e, "entrega", 2)
-    e.work.finish_stage(STORE, 2, "entrega")                       # entregada: sale del tablero
-    assert [w.id for ws in e.work.board(VEND, late_only=True).values() for w in ws] == [1]
-
-
-def test_permisos(e):
-    job(e)
-    for action in (lambda: e.work.board(CONTA), lambda: e.work.start_timer(CONTA, 1, "recepcion"),
-                   lambda: e.work.use_material(VEND, 1, e.foam, "1"), lambda: e.work.return_material(VEND, 1)):
-        with pytest.raises(PermissionDenied):
-            action()

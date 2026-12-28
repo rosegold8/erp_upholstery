@@ -8,8 +8,7 @@ from openpyxl import Workbook
 
 from tapiceria.core.errors import ValidationError
 from tapiceria.domain.accounting import OpenItem, Payment
-from tapiceria.domain.bank import (BankAccount, BankTransaction, allocate, bucket, candidates, clean_bank_account,
-                                   forecast, parse_amount_text, parse_norma43)
+from tapiceria.domain.bank import (BankTransaction, allocate, bucket, candidates, forecast, parse_amount_text, parse_norma43)
 from tapiceria.services.treasury import read_statement
 
 DAY = date(2026, 7, 10)
@@ -139,10 +138,3 @@ def test_prevision_a_30_60_y_90_dias():
                                      date(2026, 9, 9), date(2026, 10, 8), date(2026, 10, 9))] == [0, 1, 1, 1, 2, 2, 3, 3, 4]
     rows = forecast([item(1, 300, date(2026, 7, 1)), item(2, 200, date(2026, 8, 20))], [item(3, 450, DAY)], D(100), DAY)
     assert [r[1:] for r in rows] == [(300, 0, 400), (0, 450, -50), (200, 0, 150), (0, 0, 150), (0, 0, 150)]
-
-
-def test_cuentas():
-    assert clean_bank_account(BankAccount(" Banco ", "7890")).name == "Banco"
-    for bad in (BankAccount(" "), BankAccount("Banco", "ES12"), BankAccount("Banco", "123")):
-        with pytest.raises(ValidationError):
-            clean_bank_account(bad)

@@ -15,22 +15,9 @@ from ..core.models import User
 from ..domain.books import BOOKS, assets_book, expenses_book, sales_book
 from ..domain.changes import diff
 from ..domain.expenses import FixedAsset
-from ..domain.ledger import (
-    MANUAL,
-    Account,
-    JournalEntry,
-    clean_account,
-    clean_manual,
-    closing_entry,
-    depreciation_entry,
-    expense_entry,
-    in_order,
-    is_month_end,
-    is_result,
-    next_closing_limit,
-    payment_entry,
-    trial_balance,
-)
+from ..domain.ledger import (MANUAL, Account, JournalEntry, clean_account, clean_manual, closing_entry,
+                             depreciation_entry, expense_entry, in_order, is_month_end, is_result, next_closing_limit,
+                             payment_entry, trial_balance)
 from ..domain.reports import Column, Report
 from ..domain.tax import ZERO
 from .base import Service

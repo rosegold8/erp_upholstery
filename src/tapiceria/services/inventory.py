@@ -13,19 +13,8 @@ from ..core.errors import ConflictError, NotFoundError, ReservedStockError, Vali
 from ..core.models import User
 from ..domain.changes import diff
 from ..domain.product import Product
-from ..domain.rolls import (
-    MAX_M,
-    Cut,
-    CutResult,
-    Lot,
-    Reservation,
-    clean_lot,
-    cut_lot,
-    metres,
-    number,
-    order_needs,
-    pick_lots,
-)
+from ..domain.rolls import (MAX_M, Cut, CutResult, Lot, Reservation, clean_lot, cut_lot, metres, number, order_needs,
+                            pick_lots)
 from ..domain.stock import StockMovement, check_resulting_stock, movement_delta, parse_quantity
 from .base import Service
 

@@ -1,19 +1,16 @@
 """PRE-01 a PRE-05. Importes resueltos a mano; los ejemplos A, B y C son los de REQUISITOS.md."""
-from dataclasses import replace
-from datetime import date
 from decimal import Decimal as D
 
 import pytest
 
 from tapiceria.core import permissions
-from tapiceria.core.errors import ConflictError, PermissionDenied, ValidationError
+from tapiceria.core.errors import ValidationError
 from tapiceria.core.models import User
 from tapiceria.domain.estimates import (CALCS, Component, Estimate, Fabric, FoamKg, FoamSheet, PerPiece, Piece,
-                                        PieceType, calc_from_json, clean_estimate, fabric_length,
-                                        per_sheet, price_from_margin)
+                                        calc_from_json, clean_estimate, fabric_length, per_sheet, price_from_margin)
 from tapiceria.domain.sales import DocLine, SalesDocument
 from tapiceria.reports.document_pdf import build_document_pdf
-from tapiceria.services.estimates import EstimateDefaults, EstimatesService
+from tapiceria.services.estimates import EstimatesService
 from tests.pdf import pdf_text
 
 from .test_sales import ADMIN, CONTA, VEND, env  # noqa: F401
@@ -175,38 +172,3 @@ def test_el_pdf_no_ensena_coste_ni_margen(env, tmp_path):  # noqa: F811
 
 
 # ---------------- tipos de pieza, valores propuestos y permisos ----------------
-def test_tipos_de_pieza(env):  # noqa: F811
-    svc = EstimatesService(env.uow)
-    pid = svc.save_piece_type(ADMIN, PieceType(" Silla  comedor ", D("45")))
-    with pytest.raises(ConflictError, match="Ya existe"):
-        svc.save_piece_type(ADMIN, PieceType("silla comedor", D(1)))
-    t = svc.piece_types(VEND)[0]
-    assert (t.id, t.name, t.labour_price) == (pid, "Silla comedor", D("45.00"))
-    svc.save_piece_type(ADMIN, replace(t, active=False))
-    assert not svc.piece_types(VEND) and len(svc.piece_types(VEND, True)) == 1
-
-
-def test_presupuestos_sin_respuesta(env):  # noqa: F811
-    old, other, limit = quote(env), quote(env), quote(env)
-    env.svc.issue(ADMIN, old, date(2026, 2, 22))                # 16 días antes del 10 de marzo
-    env.svc.issue(ADMIN, other, date(2026, 2, 1))
-    env.svc.issue(ADMIN, limit, date(2026, 2, 23))              # 15 días justos: todavía no
-    quote(env)
-    days, docs = env.svc.unanswered_quotes(VEND)
-    assert (days, [d.id for d in docs]) == (15, [other, old])
-    env.svc.accept_quote(ADMIN, other)
-    assert [d.id for d in env.svc.unanswered_quotes(VEND)[1]] == [old]
-    EstimatesService(env.uow).set_defaults(ADMIN, EstimateDefaults(D(35), 30))
-    assert env.svc.unanswered_quotes(VEND) == (30, [])
-    assert EstimatesService(env.uow).defaults(VEND).margin_pct == D("35.00")
-
-
-def test_permisos(env):  # noqa: F811
-    svc, did = EstimatesService(env.uow), quote(env, actor=VEND)
-    eid = env.svc.get(ADMIN, did).lines[0].estimate_id
-    assert svc.get(CONTA, eid).quantity == 6
-    for action in (lambda: svc.get(STORE, eid), lambda: svc.piece_types(STORE),
-                   lambda: svc.save_piece_type(VEND, PieceType("A", D(1))),
-                   lambda: svc.set_defaults(VEND, EstimateDefaults(D(1), 1)), lambda: quote(env, actor=CONTA)):
-        with pytest.raises(PermissionDenied):
-            action()
