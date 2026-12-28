@@ -81,9 +81,10 @@ class FurnitureService(Service):
             raise ValidationError("Indique si la foto es de antes o de después.")
         if detect_mime(data) == "application/pdf":
             raise ValidationError("Aquí solo se guardan fotos, en JPG o PNG.")
+        prepared = attachments.prepare(filename, data)
         with self._uow() as uow:
             self._must_get(uow, item_id)
-            return attachments.attach(uow, actor.id, ENTITY, item_id, filename, data, stage)
+            return attachments.attach(uow, actor.id, ENTITY, item_id, prepared, stage)
 
     def delete_photo(self, actor: User, photo_id: int) -> None:
         with self._tx(actor, "trabajos.editar") as uow:

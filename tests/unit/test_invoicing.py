@@ -202,8 +202,8 @@ def test_el_limite_de_simplificada_mira_el_encargo_entero(env):  # noqa: F811
 def test_porcentaje_por_defecto(env):  # noqa: F811
     oid = order(env)
     with pytest.raises(PermissionDenied):
-        env.svc.set_advance_pct(VEND, 50)
-    env.svc.set_advance_pct(ADMIN, "50")
+        env.svc.issue_advance(VEND, oid, 50, remember=True)
+    env.svc.issue_advance(ADMIN, oid, "50", remember=True)
     assert env.svc.advance_info(ADMIN, oid)[1] == 50
 
 

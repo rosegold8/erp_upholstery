@@ -120,7 +120,7 @@ class SalesService(Service):
             self._check_customer(uow, clean.customer_id)
             check_lines(uow, clean.customer_id, clean.lines)
             if clean.id is None:
-                clean = replace(clean, status="borrador", created_by=actor.id, series=None,
+                clean = replace(clean, status="borrador", created_by=actor.id, parent_id=None, is_advance=False, series=None,
                                 year=None, number=None, full_number=None,
                                 lines=store_estimates(uow, clean.lines, []))
                 new_id = uow.sales.insert(clean)
@@ -132,6 +132,9 @@ class SalesService(Service):
                 raise ConflictError("Solo se pueden modificar documentos en borrador.")
             if current.doc_type != clean.doc_type:
                 raise ValidationError("No se puede cambiar el tipo de un documento.")
+            if current.parent_id and current.customer_id != clean.customer_id:
+                raise ConflictError("Este documento viene de otro y conserva su cliente. Para otro cliente, "
+                                    "cree un documento nuevo.")
             clean = clean_document(replace(clean, parent_id=current.parent_id,
                                            lines=store_estimates(uow, clean.lines, current.lines)))
             clean = self._with_deductions(uow, clean)
@@ -255,21 +258,15 @@ class SalesService(Service):
             done = -self._with_deductions(uow, SalesDocument("factura", parent_id=order_id)).total
             return order, clean_pct(uow.settings.get("advance_pct", "60")), done
 
-    def set_advance_pct(self, actor: User, pct) -> None:
-        permissions.require(actor.role, "empresa.editar")
-        value = clean_pct(pct)
-        with self._uow() as uow:
-            old = uow.settings.get("advance_pct")
-            if old is None or clean_pct(old) != value:
-                uow.settings.set("advance_pct", str(value))
-                uow.audit.log(actor.id, "adelanto_porcentaje", "settings", None, None,
-                              changes={"advance_pct": [old, str(value)]})
-
-    def issue_advance(self, actor: User, order_id: int, pct, method: str | None = None) -> SalesDocument:
-        """Emite la factura del adelanto de un pedido y, con `method`, registra su cobro."""
+    def issue_advance(self, actor: User, order_id: int, pct, method: str | None = None,
+                      remember: bool = False) -> SalesDocument:
+        """Emite la factura del adelanto de un pedido y, con `method`, registra su cobro. Con `remember`, el
+        porcentaje queda como el propuesto, en la misma transacción."""
         permissions.require(actor.role, "ventas.editar")
         if method:
             permissions.require(actor.role, "contabilidad.editar")
+        if remember:
+            permissions.require(actor.role, "empresa.editar")
         pct, when = clean_pct(pct), self._today()
         with self._uow() as uow:
             order = self._lock(uow, order_id)
@@ -294,9 +291,19 @@ class SalesService(Service):
                                             user_id=actor.id), when)
                 pid = uow.payments.insert(pay)
                 uow.audit.log(actor.id, "cobro", "payments", pid, f"{doc.total} factura={full}")
+            if remember:
+                self._remember_advance_pct(uow, actor, pct)
             uow.audit.log(actor.id, "adelanto_emision", "sales_documents", doc.id,
                           f"{full} total={doc.total} pedido={order.full_number}")
             return uow.sales.get(doc.id)
+
+    @staticmethod
+    def _remember_advance_pct(uow, actor: User, value: Decimal) -> None:
+        old = uow.settings.get("advance_pct")
+        if old is None or clean_pct(old) != value:
+            uow.settings.set("advance_pct", str(value))
+            uow.audit.log(actor.id, "adelanto_porcentaje", "settings", None, None,
+                          changes={"advance_pct": [old, str(value)]})
 
     @staticmethod
     def _check_advance_order(uow, order: SalesDocument) -> None:
@@ -376,6 +383,9 @@ class SalesService(Service):
         if not reason:
             raise ValidationError("Indique el motivo de la rectificación.")
         with self._uow() as uow:
+            peek = self._must_get(uow, invoice_id)
+            if peek.is_advance:     # primero el pedido, como al emitir la factura final: si no, se descuenta dos veces
+                self._lock(uow, peek.parent_id)
             inv = self._lock(uow, invoice_id)
             self._check_rectifiable(uow, inv)
             issuer = require_issuer(uow)

@@ -259,6 +259,8 @@ class BackupService:
                         shutil.copyfileobj(proc.stdout, gz, _CHUNK)
                     if key:
                         sink.close()                    # escribe el último bloque
+                    raw.flush()
+                    os.fsync(raw.fileno())              # un corte de luz no deja una copia vacía
                 code = proc.wait()
             if code != 0:
                 raise AppError("La copia de seguridad ha fallado: " + self._read_err(err_file))

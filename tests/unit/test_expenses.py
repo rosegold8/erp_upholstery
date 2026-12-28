@@ -113,7 +113,7 @@ def test_permisos_en_el_servicio(role):
     svc, user = ExpensesService(lambda: pytest.fail("no debe abrir la base")), User(2, "u", "U", role)
     for call in (lambda: svc.search(user), lambda: svc.get(user, 1), lambda: svc.save(user, SupplierInvoice()),
                  lambda: svc.void(user, 1, "x"), lambda: svc.document(user, 1), lambda: svc.documents(user, 1),
-                 lambda: svc.add_document(user, 1, "a", b""), lambda: svc.delete_document(user, 1),
+                 lambda: svc.delete_document(user, 1),
                  lambda: svc.categories(user), lambda: svc.save_category(user, None)):
         with pytest.raises(PermissionDenied):
             call()

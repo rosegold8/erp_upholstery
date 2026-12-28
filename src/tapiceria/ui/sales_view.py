@@ -692,9 +692,8 @@ class SalesView(QWidget):
                             permissions.can(role, "empresa.editar"), self)
 
         def issue() -> None:
-            self._sales.issue_advance(self._actor, order.id, dlg.value(), dlg.method.currentData())
-            if dlg.default.isChecked():
-                self._sales.set_advance_pct(self._actor, dlg.value())
+            self._sales.issue_advance(self._actor, order.id, dlg.value(), dlg.method.currentData(),
+                                      remember=dlg.default.isChecked())
         while dlg.exec() == QDialog.DialogCode.Accepted:
             if self._run(issue, "Factura del adelanto emitida."):
                 break

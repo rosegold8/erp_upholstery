@@ -268,5 +268,5 @@ Quien trabaja en solitario usa el rol de administrador y no nota estos permisos.
 ### Orden de las migraciones
 `0001` esquema de la 1.0.0 (se marca como aplicada en las bases existentes) · `0002` empresa y registro de cambios ·
 `0003` facturación (datos fijos, adelantos, rectificativas y huella) · `0004` gastos y adjuntos · `0005` datos de pago y fecha de entrega · `0006` contabilidad · `0007` tesorería ·
-`0008` presupuestos de tapicería · `0009` rollos y reservas · `0010` muebles · `0011` órdenes de trabajo ·
+`0008` presupuestos de tapicería · `0009` rollos y reservas · `0010` muebles · `0011` órdenes de trabajo · `0012` reglas de datos que también vigila la base ·
 después, sin número todavía: parámetros fiscales.

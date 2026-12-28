@@ -94,6 +94,7 @@ class ExpensesService(Service):
         if paid_with:
             permissions.require(actor.role, "contabilidad.editar")
         clean = clean_expense(inv, self._today())
+        prepared = [attachments.prepare(name, data) for name, data in documents]
         with self._uow() as uow:
             ensure_open(uow, clean.posted_on, clean.invoice_date if paid_with else None)
             supplier = uow.suppliers.get(clean.supplier_id, for_update=True)
@@ -143,8 +144,8 @@ class ExpensesService(Service):
                                             user_id=actor.id), self._today())
                 pid = uow.payments.insert(pay)
                 uow.audit.log(actor.id, "pago", "payments", pid, f"{pay.amount} factura={clean.number}")
-            for name, data in documents:
-                attachments.attach(uow, actor.id, ENTITY, invoice_id, name, data)
+            for document in prepared:
+                attachments.attach(uow, actor.id, ENTITY, invoice_id, document)
             return invoice_id
 
     def void(self, actor: User, invoice_id: int, reason: str) -> None:
@@ -173,11 +174,6 @@ class ExpensesService(Service):
     def document(self, actor: User, attachment_id: int) -> Attachment:
         with self._tx(actor, "gastos.ver") as uow:
             return attachments.must_get(uow, ENTITY, attachment_id)
-
-    def add_document(self, actor: User, invoice_id: int, filename: str, data: bytes) -> int:
-        with self._tx(actor, "gastos.editar") as uow:
-            self._must_get(uow, invoice_id)
-            return attachments.attach(uow, actor.id, ENTITY, invoice_id, filename, data)
 
     def delete_document(self, actor: User, attachment_id: int) -> None:
         with self._tx(actor, "gastos.editar") as uow:

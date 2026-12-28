@@ -52,7 +52,8 @@ def open_work_orders(uow, order) -> None:
 
 def cancel_work_orders(uow, order_id: int, now: datetime) -> None:
     for w in uow.work.of_document(order_id):
-        if w.status == "abierta":
+        uow.work.lock(w.id)                  # quien esté terminando una fase acaba antes
+        if uow.work.get(w.id).status == "abierta":
             _stop_all(uow, w.id, now)
             uow.work.set_status(w.id, "anulada")
 

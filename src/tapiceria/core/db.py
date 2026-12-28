@@ -1,6 +1,7 @@
 """Conexión a MariaDB y Unit of Work (una transacción atómica por caso de uso)."""
 from __future__ import annotations
 
+from contextlib import suppress
 from functools import partial
 
 import pymysql
@@ -26,7 +27,7 @@ from ..repositories.stock import SettingsRepository, StockRepository
 from ..repositories.users import UsersRepository
 from ..repositories.work_orders import WorkOrdersRepository
 from .config import DbConfig
-from .errors import AppError
+from .errors import AppError, ConflictError
 
 _REPOSITORIES = {
     "users": UsersRepository,
@@ -42,13 +43,27 @@ _REPOSITORIES = {
 }
 
 
+_BUSY = (1205, 1213)               # espera agotada o interbloqueo entre dos equipos
+_DUPLICATE = 1062
+
+
+def _translated(exc: pymysql.Error) -> AppError:
+    """Un error de MariaDB en palabras que la persona entiende. La transacción ya se ha deshecho."""
+    code = exc.args[0] if exc.args else None
+    if code in _BUSY:
+        return ConflictError("Otra persona estaba guardando lo mismo. No se ha cambiado nada: inténtelo de nuevo.")
+    if code == _DUPLICATE:
+        return ConflictError("Ya existe un registro con esos datos. Actualice la lista y revíselo.")
+    return AppError(f"La base de datos ha rechazado la operación y no se ha guardado nada. ({exc.args[-1]})")
+
+
 class Database:
     def __init__(self, cfg: DbConfig):
         self.cfg = cfg
 
     def connect(self) -> pymysql.connections.Connection:
         try:
-            return pymysql.connect(
+            conn = pymysql.connect(
                 host=self.cfg.host,
                 port=self.cfg.port,
                 user=self.cfg.user,
@@ -62,6 +77,9 @@ class Database:
                 # transacción ha confirmado después de nuestra primera lectura.
                 init_command="SET SESSION TRANSACTION ISOLATION LEVEL READ COMMITTED",
             )
+            with conn.cursor() as cur:             # no dejar la ventana congelada casi un minuto
+                cur.execute("SET SESSION innodb_lock_wait_timeout=10")
+            return conn
         except pymysql.err.OperationalError as exc:
             raise AppError(
                 "No se puede conectar con la base de datos. Compruebe que el servidor "
@@ -85,10 +103,16 @@ class UnitOfWork:
 
     def __exit__(self, exc_type, exc, tb) -> bool:
         try:
-            if exc_type is None:
+            if exc is None:
                 self.conn.commit()
             else:
-                self.conn.rollback()
+                with suppress(pymysql.Error):      # que un corte de red no oculte el error original
+                    self.conn.rollback()
+        except pymysql.Error as failed:
+            raise _translated(failed) from failed
         finally:
-            self.conn.close()
+            with suppress(pymysql.Error):
+                self.conn.close()
+        if isinstance(exc, pymysql.Error):
+            raise _translated(exc) from exc
         return False

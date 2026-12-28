@@ -80,9 +80,16 @@ def _update_database(db: Database, backups: BackupService, user) -> bool:
     return True
 
 
+def _show_unexpected(kind, exc, traceback) -> None:
+    sys.__excepthook__(kind, exc, traceback)
+    text = str(exc) if isinstance(exc, AppError) else f"Ha ocurrido un error inesperado: {exc}"
+    QMessageBox.critical(None, APP_NAME, text)
+
+
 def main() -> int:
     app = QApplication(sys.argv)
     app.setApplicationName(APP_NAME)
+    sys.excepthook = _show_unexpected
     if "--selftest" in sys.argv:
         return _selftest(app)
     try:

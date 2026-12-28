@@ -223,7 +223,7 @@ def test_propuesta_desde_el_pedido(env):
 def test_adjunto_se_guarda_y_vuelve_con_la_copia(env, tmp_path):
     iid = env.exp.save(ADMIN, env.invoice(), documents=[("factura.pdf", PDF)])
     big = b"%PDF-" + bytes(range(256)) * (4 * 1024 * 4 + 1000)                          # más de 4 MB binarios
-    env.exp.add_document(ADMIN, iid, "grande.pdf", big)
+    env.exp.save(ADMIN, env.exp.get(ADMIN, iid), documents=[("grande.pdf", big)])
     docs = env.exp.documents(ADMIN, iid)
     assert [(d.filename, d.data) for d in docs] == [("factura.pdf", b""), ("grande.pdf", b"")]
     assert env.exp.search(ADMIN)[0].attachments == 2
