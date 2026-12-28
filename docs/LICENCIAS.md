@@ -38,6 +38,7 @@ terceros**. Datos extraídos de los metadatos de los paquetes instalados (versio
 | packaging | 26.4 | Utilidades | Apache-2.0 o BSD-2-Clause |
 | colorama | 0.4.6 | Soporte de pytest | BSD-3-Clause |
 | Pygments | 2.21.0 | Soporte de pytest | BSD-2-Clause |
+| ponytail | 5.4.0 | Complemento opcional de Claude Code | MIT |
 
 ## Se instala aparte
 | Software | Uso | Licencia |
