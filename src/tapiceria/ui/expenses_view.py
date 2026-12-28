@@ -8,16 +8,41 @@ from pathlib import Path
 
 from PySide6.QtCore import QDate, Qt, QUrl
 from PySide6.QtGui import QColor, QDesktopServices, QKeySequence, QShortcut
-from PySide6.QtWidgets import (QAbstractItemView, QCheckBox, QComboBox, QDateEdit, QDialog, QDialogButtonBox,
-                               QDoubleSpinBox, QFileDialog, QFormLayout, QHBoxLayout, QInputDialog, QLabel,
-                               QLineEdit, QListWidget, QListWidgetItem, QMessageBox, QPushButton, QTableWidget,
-                               QTableWidgetItem, QVBoxLayout, QWidget)
+from PySide6.QtWidgets import (
+    QAbstractItemView,
+    QCheckBox,
+    QComboBox,
+    QDateEdit,
+    QDialog,
+    QDialogButtonBox,
+    QDoubleSpinBox,
+    QFileDialog,
+    QFormLayout,
+    QHBoxLayout,
+    QInputDialog,
+    QLabel,
+    QLineEdit,
+    QListWidget,
+    QListWidgetItem,
+    QMessageBox,
+    QPushButton,
+    QTableWidget,
+    QTableWidgetItem,
+    QVBoxLayout,
+    QWidget,
+)
 
 from ..core import permissions
 from ..core.errors import AppError
 from ..core.models import User
 from ..domain.accounting import METHOD_LABELS, METHODS
-from ..domain.expenses import KIND_LABELS, ExpenseCategory, ExpenseLine, SupplierInvoice, clean_expense_line
+from ..domain.expenses import (
+    KIND_LABELS,
+    ExpenseCategory,
+    ExpenseLine,
+    SupplierInvoice,
+    clean_expense_line,
+)
 from ..domain.tax import compute_totals, percent
 from ..reports.document_pdf import money
 from ..services.expenses import ExpensesService

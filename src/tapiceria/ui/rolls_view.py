@@ -5,8 +5,19 @@ from decimal import Decimal
 
 from PySide6.QtCore import Signal
 from PySide6.QtGui import QBrush, QColor
-from PySide6.QtWidgets import (QCheckBox, QComboBox, QDialog, QDoubleSpinBox, QFormLayout, QGroupBox, QLabel, QLineEdit, QMessageBox,
-                               QVBoxLayout, QWidget)
+from PySide6.QtWidgets import (
+    QCheckBox,
+    QComboBox,
+    QDialog,
+    QDoubleSpinBox,
+    QFormLayout,
+    QGroupBox,
+    QLabel,
+    QLineEdit,
+    QMessageBox,
+    QVBoxLayout,
+    QWidget,
+)
 
 from ..core import permissions
 from ..core.errors import AppError, ReservedStockError
@@ -14,7 +25,7 @@ from ..core.models import User
 from ..domain.product import Product
 from ..domain.rolls import KIND_LABELS, Cut, Lot, cut_lot, metres
 from ..services.inventory import InventoryService
-from .widgets import buttons, button, cm, dec, fill, note, row_of, spin, table
+from .widgets import button, buttons, cm, dec, fill, note, row_of, spin, table
 
 
 def run_confirming(parent: QWidget, title: str, action) -> bool:

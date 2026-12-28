@@ -8,17 +8,36 @@ from __future__ import annotations
 from dataclasses import replace
 from datetime import date
 from decimal import ROUND_HALF_UP, Decimal
-from typing import Callable
 
-from ..core import permissions
-from ..core.errors import ConflictError, NotFoundError, ReservedStockError, ValidationError
+from ..core.errors import (
+    ConflictError,
+    NotFoundError,
+    ReservedStockError,
+    ValidationError,
+)
 from ..core.models import User
 from ..domain.changes import diff
 from ..domain.product import Product
-from ..domain.rolls import (Cut, CutResult, Lot, Reservation, clean_lot, cut_lot, metres, number, order_needs,
-                            pick_lots, MAX_M)
-from ..domain.stock import (StockMovement, check_resulting_stock, movement_delta,
-                            parse_quantity)
+from ..domain.rolls import (
+    MAX_M,
+    Cut,
+    CutResult,
+    Lot,
+    Reservation,
+    clean_lot,
+    cut_lot,
+    metres,
+    number,
+    order_needs,
+    pick_lots,
+)
+from ..domain.stock import (
+    StockMovement,
+    check_resulting_stock,
+    movement_delta,
+    parse_quantity,
+)
+from .base import Service
 
 
 def apply_movement(uow, user_id: int, product_id: int, movement_type: str, quantity,
@@ -146,15 +165,11 @@ def cut_from_lot(uow, actor: User, lot_id: int, cut: Cut, reason: str = "Corte",
     return result
 
 
-class InventoryService:
-    def __init__(self, uow_factory: Callable):
-        self._uow = uow_factory
-
+class InventoryService(Service):
     # ---------- operaciones ----------
     def register_entry(self, actor: User, product_id: int, quantity, reason: str | None = None,
                        unit_cost=None, lot: Lot | None = None) -> Decimal:
-        permissions.require(actor.role, "stock.editar")
-        with self._uow() as uow:
+        with self._tx(actor, "stock.editar") as uow:
             new = apply_movement(uow, actor.id, product_id, "entrada", quantity,
                                  reason=reason, unit_cost=unit_cost, ref_type="manual", new_lot=lot)
             uow.audit.log(actor.id, "stock_entrada", "products", product_id, str(quantity))
@@ -163,8 +178,7 @@ class InventoryService:
     def register_exit(self, actor: User, product_id: int, quantity,
                       reason: str | None = None, use_reserved: bool = False) -> Decimal:
         """Con `use_reserved` se acepta gastar material reservado para pedidos."""
-        permissions.require(actor.role, "stock.editar")
-        with self._uow() as uow:
+        with self._tx(actor, "stock.editar") as uow:
             product = uow.products.get(product_id, for_update=True)
             if product and not use_reserved:
                 check_reserved(uow, product, parse_quantity(quantity))
@@ -175,8 +189,7 @@ class InventoryService:
 
     def adjust_to_count(self, actor: User, product_id: int, counted, reason: str) -> Decimal:
         """Ajuste de inventario: fija el stock al valor realmente contado."""
-        permissions.require(actor.role, "stock.editar")
-        with self._uow() as uow:
+        with self._tx(actor, "stock.editar") as uow:
             new = apply_movement(uow, actor.id, product_id, "ajuste", counted,
                                  reason=reason, ref_type="manual")
             uow.audit.log(actor.id, "stock_ajuste", "products", product_id,
@@ -185,25 +198,21 @@ class InventoryService:
 
     # ---------- rollos y retales ----------
     def lots(self, actor: User, text: str = "", kind: str | None = None, include_empty: bool = False) -> list[Lot]:
-        permissions.require(actor.role, "stock.ver")
-        with self._uow() as uow:
+        with self._tx(actor, "stock.ver") as uow:
             return uow.rolls.search(text, kind, include_empty)
 
     def reservations(self, actor: User, product_id: int | None = None) -> list[Reservation]:
-        permissions.require(actor.role, "stock.ver")
-        with self._uow() as uow:
+        with self._tx(actor, "stock.ver") as uow:
             return uow.rolls.reservations(product_id)
 
     def cut(self, actor: User, lot_id: int, cut: Cut, reason: str = "", use_reserved: bool = False) -> CutResult:
         """Corte suelto. La tela de un encargo se corta desde su orden de trabajo (`WorkOrdersService.use_material`)."""
-        permissions.require(actor.role, "stock.editar")
-        with self._uow() as uow:
+        with self._tx(actor, "stock.editar") as uow:
             return cut_from_lot(uow, actor, lot_id, cut, (reason or "").strip() or "Corte", use_reserved)
 
     def split(self, actor: User, lot_id: int, length, location: str = "", supplier_lot: str | None = None) -> Lot:
         """Separa unos metros en otro rollo; por ejemplo, si una entrada venía en dos."""
-        permissions.require(actor.role, "stock.editar")
-        with self._uow() as uow:
+        with self._tx(actor, "stock.editar") as uow:
             lot, _ = lock_lot(uow, lot_id)
             length = number(length, "Metros del rollo nuevo", "0.001", MAX_M)
             if length >= lot.length_m:
@@ -216,8 +225,7 @@ class InventoryService:
             return new
 
     def edit_lot(self, actor: User, lot_id: int, supplier_lot: str, location: str, width_cm, kind: str) -> None:
-        permissions.require(actor.role, "stock.editar")
-        with self._uow() as uow:
+        with self._tx(actor, "stock.editar") as uow:
             lot, _ = lock_lot(uow, lot_id)
             new = clean_lot(replace(lot, supplier_lot=supplier_lot, location=location, width_cm=width_cm, kind=kind))
             changes = diff(lot, new, ("supplier_lot", "location", "width_cm", "kind"))
@@ -227,8 +235,7 @@ class InventoryService:
 
     def count_lot(self, actor: User, lot_id: int, length, reason: str) -> Decimal:
         """Recuento de un rollo o retal: fija su largo real."""
-        permissions.require(actor.role, "stock.editar")
-        with self._uow() as uow:
+        with self._tx(actor, "stock.editar") as uow:
             lot, product = lock_lot(uow, lot_id)
             length = number(length, "Metros contados", "0.001", MAX_M, zero=True)
             if not lot.length_m and lot.kind == "retal":
@@ -242,8 +249,7 @@ class InventoryService:
     # ---------- consultas ----------
     def stock_list(self, actor: User, text: str = "", category_id: int | None = None,
                    low_stock_only: bool = False) -> list[Product]:
-        permissions.require(actor.role, "stock.ver")
-        with self._uow() as uow:
+        with self._tx(actor, "stock.ver") as uow:
             products = uow.products.search(text, category_id, False, low_stock_only)
         return [p for p in products if p.kind == "producto"]
 
@@ -255,6 +261,5 @@ class InventoryService:
     def movements(self, actor: User, product_id: int | None = None,
                   movement_type: str | None = None, date_from: date | None = None,
                   date_to: date | None = None, limit: int = 500) -> list[StockMovement]:
-        permissions.require(actor.role, "stock.ver")
-        with self._uow() as uow:
+        with self._tx(actor, "stock.ver") as uow:
             return uow.stock.list_movements(product_id, movement_type, date_from, date_to, limit)

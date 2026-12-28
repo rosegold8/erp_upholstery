@@ -10,14 +10,20 @@ from __future__ import annotations
 from dataclasses import replace
 from datetime import date
 from decimal import Decimal
-from typing import Callable
 
 from ..core import permissions
 from ..core.errors import ConflictError, NotFoundError, ValidationError
 from ..core.models import User
-from ..domain.accounting import (BalanceRow, OpenItem, Payment, StatementLine, build_statement,
-                                 clean_payment)
+from ..domain.accounting import (
+    BalanceRow,
+    OpenItem,
+    Payment,
+    StatementLine,
+    build_statement,
+    clean_payment,
+)
 from ..domain.tax import compute_totals
+from .base import Service
 from .ledger import ensure_open
 
 
@@ -94,11 +100,7 @@ def pay(uow, actor: User, p: Payment, today: date) -> int:
     return pid
 
 
-class AccountingService:
-    def __init__(self, uow_factory: Callable, today: Callable[[], date] = date.today):
-        self._uow = uow_factory
-        self._today = today
-
+class AccountingService(Service):
     # ---------- registro ----------
     def register_collection(self, actor: User, customer_id: int, amount, method: str,
                             paid_on: date | None = None, sales_document_id: int | None = None,
@@ -145,44 +147,37 @@ class AccountingService:
 
     # ---------- consultas ----------
     def customer_balances(self, actor: User, include_zero: bool = False) -> list[BalanceRow]:
-        permissions.require(actor.role, "contabilidad.ver")
-        with self._uow() as uow:
+        with self._tx(actor, "contabilidad.ver") as uow:
             rows = uow.payments.customer_balances()
         return rows if include_zero else [r for r in rows if r.balance != 0]
 
     def supplier_balances(self, actor: User, include_zero: bool = False) -> list[BalanceRow]:
-        permissions.require(actor.role, "contabilidad.ver")
-        with self._uow() as uow:
+        with self._tx(actor, "contabilidad.ver") as uow:
             rows = uow.payments.supplier_balances()
         return rows if include_zero else [r for r in rows if r.balance != 0]
 
     def open_invoices(self, actor: User, customer_id: int | None = None,
                       overdue_only: bool = False) -> list[OpenItem]:
-        permissions.require(actor.role, "contabilidad.ver")
-        with self._uow() as uow:
+        with self._tx(actor, "contabilidad.ver") as uow:
             items = uow.payments.open_invoices(customer_id)
         return [i for i in items if not overdue_only or i.days_overdue(self._today()) > 0]
 
     def open_purchases(self, actor: User, supplier_id: int | None = None,
                        overdue_only: bool = False) -> list[OpenItem]:
-        permissions.require(actor.role, "contabilidad.ver")
-        with self._uow() as uow:
+        with self._tx(actor, "contabilidad.ver") as uow:
             items = uow.payments.open_purchases(supplier_id)
         return [i for i in items if not overdue_only or i.days_overdue(self._today()) > 0]
 
     def payments(self, actor: User, direction: str | None = None, party_id: int | None = None,
                  date_from: date | None = None, date_to: date | None = None,
                  include_voided: bool = False) -> list[Payment]:
-        permissions.require(actor.role, "contabilidad.ver")
-        with self._uow() as uow:
+        with self._tx(actor, "contabilidad.ver") as uow:
             return uow.payments.list(direction, party_id, date_from, date_to, include_voided)
 
     def customer_statement(self, actor: User, customer_id: int) -> list[StatementLine]:
-        permissions.require(actor.role, "contabilidad.ver")
-        with self._uow() as uow:
+        with self._tx(actor, "contabilidad.ver") as uow:
             return build_statement(uow.payments.customer_statement_lines(customer_id))
 
     def supplier_statement(self, actor: User, supplier_id: int) -> list[StatementLine]:
-        permissions.require(actor.role, "contabilidad.ver")
-        with self._uow() as uow:
+        with self._tx(actor, "contabilidad.ver") as uow:
             return build_statement(uow.payments.supplier_statement_lines(supplier_id))

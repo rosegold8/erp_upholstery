@@ -30,8 +30,8 @@ from datetime import datetime, timedelta
 from pathlib import Path
 from typing import Callable
 
-from ..core.branding import APP_NAME
 from ..core import crypto, permissions
+from ..core.branding import APP_NAME
 from ..core.config import DbConfig
 from ..core.db import Database
 from ..core.errors import AppError, ConflictError, ValidationError

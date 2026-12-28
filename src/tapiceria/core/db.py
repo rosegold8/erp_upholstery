@@ -25,10 +25,8 @@ from ..repositories.sales import SalesRepository, SeriesRepository
 from ..repositories.stock import SettingsRepository, StockRepository
 from ..repositories.users import UsersRepository
 from ..repositories.work_orders import WorkOrdersRepository
-
 from .config import DbConfig
 from .errors import AppError
-
 
 _REPOSITORIES = {
     "users": UsersRepository,

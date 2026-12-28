@@ -4,7 +4,13 @@ from __future__ import annotations
 import io
 
 from ..core.errors import NotFoundError, ValidationError
-from ..domain.attachments import (MAX_BYTES, MAX_IMAGE_INPUT, Attachment, detect_mime, safe_filename)
+from ..domain.attachments import (
+    MAX_BYTES,
+    MAX_IMAGE_INPUT,
+    Attachment,
+    detect_mime,
+    safe_filename,
+)
 
 IMAGE_MAX_PX = 1600
 

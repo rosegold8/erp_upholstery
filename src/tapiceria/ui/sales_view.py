@@ -6,17 +6,44 @@ from decimal import Decimal
 
 from PySide6.QtCore import QDate
 from PySide6.QtGui import QAction, QColor, QKeySequence, QShortcut
-from PySide6.QtWidgets import (QAbstractItemView, QCheckBox, QComboBox, QDateEdit, QDialog, QDialogButtonBox,
-                               QDoubleSpinBox, QFileDialog, QFormLayout, QHBoxLayout, QInputDialog, QLabel,
-                               QLineEdit, QMenu, QMessageBox, QPlainTextEdit, QPushButton,
-                               QTableWidget, QTableWidgetItem, QToolButton, QVBoxLayout, QWidget)
+from PySide6.QtWidgets import (
+    QAbstractItemView,
+    QCheckBox,
+    QComboBox,
+    QDateEdit,
+    QDialog,
+    QDialogButtonBox,
+    QDoubleSpinBox,
+    QFileDialog,
+    QFormLayout,
+    QHBoxLayout,
+    QInputDialog,
+    QLabel,
+    QLineEdit,
+    QMenu,
+    QMessageBox,
+    QPlainTextEdit,
+    QPushButton,
+    QTableWidget,
+    QTableWidgetItem,
+    QToolButton,
+    QVBoxLayout,
+    QWidget,
+)
 
 from ..core import permissions
 from ..core.errors import AppError
 from ..core.models import User
 from ..domain.accounting import METHOD_LABELS
-from ..domain.sales import (DOC_TYPES, LABELS, STATUS_LABELS, DocLine, SalesDocument,
-                            advance_lines, clean_line)
+from ..domain.sales import (
+    DOC_TYPES,
+    LABELS,
+    STATUS_LABELS,
+    DocLine,
+    SalesDocument,
+    advance_lines,
+    clean_line,
+)
 from ..domain.tax import compute_totals
 from ..reports.document_pdf import build_document_pdf, money, qty
 from ..services.billing import BillingService
@@ -25,8 +52,8 @@ from ..services.estimates import EstimatesService
 from ..services.furniture import FurnitureService
 from ..services.parties import PartiesService
 from ..services.sales import SalesService
-from .furniture_view import create_furniture
 from .estimate_dialog import EstimateDialog, PieceTypesDialog
+from .furniture_view import create_furniture
 from .widgets import VatCombo
 
 

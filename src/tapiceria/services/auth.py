@@ -10,11 +10,20 @@ from datetime import datetime, timedelta
 from typing import Callable
 
 from ..core import permissions
-from ..core.errors import (AuthError, ConflictError, NotFoundError, PermissionDenied,
-                           ValidationError)
+from ..core.errors import (
+    AuthError,
+    ConflictError,
+    NotFoundError,
+    PermissionDenied,
+    ValidationError,
+)
 from ..core.models import User
-from ..core.security import (hash_password, needs_rehash, validate_password_policy,
-                             verify_password)
+from ..core.security import (
+    hash_password,
+    needs_rehash,
+    validate_password_policy,
+    verify_password,
+)
 
 MAX_FAILED_ATTEMPTS = 5
 LOCK_MINUTES = 15

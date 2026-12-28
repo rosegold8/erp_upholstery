@@ -9,6 +9,7 @@ from ..domain.tax import ZERO
 from .base import Repository, Where
 from .shared import ISSUED_INVOICES, NOT_INVOICED, PAYMENT_SELECT
 
+
 def _balances(rows: list[dict]) -> list[BalanceRow]:
     return [BalanceRow(r["id"], r["name"], Decimal(r["billed"]), Decimal(r["paid"])) for r in rows]
 

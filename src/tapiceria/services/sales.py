@@ -25,13 +25,30 @@ from ..core.errors import ConflictError, NotFoundError, ValidationError
 from ..core.models import User
 from ..domain.accounting import Payment, clean_payment
 from ..domain.changes import diff
-from ..domain.sales import (COMPLETE, FISCAL_TYPES, LABELS, RECTIFIES, SERIES, SIMPLIFIED,
-                            SIMPLIFIED_SERIES, DocLine, SalesDocument, advance_lines, clean_document,
-                            clean_pct, deduction_lines, format_number, invoice_type, missing_data,
-                            pending_quantities, rectification_lines, with_lines)
+from ..domain.sales import (
+    COMPLETE,
+    FISCAL_TYPES,
+    LABELS,
+    RECTIFIES,
+    SERIES,
+    SIMPLIFIED,
+    SIMPLIFIED_SERIES,
+    DocLine,
+    SalesDocument,
+    advance_lines,
+    clean_document,
+    clean_pct,
+    deduction_lines,
+    format_number,
+    invoice_type,
+    missing_data,
+    pending_quantities,
+    rectification_lines,
+    with_lines,
+)
 from ..domain.tax import compute_totals
+from .base import Service
 from .billing import append_billing_record, freeze_parties, party_data, require_issuer
-from .company import get_company
 from .estimates import estimate_ids, get_defaults, price_estimates, store_estimates
 from .furniture import check_lines
 from .inventory import apply_movement, release_order, reserve_order
@@ -39,31 +56,30 @@ from .ledger import ensure_open
 from .work_orders import cancel_work_orders, open_work_orders
 
 
-class SalesService:
+class SalesService(Service):
+    REPORT_PERMISSION = "ventas.ver"
+
     def __init__(self, uow_factory: Callable, today: Callable[[], date] = date.today,
                  now: Callable[[], datetime] = datetime.now):
-        self._uow = uow_factory
-        self._today, self._now = today, now
+        super().__init__(uow_factory, today)
+        self._now = now
 
     # ---------- consultas ----------
     def search(self, actor: User, doc_type: str | None = None, status: str | None = None,
                customer_id: int | None = None, text: str = "", date_from: date | None = None,
                date_to: date | None = None) -> list[SalesDocument]:
-        permissions.require(actor.role, "ventas.ver")
-        with self._uow() as uow:
+        with self._tx(actor, "ventas.ver") as uow:
             return uow.sales.search(doc_type, status, customer_id, text, date_from, date_to)
 
     def unanswered_quotes(self, actor: User) -> tuple[int, list[SalesDocument]]:
         """(días, presupuestos emitidos hace más de esos días y sin aceptar ni anular), el más antiguo primero."""
-        permissions.require(actor.role, "ventas.ver")
-        with self._uow() as uow:
+        with self._tx(actor, "ventas.ver") as uow:
             days = get_defaults(uow).followup_days
             docs = uow.sales.search("presupuesto", "emitido", date_to=self._today() - timedelta(days=days + 1))
         return days, sorted(docs, key=lambda d: (d.issue_date, d.id))
 
     def get(self, actor: User, doc_id: int) -> SalesDocument:
-        permissions.require(actor.role, "ventas.ver")
-        with self._uow() as uow:
+        with self._tx(actor, "ventas.ver") as uow:
             doc = self._must_get(uow, doc_id)
             cust = uow.customers.get(doc.customer_id)
             doc.customer_name = cust.name if cust else None
@@ -87,11 +103,6 @@ class SalesService:
         if doc.doc_type == "factura" and doc.parent_id:
             doc.order_number = self.get(actor, doc.parent_id).full_number
         return doc, header
-
-    def company_info(self, actor: User) -> dict:
-        permissions.require(actor.role, "ventas.ver")
-        with self._uow() as uow:
-            return get_company(uow).as_header()
 
     # ---------- borradores ----------
     def save_draft(self, actor: User, doc: SalesDocument) -> int:
@@ -134,8 +145,7 @@ class SalesService:
 
     def delete_draft(self, actor: User, doc_id: int) -> None:
         """Un borrador nunca tuvo número, así que puede eliminarse sin dejar huecos."""
-        permissions.require(actor.role, "ventas.editar")
-        with self._uow() as uow:
+        with self._tx(actor, "ventas.editar") as uow:
             doc = self._lock(uow, doc_id)
             if doc.status != "borrador":
                 raise ConflictError("Solo se pueden eliminar borradores.")
@@ -145,8 +155,7 @@ class SalesService:
 
     # ---------- emisión ----------
     def issue(self, actor: User, doc_id: int, issue_date: date | None = None) -> SalesDocument:
-        permissions.require(actor.role, "ventas.editar")
-        with self._uow() as uow:
+        with self._tx(actor, "ventas.editar") as uow:
             doc = self._lock(uow, doc_id)
             if doc.status != "borrador":
                 raise ConflictError("Solo se pueden emitir documentos en borrador.")
@@ -210,8 +219,7 @@ class SalesService:
 
     def simplified_notice(self, actor: User, doc_id: int) -> str:
         """Aviso para mostrar antes de emitir si la factura saldría simplificada; vacío si no."""
-        permissions.require(actor.role, "ventas.ver")
-        with self._uow() as uow:
+        with self._tx(actor, "ventas.ver") as uow:
             doc = self._must_get(uow, doc_id)
             if doc.doc_type != "factura" or doc.status != "borrador":
                 return ""
@@ -241,8 +249,7 @@ class SalesService:
 
     def advance_info(self, actor: User, order_id: int) -> tuple[SalesDocument, Decimal, Decimal]:
         """(pedido, porcentaje propuesto, total con IVA ya adelantado)."""
-        permissions.require(actor.role, "ventas.editar")
-        with self._uow() as uow:
+        with self._tx(actor, "ventas.editar") as uow:
             order = self._must_get(uow, order_id)
             self._check_advance_order(uow, order)
             done = -self._with_deductions(uow, SalesDocument("factura", parent_id=order_id)).total
@@ -303,8 +310,7 @@ class SalesService:
 
     # ---------- flujo entre documentos ----------
     def accept_quote(self, actor: User, doc_id: int) -> None:
-        permissions.require(actor.role, "ventas.editar")
-        with self._uow() as uow:
+        with self._tx(actor, "ventas.editar") as uow:
             doc = self._lock(uow, doc_id)
             if doc.doc_type != "presupuesto" or doc.status != "emitido":
                 raise ConflictError("Solo se puede aceptar un presupuesto emitido.")
@@ -313,8 +319,7 @@ class SalesService:
 
     def convert(self, actor: User, doc_id: int) -> int:
         """presupuesto → pedido (borrador)  |  pedido → factura (borrador)."""
-        permissions.require(actor.role, "ventas.editar")
-        with self._uow() as uow:
+        with self._tx(actor, "ventas.editar") as uow:
             doc = self._lock(uow, doc_id)
             if doc.doc_type == "presupuesto" and doc.status in ("emitido", "aceptado"):
                 target = "pedido"
@@ -341,8 +346,7 @@ class SalesService:
 
     def cancel(self, actor: User, doc_id: int) -> None:
         """Anula un presupuesto o pedido (las facturas se rectifican, no se anulan)."""
-        permissions.require(actor.role, "ventas.editar")
-        with self._uow() as uow:
+        with self._tx(actor, "ventas.editar") as uow:
             doc = self._lock(uow, doc_id)
             if doc.doc_type not in ("presupuesto", "pedido"):
                 raise ConflictError("Una factura emitida solo puede corregirse con una rectificativa.")
@@ -358,8 +362,7 @@ class SalesService:
 
     def rectifiable(self, actor: User, invoice_id: int) -> tuple[SalesDocument, dict[int, Decimal]]:
         """(factura, {id de línea: cantidad que aún se puede rectificar})."""
-        permissions.require(actor.role, "ventas.rectificar")
-        with self._uow() as uow:
+        with self._tx(actor, "ventas.rectificar") as uow:
             inv = self._must_get(uow, invoice_id)
             self._check_rectifiable(uow, inv)
             return inv, pending_quantities(inv, uow.sales.rectified_lines(invoice_id))

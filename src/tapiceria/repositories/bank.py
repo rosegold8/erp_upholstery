@@ -9,6 +9,7 @@ from ..domain.bank import MATCHED, PENDING, BankAccount, BankTransaction
 from .base import Repository, Where
 from .shared import PAYMENT_SELECT
 
+
 def _tx(r: dict) -> BankTransaction:
     return BankTransaction(r["booked_on"], r["amount"], r["concept"], r["balance"], r["status"], r["note"], r["entry_id"],
                            r["bank_account_id"], r["fingerprint"], r["id"])

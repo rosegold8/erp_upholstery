@@ -3,7 +3,13 @@ from __future__ import annotations
 
 from datetime import date
 
-from ..domain.expenses import (ExpenseCategory, ExpenseLine, FixedAsset, SupplierInvoice, number_key)
+from ..domain.expenses import (
+    ExpenseCategory,
+    ExpenseLine,
+    FixedAsset,
+    SupplierInvoice,
+    number_key,
+)
 from .base import Repository, Where
 
 _SELECT = (

@@ -2,7 +2,6 @@
 from __future__ import annotations
 
 from dataclasses import replace
-from typing import Callable
 
 from ..core import permissions
 from ..core.errors import ConflictError, NotFoundError, ValidationError
@@ -11,6 +10,7 @@ from ..domain.attachments import Attachment, detect_mime
 from ..domain.changes import diff
 from ..domain.furniture import STAGES, Furniture, Job, clean_furniture
 from . import attachments
+from .base import Service
 
 ENTITY = "furniture"
 
@@ -26,21 +26,16 @@ def check_lines(uow, customer_id: int, lines) -> None:
                                 "cliente o quite el mueble de la línea.")
 
 
-class FurnitureService:
-    def __init__(self, uow_factory: Callable):
-        self._uow = uow_factory
-
+class FurnitureService(Service):
     # ---------- ficha ----------
     def search(self, actor: User, text: str = "", customer_id: int | None = None,
                include_inactive: bool = False) -> list[Furniture]:
-        permissions.require(actor.role, "trabajos.ver")
-        with self._uow() as uow:
+        with self._tx(actor, "trabajos.ver") as uow:
             return uow.furniture.search(text, customer_id, include_inactive)
 
     def get(self, actor: User, item_id: int) -> tuple[Furniture, list[Job]]:
         """Ficha y trabajos, del más reciente al más antiguo."""
-        permissions.require(actor.role, "trabajos.ver")
-        with self._uow() as uow:
+        with self._tx(actor, "trabajos.ver") as uow:
             return self._must_get(uow, item_id), uow.furniture.jobs(item_id)
 
     def save(self, actor: User, data: Furniture) -> int:
@@ -67,8 +62,7 @@ class FurnitureService:
             return f.id
 
     def set_active(self, actor: User, item_id: int, active: bool) -> None:
-        permissions.require(actor.role, "trabajos.editar")
-        with self._uow() as uow:
+        with self._tx(actor, "trabajos.editar") as uow:
             uow.furniture.lock(item_id)
             f = self._must_get(uow, item_id)
             uow.furniture.update(replace(f, active=active))
@@ -77,8 +71,7 @@ class FurnitureService:
     # ---------- fotos ----------
     def photos(self, actor: User, item_id: int) -> list[Attachment]:
         """Con su contenido, por orden de llegada."""
-        permissions.require(actor.role, "trabajos.ver")
-        with self._uow() as uow:
+        with self._tx(actor, "trabajos.ver") as uow:
             self._must_get(uow, item_id)
             return [uow.attachments.get(a.id) for a in uow.attachments.list(ENTITY, item_id)]
 
@@ -93,8 +86,7 @@ class FurnitureService:
             return attachments.attach(uow, actor.id, ENTITY, item_id, filename, data, stage)
 
     def delete_photo(self, actor: User, photo_id: int) -> None:
-        permissions.require(actor.role, "trabajos.editar")
-        with self._uow() as uow:
+        with self._tx(actor, "trabajos.editar") as uow:
             a = attachments.must_get(uow, ENTITY, photo_id)
             uow.attachments.delete(photo_id)
             uow.audit.log(actor.id, "adjunto_baja", ENTITY, a.entity_id, a.filename)

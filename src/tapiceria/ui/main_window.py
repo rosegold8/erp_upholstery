@@ -3,8 +3,16 @@ from __future__ import annotations
 
 from PySide6.QtCore import Qt
 from PySide6.QtGui import QAction, QKeySequence
-from PySide6.QtWidgets import (QLabel, QListWidget, QListWidgetItem, QMainWindow, QSplitter,
-                               QStackedWidget, QWidget, QVBoxLayout)
+from PySide6.QtWidgets import (
+    QLabel,
+    QListWidget,
+    QListWidgetItem,
+    QMainWindow,
+    QSplitter,
+    QStackedWidget,
+    QVBoxLayout,
+    QWidget,
+)
 
 from .. import __version__
 from ..core import permissions
@@ -21,10 +29,10 @@ from ..services.expenses import ExpensesService
 from ..services.furniture import FurnitureService
 from ..services.inventory import InventoryService
 from ..services.ledger import LedgerService
+from ..services.parties import PartiesService
 from ..services.purchases import PurchasesService
 from ..services.reports import ReportsService
 from ..services.sales import SalesService
-from ..services.parties import PartiesService
 from ..services.treasury import TreasuryService
 from ..services.work_orders import WorkOrdersService
 from .accounting_view import AccountingView
@@ -36,10 +44,10 @@ from .inventory_view import InventoryView
 from .ledger_view import LedgerView
 from .login import ChangePasswordDialog
 from .parties_view import PartiesView
+from .products_view import ProductsView
 from .purchases_view import PurchasesView
 from .reports_view import ReportsView
 from .sales_view import SalesView
-from .products_view import ProductsView
 from .treasury_view import TreasuryView
 from .users_view import UsersView
 from .work_view import WorkView
