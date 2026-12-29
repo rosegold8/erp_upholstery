@@ -22,7 +22,7 @@ from ..domain.tax import compute_totals, percent
 from ..services.expenses import ExpensesService
 from ..services.parties import PartiesService
 from . import theme
-from .widgets import (EmptyTable, VatCombo, attempt, date_edit, dec, dialog_buttons, fill, guarded, layout_columns, primary, save_loop,
+from .widgets import (EmptyTable, FormDialog, Group, SearchCombo, TotalBox, VatCombo, attempt, date_edit, dec, dialog_buttons, fill, guarded, layout_columns, party_labels, primary, save_loop,
                       spin, table)
 
 TITLE = "Gastos"
@@ -108,7 +108,7 @@ class ExpenseLineDialog(QDialog):
         super().accept()
 
 
-class ExpenseDialog(QDialog):
+class ExpenseDialog(FormDialog):
     """Ficha de una factura recibida. Los documentos nuevos se guardan junto con la ficha."""
     COLS = ("Categoría", "Concepto", "Base", "IVA", "Cuota", "Se deduce (IVA / gasto)", "Inversión")
 
@@ -122,15 +122,14 @@ class ExpenseDialog(QDialog):
         self.new_documents: list[tuple[str, bytes]] = []
         self.setWindowTitle("Nuevo gasto" if inv.id is None else f"Gasto {inv.display_number}"
                             + (" (anulado)" if inv.voided else ""))
-        self.resize(860, 680)
+        self.resize(900, 700)
 
-        self.supplier = QComboBox()
-        self.supplier.addItem("(elija un proveedor)", 0)
-        for s in suppliers:
-            self.supplier.addItem(s.name, s.id)
+        self.supplier = SearchCombo("Escriba el nombre del proveedor")
+        for s, text in zip(suppliers, party_labels(suppliers)):
+            self.supplier.addItem(text, s.id)
         if inv.supplier_id and self.supplier.findData(inv.supplier_id) < 0:
             self.supplier.addItem(inv.supplier_name or "", inv.supplier_id)
-        self.supplier.setCurrentIndex(max(0, self.supplier.findData(inv.supplier_id)))
+        self.supplier.setCurrentIndex(self.supplier.findData(inv.supplier_id))
         self.kind = QComboBox()
         for k, label in KIND_LABELS.items():
             self.kind.addItem(label, k)
@@ -153,8 +152,9 @@ class ExpenseDialog(QDialog):
         for m in METHODS:
             self.paid_with.addItem("Pagada: " + METHOD_LABELS[m].lower(), m)
         self.table = table(self.COLS)
-        self.totals = QLabel()
-        self.totals.setStyleSheet("font-weight:bold; padding:4px;")
+        layout_columns(self.table, 1, (2, 3, 4, 5))
+        self.empty = EmptyTable(self.table, "Todavía no hay líneas. Pulse Ins para añadir la primera.")
+        self.totals = TotalBox()
         self.orders, self.documents = QListWidget(), QListWidget()
         for d in documents:
             item = QListWidgetItem(d.filename)
@@ -174,9 +174,10 @@ class ExpenseDialog(QDialog):
         if inv.id is None and permissions.can(actor.role, "contabilidad.editar"):
             right.addRow("Pago:", self.paid_with)
         head = QHBoxLayout()
-        head.addLayout(left, 3)
-        head.addLayout(right, 2)
+        head.addWidget(Group("Quién factura", left), 3)
+        head.addWidget(Group("Fechas y pago", right), 2)
         lay = QVBoxLayout(self)
+        lay.setSpacing(8)
         lay.addLayout(head)
         if not self._readonly:
             lay.addLayout(self._row(("Añadir línea (Ins)", self.add_line, "Ins"), ("Editar línea", self.edit_line, None),
@@ -229,11 +230,14 @@ class ExpenseDialog(QDialog):
         fill(self.table, [
             (ln.category_name, ln.description, money(ln.base), f"{ln.vat_rate:.0f} %", money(ln.line_vat),
              f"{ln.vat_pct:.0f} % / {ln.expense_pct:.0f} %",
-             f"{ln.asset_pct:.2f} % al año".replace(".", ",") if ln.is_asset else "") for ln in self.lines], numeric=(2, 3, 4))
+             f"{ln.asset_pct:.2f} % al año".replace(".", ",") if ln.is_asset else "") for ln in self.lines])
         t = compute_totals(self.lines)
         held = percent(t.subtotal, dec(self.withholding))
-        self.totals.setText(f"Base {money(t.subtotal)}   IVA {money(t.vat_total)}   TOTAL {money(t.total)}"
-                            + (f"   Retención {money(held)}   A PAGAR {money(t.total - held)}" if held else ""))
+        parts = [("Base", money(t.subtotal)), ("IVA", money(t.vat_total))]
+        if held:
+            parts += [("Total", money(t.total)), ("Retención", money(-held))]
+        self.totals.show_total(parts, "A PAGAR" if held else "TOTAL", money(t.total - held))
+        self.empty.explain()
 
     def add_line(self) -> None:
         dlg = ExpenseLineDialog(self._categories, parent=self)
@@ -340,6 +344,7 @@ class ExpenseDialog(QDialog):
             self._warn(f"No hay ningún programa para abrirlo. Se ha guardado en:\n{path}")
 
     def value(self) -> SupplierInvoice:
+        self.supplier.settle()                    # sus pedidos, y no los del que estaba antes
         return replace(
             self._inv, supplier_id=self.supplier.currentData() or 0, lines=self.lines,
             kind=self.kind.currentData(), number=self.number.text(),

@@ -135,6 +135,7 @@ def test_presupuestar_en_pantalla(app, clean, env, messages, monkeypatch):  # no
     monkeypatch.setattr(EstimateDialog, "exec", work)
 
     def document(dlg):
+        dlg.customer.setCurrentIndex(0)                      # uno nuevo no trae cliente puesto
         dlg.add_work()
         dlg.show()
         shot(dlg, "presupuesto_con_trabajo")

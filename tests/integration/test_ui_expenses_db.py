@@ -47,6 +47,7 @@ def test_registrar_pagar_y_consultar(app, env, messages, monkeypatch, tmp_path):
             dlg.number.setText("TS-1")
             return QDialog.DialogCode.Accepted
         dlg.supplier.setCurrentText("Telas SA")
+        dlg.supplier.settle()                                  # como al salir del campo
         dlg.orders.setCurrentRow(0)
         dlg.use_order()
         dlg.add_line()

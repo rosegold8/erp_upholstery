@@ -6,9 +6,9 @@ from decimal import Decimal
 from functools import wraps
 from typing import Callable
 
-from PySide6.QtCore import QDate, QSize, Qt
-from PySide6.QtGui import QKeySequence, QPainter, QShortcut
-from PySide6.QtWidgets import (QAbstractItemView, QComboBox, QDateEdit, QDialog, QDialogButtonBox, QDoubleSpinBox,
+from PySide6.QtCore import QDate, QEvent, QSize, Qt
+from PySide6.QtGui import QKeyEvent, QKeySequence, QPainter, QShortcut
+from PySide6.QtWidgets import (QAbstractButton, QAbstractItemView, QComboBox, QCompleter, QDateEdit, QDialog, QDialogButtonBox, QDoubleSpinBox,
                                QFileDialog, QFrame, QHBoxLayout, QLabel, QMenu, QMessageBox, QPushButton,
                                QSizePolicy, QStyle, QStyledItemDelegate, QStyleOptionViewItem, QTableWidget,
                                QTableWidgetItem, QToolButton, QVBoxLayout, QWidget)
@@ -33,6 +33,156 @@ class VatCombo(QComboBox):
 
     def set_rate(self, rate: Decimal) -> None:
         self.setCurrentIndex(VAT_RATES.index(rate))
+
+
+class NumberEdit(QDoubleSpinBox):
+    """Campo de importe o cantidad. El punto y la coma valen igual para escribir los decimales: con el teclado
+    numérico, «12.50» se leía como 1250. La rueda del ratón no cambia el valor al desplazarse por el formulario."""
+
+    def __init__(self, parent=None):
+        super().__init__(parent)
+        self.setAlignment(Qt.AlignmentFlag.AlignRight)
+        self.setButtonSymbols(self.ButtonSymbols.NoButtons)
+        self.setGroupSeparatorShown(True)
+        self.setMinimumWidth(130)
+        self.setSizePolicy(QSizePolicy.Policy.Fixed, QSizePolicy.Policy.Fixed)
+
+    def keyPressEvent(self, event) -> None:
+        if event.text() in (".", ","):
+            event = QKeyEvent(QEvent.Type.KeyPress, Qt.Key.Key_Comma, Qt.KeyboardModifier.NoModifier,
+                              self.locale().decimalPoint())
+        super().keyPressEvent(event)
+
+    def focusInEvent(self, event) -> None:
+        super().focusInEvent(event)
+        if event.reason() != Qt.FocusReason.MouseFocusReason:
+            self.selectAll()                      # también al abrirse el formulario: lo que se escribe lo sustituye
+
+    def wheelEvent(self, event) -> None:
+        event.ignore()
+
+
+class SearchCombo(QComboBox):
+    """Desplegable en el que se escribe para buscar, por cualquier parte del texto. Sin una elección clara no hay
+    nada elegido: nunca se queda, sin avisar, lo que estaba antes."""
+
+    def __init__(self, hint: str, parent=None):
+        super().__init__(parent)
+        self.setEditable(True)
+        self.setInsertPolicy(QComboBox.InsertPolicy.NoInsert)
+        self.completer().setFilterMode(Qt.MatchFlag.MatchContains)
+        self.completer().setCompletionMode(QCompleter.CompletionMode.PopupCompletion)
+        self.lineEdit().setPlaceholderText(hint)
+        self.lineEdit().editingFinished.connect(self.settle)
+        self.editTextChanged.connect(self._exact)
+
+    def _match(self) -> int:
+        text = self.currentText().strip().lower()
+        if text == self.itemText(self.currentIndex()).strip().lower():
+            return self.currentIndex()
+        found = [i for i in range(self.count()) if text and text in self.itemText(i).lower()]
+        exact = [i for i in found if self.itemText(i).strip().lower() == text]
+        return exact[0] if len(exact) == 1 else found[0] if len(found) == 1 else -1
+
+    def _exact(self, text: str) -> None:
+        i = self._match()
+        if i != self.currentIndex() and i >= 0 and self.itemText(i) == text:
+            self.setCurrentIndex(i)
+
+    def settle(self) -> None:
+        """Da por elegido lo que coincide con lo escrito, o nada."""
+        self.setCurrentIndex(self._match())
+
+    def currentData(self, role=Qt.ItemDataRole.UserRole):
+        i = self._match()
+        return self.itemData(i, role) if i >= 0 else None
+
+    def focusInEvent(self, event) -> None:
+        super().focusInEvent(event)
+        if event.reason() != Qt.FocusReason.MouseFocusReason:
+            self.lineEdit().selectAll()
+
+
+def party_labels(parties) -> list[str]:
+    """Nombre y NIF de cada uno. Dos con el mismo texto llevan además su código, para no confundirlos."""
+    texts = [p.name + (f"  ({p.tax_id})" if p.tax_id else "") for p in parties]
+    return [f"{t}  [{p.code or p.id}]" if texts.count(t) > 1 else t for t, p in zip(texts, parties)]
+
+
+class FormDialog(QDialog):
+    """Formulario largo: Intro pasa al campo siguiente en vez de guardar a medias. Se guarda con Ctrl+S."""
+
+    def keyPressEvent(self, event) -> None:
+        if event.key() in (Qt.Key.Key_Return, Qt.Key.Key_Enter) and not isinstance(self.focusWidget(), QAbstractButton):
+            self.focusNextChild()
+            return
+        super().keyPressEvent(event)
+
+
+class Group(QFrame):
+    """Campos que van juntos, con su título. Lo que se añade va a `box`."""
+
+    def __init__(self, title: str, *layouts):
+        super().__init__()
+        self.setProperty("role", "group")
+        self.box = QVBoxLayout(self)
+        self.box.setContentsMargins(14, 8, 14, 12)
+        self.box.setSpacing(6)
+        head = QLabel(title)
+        font = theme.title_font()
+        font.setPointSize(11)
+        head.setFont(font)
+        self.box.addWidget(head)
+        for lay in layouts:
+            self.box.addLayout(lay)
+        if layouts:
+            self.box.addStretch()                 # junto a otro más alto, los campos se quedan arriba
+
+
+class TotalBox(QFrame):
+    """Pie de un documento: los importes que lo forman y, destacado a la derecha, el total."""
+
+    def __init__(self):
+        super().__init__()
+        self.setProperty("role", "total")
+        self._parts, self._text = QHBoxLayout(), ""
+        self._parts.setSpacing(26)
+        self.label, self.amount = QLabel(), QLabel()
+        font = theme.title_font()
+        font.setPointSize(18)
+        self.amount.setFont(font)
+        self.note = note("")
+        row = QHBoxLayout()
+        row.addLayout(self._parts)
+        row.addStretch()
+        row.addWidget(self.label, alignment=Qt.AlignmentFlag.AlignVCenter)
+        row.addSpacing(8)
+        row.addWidget(self.amount, alignment=Qt.AlignmentFlag.AlignVCenter)
+        lay = QVBoxLayout(self)
+        lay.setContentsMargins(16, 8, 16, 8)
+        lay.setSpacing(4)
+        lay.addLayout(row)
+        lay.addWidget(self.note)
+        self.show_total([], "", "")
+
+    def show_total(self, parts: list[tuple[str, str]], label: str, amount: str, text: str = "") -> None:
+        """`parts`: (nombre, importe) de cada sumando. `text`: una aclaración debajo."""
+        while self._parts.count():
+            w = self._parts.takeAt(0).widget()
+            w.hide()
+            w.deleteLater()
+        for name, value in parts:
+            part = QLabel(f"{name}<br><b>{value}</b>")
+            part.setAlignment(Qt.AlignmentFlag.AlignRight)
+            self._parts.addWidget(part)
+        self.label.setText(label)
+        self.amount.setText(amount)
+        self.note.setText(text)
+        self.note.setVisible(bool(text))
+        self._text = "   ".join([*(f"{n} {v}" for n, v in parts), f"{label} {amount}", text]).strip()
+
+    def text(self) -> str:
+        return self._text
 
 
 def date_edit(value: date | None = None) -> QDateEdit:
@@ -330,7 +480,7 @@ def export_report(parent: QWidget, rep: Report, company: Callable[[], dict], fmt
 
 def spin(value=0, decimals: int = 2, maximum: float = 9999999.99, suffix: str = " €",
          minimum: float = 0) -> QDoubleSpinBox:
-    s = QDoubleSpinBox()
+    s = NumberEdit()
     s.setDecimals(decimals)
     s.setRange(minimum, maximum)
     s.setSuffix(suffix)
@@ -378,7 +528,7 @@ def dialog_buttons(dlg: QDialog, save: bool = True) -> QDialogButtonBox:
     bb.accepted.connect(dlg.accept)
     bb.rejected.connect(dlg.reject)
     if save:
-        bb.button(std.Save).setText("Guardar")
+        bb.button(std.Save).setText("Guardar (Ctrl+S)")
         bb.button(std.Cancel).setText("Cancelar")
         QShortcut(QKeySequence("Ctrl+S"), dlg, activated=dlg.accept)
     else:
@@ -386,9 +536,11 @@ def dialog_buttons(dlg: QDialog, save: bool = True) -> QDialogButtonBox:
     return bb
 
 
-def buttons(dlg: QDialog, accept: str, slot) -> QDialogButtonBox:
+def buttons(dlg: QDialog, accept: str, slot, key: str = "") -> QDialogButtonBox:
     bb = QDialogButtonBox(QDialogButtonBox.StandardButton.Cancel)
-    bb.addButton(accept, QDialogButtonBox.ButtonRole.AcceptRole)
+    bb.addButton(accept + (f" ({key})" if key else ""), QDialogButtonBox.ButtonRole.AcceptRole)
+    if key:
+        QShortcut(QKeySequence(key), dlg, activated=slot)
     bb.accepted.connect(slot)
     bb.rejected.connect(dlg.reject)
     return bb

@@ -6,7 +6,7 @@ from decimal import Decimal
 
 from PySide6.QtCore import QDate
 from PySide6.QtGui import QKeySequence, QShortcut
-from PySide6.QtWidgets import (QCheckBox, QComboBox, QDateEdit, QDialog, QDialogButtonBox, QDoubleSpinBox, QFormLayout,
+from PySide6.QtWidgets import (QCheckBox, QComboBox, QDateEdit, QDialog, QDialogButtonBox, QFormLayout,
                                QHBoxLayout, QInputDialog, QLabel, QLineEdit, QMessageBox, QPushButton, QTabWidget,
                                QVBoxLayout, QWidget)
 
@@ -17,7 +17,7 @@ from ..domain.accounting import METHOD_LABELS, METHODS
 from ..domain.reports import money
 from ..services.accounting import AccountingService
 from . import theme
-from .widgets import EmptyTable, attempt, fill, guarded, layout_columns, primary, table
+from .widgets import NumberEdit, EmptyTable, attempt, fill, guarded, layout_columns, primary, table
 
 
 class PaymentDialog(QDialog):
@@ -35,7 +35,7 @@ class PaymentDialog(QDialog):
         for i in items:
             label = i.number if cobro else f"{i.kind.capitalize()} {i.number}"
             self.target.addItem(f"{label} — pendiente {money(i.pending)}", (i.kind, i.doc_id))
-        self.amount = QDoubleSpinBox()
+        self.amount = NumberEdit()
         self.amount.setDecimals(2)
         self.amount.setRange(0, 9999999.99)
         self.amount.setSuffix(" €")

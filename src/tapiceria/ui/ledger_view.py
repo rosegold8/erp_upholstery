@@ -4,7 +4,7 @@ from __future__ import annotations
 from datetime import date, timedelta
 from decimal import Decimal
 
-from PySide6.QtWidgets import (QCheckBox, QComboBox, QDialog, QDialogButtonBox, QDoubleSpinBox, QFormLayout,
+from PySide6.QtWidgets import (QCheckBox, QComboBox, QDialog, QDialogButtonBox, QFormLayout,
                                QHeaderView, QInputDialog, QLabel, QLineEdit, QMessageBox, QTableWidget, QTabWidget,
                                QVBoxLayout, QWidget)
 
@@ -15,7 +15,7 @@ from ..domain.books import BOOKS
 from ..domain.ledger import Account, JournalEntry, JournalLine
 from ..domain.reports import Report, money
 from ..services.ledger import LedgerService
-from .widgets import EmptyTable, button, date_edit, export_report, fill, note, primary, row_of, show_report, table
+from .widgets import NumberEdit, EmptyTable, button, date_edit, export_report, fill, note, primary, row_of, show_report, table
 
 TITLE = "Libros contables"
 VIEWS = {"trial": "Balance de sumas y saldos", "result": "Resultado: ingresos y gastos", "journal": "Libro diario",
@@ -48,7 +48,7 @@ class EntryDialog(QDialog):
                     combo.addItem(f"{a.code} {a.name}", a.code)
             self.table.setCellWidget(r, 0, combo)
             for c in (1, 2):
-                spin = QDoubleSpinBox()
+                spin = NumberEdit()
                 spin.setDecimals(2)
                 spin.setRange(0, 9999999.99)
                 spin.setSpecialValueText(" ")

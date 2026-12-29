@@ -4,9 +4,8 @@ from __future__ import annotations
 from dataclasses import replace
 from decimal import Decimal
 
-from PySide6.QtCore import Qt
 from PySide6.QtWidgets import (QAbstractItemView, QCheckBox, QComboBox, QDialog, QDialogButtonBox, QDoubleSpinBox,
-                               QFormLayout, QGroupBox, QLabel, QLineEdit, QMessageBox, QRadioButton, QSpinBox,
+                               QFormLayout, QHBoxLayout, QHeaderView, QLabel, QLineEdit, QMessageBox, QRadioButton, QSpinBox,
                                QStackedWidget, QTableWidget, QVBoxLayout, QWidget)
 
 from ..core import permissions
@@ -18,7 +17,7 @@ from ..domain.reports import money, qty
 from ..domain.sales import DocLine
 from ..services.estimates import EstimateDefaults, EstimatesService, line_from_estimate
 from . import theme
-from .widgets import (VatCombo, button, buttons, cm, dec, fill, follow_state, guarded, note, row_of, spin,
+from .widgets import (EmptyTable, FormDialog, Group, SearchCombo, TotalBox, VatCombo, button, buttons, cm, dec, fill, follow_state, guarded, layout_columns, note, row_of, spin,
                       table)
 
 
@@ -42,7 +41,7 @@ class MaterialDialog(QDialog):
         self.bb: QDialogButtonBox | None = None
         self._kind, self._n, self._products = kind, quantity, {p.id: p for p in products}
         calc = component.calc if component else None
-        self.product = QComboBox()
+        self.product = SearchCombo("Escriba la referencia o el nombre")
         self.product.addItem("(sin producto del catálogo)", None)
         for p in products:
             self.product.addItem(f"{p.reference} — {p.name}", p.id)
@@ -102,7 +101,8 @@ class MaterialDialog(QDialog):
         self.pieces.setHorizontalHeaderLabels(self.PIECES)
         self.pieces.setSelectionBehavior(QAbstractItemView.SelectionBehavior.SelectRows)
         self.pieces.setMinimumHeight(170)
-        for j, w in enumerate((200, 110, 160, 90)):
+        self.pieces.horizontalHeader().setSectionResizeMode(0, QHeaderView.ResizeMode.Stretch)
+        for j, w in ((1, 135), (2, 160), (3, 100)):
             self.pieces.setColumnWidth(j, w)
         self.width_cm, self.repeat = cm(f.usable_width), cm(f.pattern_repeat)
         self.repeat.setSpecialValueText("Lisa, sin dibujo")
@@ -216,14 +216,14 @@ def material_kind(c: Component, products) -> str:
     return "tela" if p and p.unit == "m" and p.usable_width_cm else "otro"
 
 
-class EstimateDialog(QDialog):
+class EstimateDialog(FormDialog):
     COLS = ("Material", "Cantidad total", "Coste unitario", "Coste")
 
     def __init__(self, svc: EstimatesService, actor: User, products, estimate: Estimate | None = None,
                  vat_rate: Decimal = Decimal("21"), readonly: bool = False, parent=None):
         super().__init__(parent)
         self.setWindowTitle("Trabajo de tapicería")
-        self.resize(780, 640)
+        self.resize(820, 680)
         self._products, self._readonly = products, readonly
         e = estimate or Estimate(margin_pct=svc.defaults(actor).margin_pct)
         self.components: list[Component] = list(e.components)
@@ -251,8 +251,10 @@ class EstimateDialog(QDialog):
         form.addRow("&Número de muebles iguales:", self.quantity)
         form.addRow("Mano de &obra por mueble:", self.labour)
         self.table = table(self.COLS)
-        box = QGroupBox("Materiales")
-        inner = QVBoxLayout(box)
+        layout_columns(self.table, 0, (1, 2, 3))
+        self.empty = EmptyTable(self.table, "Añada la tela, la espuma y lo demás que lleva cada mueble.")
+        box = Group("Materiales")
+        inner = box.box
         self.actions = [button("Añadir tela…", lambda: self.add("tela")),
                         button("Añadir espuma…", lambda: self.add("espuma")),
                         button("Añadir herraje u otro…", lambda: self.add("otro")),
@@ -266,13 +268,14 @@ class EstimateDialog(QDialog):
         bottom.addRow("&Margen sobre los materiales:", self.margin)
         bottom.addRow(self.fixed, self.price)
         bottom.addRow("&IVA:", self.vat)
-        self.summary = QLabel()
-        self.summary.setTextFormat(Qt.TextFormat.RichText)
-        self.summary.setMinimumHeight(110)
+        self.summary = TotalBox()
         lay = QVBoxLayout(self)
-        lay.addLayout(form)
+        lay.setSpacing(8)
+        head = QHBoxLayout()
+        head.addWidget(Group("Trabajo", form), 3)
+        head.addWidget(Group("Precio", bottom), 2)
+        lay.addLayout(head)
         lay.addWidget(box, 1)
-        lay.addLayout(bottom)
         lay.addWidget(self.summary)
         if readonly:
             for w in (self.type, self.description, self.quantity, self.labour, self.margin, self.fixed, self.price,
@@ -281,7 +284,7 @@ class EstimateDialog(QDialog):
             bb = QDialogButtonBox(QDialogButtonBox.StandardButton.Close)
             bb.rejected.connect(self.reject)
         else:
-            bb = buttons(self, "Aceptar", self._accept)
+            bb = buttons(self, "Aceptar", self._accept, "Ctrl+S")
         lay.addWidget(bb)
         self.fixed.toggled.connect(self.price.setEnabled)
         self.fixed.toggled.connect(self._show)
@@ -337,27 +340,25 @@ class EstimateDialog(QDialog):
         try:
             e = clean_estimate(replace(self.estimate(), description="-"))
         except AppError as exc:
-            self.summary.setText(str(exc))
+            self.summary.show_total([], "", "", str(exc))
             return
         fill(self.table, [(c.description, qty(c.quantity), money(c.unit_cost), money(c.cost)) for c in e.components])
+        self.empty.explain()
         if not self.fixed.isChecked():
             self.price.blockSignals(True)
             self.price.setValue(float(e.unit_price))
             self.price.blockSignals(False)
         pct = lambda v: "" if v is None else qty(v) + " %"  # noqa: E731
+        text = ""
         if e.margin < 0:
-            red = theme.color("danger").name()
-            margin = f"<b style='color:{red}'>Con este precio pierde {money(-e.margin)}</b>"
-        else:
-            margin = f"Margen: <b>{money(e.margin)}</b>"
-            if e.materials_cost and e.real_margin_pct is not None:
-                margin += (f", el {pct(e.real_margin_pct)} del precio de los materiales "
-                           f"(equivale a recargar su coste un {pct(e.markup_pct)})")
-        self.summary.setText(
-            f"Coste de los materiales: <b>{money(e.materials_cost)}</b><br>Mano de obra: "
-            f"<b>{money(e.labour_total)}</b><br>{margin}<br><span style='font-size:14px'>Precio: "
-            f"<b>{money(e.unit_price)}</b> por mueble, <b>{money(e.total)}</b> en total, sin IVA</span><br>"
-            "<i>El cliente solo ve la descripción y el precio.</i>")
+            text = f"<b style='color:{theme.color('danger').name()}'>Con este precio pierde {money(-e.margin)}.</b><br>"
+        elif e.materials_cost and e.real_margin_pct is not None:
+            text = (f"El margen es el {pct(e.real_margin_pct)} del precio de los materiales (equivale a recargar su coste "
+                    f"un {pct(e.markup_pct)}).<br>")
+        self.summary.show_total(
+            [("Materiales", money(e.materials_cost)), ("Mano de obra", money(e.labour_total)),
+             ("Margen", money(e.margin)), ("Por mueble", money(e.unit_price))],
+            "TOTAL sin IVA", money(e.total), text + "El cliente solo ve la descripción y el precio.")
 
     @guarded("Trabajo de tapicería")
     def _accept(self) -> None:
