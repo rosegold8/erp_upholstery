@@ -132,7 +132,7 @@ class MainWindow(QMainWindow):
             self.stack.setCurrentIndex(index)
             view = self.stack.currentWidget()
             sunset = isinstance(view, SalesView)
-            self.header.show_section(item.text(), getattr(view, "summary", ""), sunset)
+            self.header.show_section(item.text(), view.summary if sunset else "", sunset)
             # la cabecera alta no se suma al alto mínimo de la pantalla más alta: la ventana cabe en 768 píxeles
             self.stack.setMinimumHeight(view.minimumSizeHint().height() if sunset else 0)
 
