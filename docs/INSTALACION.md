@@ -257,7 +257,7 @@ comprobación**: actualice todos los equipos antes de volver a usarlos.
 
 ## 17. Generar el ejecutable desde el código
 ```powershell
-git clone https://github.com/rosegold8/upholstery.git ; cd upholstery
+git clone https://github.com/rosegold8/erp_upholstery.git ; cd erp_upholstery
 python -m venv .venv
 .\.venv\Scripts\activate
 .\packaging\build.ps1            # si C: está justo de espacio: .\packaging\build.ps1 -TempDir D:\temp
