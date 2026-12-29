@@ -74,6 +74,7 @@ def test_presupuesto_de_cinco_lineas_sin_raton(app, env, messages):  # noqa: F81
           (K.Key_S, M.ControlModifier)], done)
     while not done:
         QTest.qWait(20)
+    QTest.keyClick(win, K.Key_F24)                           # suelta Ctrl y Mayús para las pruebas siguientes
     assert late.isActive() and not messages
     [d] = view._docs
     full = env.svc.get(ADMIN, d.id)

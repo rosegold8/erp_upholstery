@@ -125,6 +125,7 @@ class TreasuryView(QWidget):
         split.addWidget(bottom)
         self.account.currentIndexChanged.connect(self.refresh)
         self.pending_only.toggled.connect(self.refresh)
+        self.table.setSelectionMode(QAbstractItemView.SelectionMode.SingleSelection)   # las propuestas son de uno solo
         self.table.itemSelectionChanged.connect(self._load_options)
         return split
 

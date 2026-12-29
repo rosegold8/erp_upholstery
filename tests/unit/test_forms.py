@@ -83,6 +83,7 @@ def test_intro_pasa_al_campo_siguiente_y_no_guarda(app):
     assert dlg.isVisible() and dlg.focusWidget() is second
     QTest.keyClick(second, Qt.Key.Key_S, Qt.KeyboardModifier.ControlModifier)
     assert dlg.result() == FormDialog.DialogCode.Accepted
+    QTest.keyClick(dlg, Qt.Key.Key_F24)                  # suelta Ctrl para las pruebas siguientes
 
 
 def test_el_total_se_lee_entero(app):
