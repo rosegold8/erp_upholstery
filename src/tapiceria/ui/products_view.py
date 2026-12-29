@@ -4,32 +4,25 @@ from __future__ import annotations
 from decimal import Decimal
 
 from PySide6.QtGui import QKeySequence, QShortcut
-from PySide6.QtWidgets import (QAbstractItemView, QCheckBox, QComboBox, QDialog,
-                               QDialogButtonBox, QDoubleSpinBox, QFormLayout, QHBoxLayout,
-                               QInputDialog, QLineEdit, QListWidget, QListWidgetItem,
-                               QMessageBox, QPlainTextEdit, QPushButton, QTableWidget,
-                               QTableWidgetItem, QVBoxLayout, QWidget)
+from PySide6.QtWidgets import (QAbstractItemView, QCheckBox, QComboBox, QDialog, QDialogButtonBox, QDoubleSpinBox,
+                               QFormLayout, QHBoxLayout, QInputDialog, QLineEdit, QListWidget, QListWidgetItem,
+                               QMessageBox, QPlainTextEdit, QPushButton, QTableWidget, QTableWidgetItem, QVBoxLayout,
+                               QWidget)
 
 from ..core import permissions
 from ..core.errors import AppError
 from ..core.models import User
 from ..domain.product import UNITS, Product
+from ..domain.reports import money, qty
 from ..services.catalog import CatalogService
 from . import theme
-from .widgets import VatCombo, follow_state, layout_columns, primary
+from .widgets import (VatCombo, attempt, cm, dec, follow_state, guarded, layout_columns, primary, save_loop, spin)
 
 
-def _dec(spin: QDoubleSpinBox) -> Decimal:
-    return Decimal(f"{spin.value():.3f}")
-
-
-def _fmt_money(d: Decimal) -> str:
-    return f"{d:,.2f}".replace(",", "X").replace(".", ",").replace("X", ".") + " €"
-
-
-def _fmt_qty(d: Decimal) -> str:
-    s = f"{d:.3f}".rstrip("0").rstrip(".")
-    return s.replace(".", ",") or "0"
+def optional_cm(value) -> QDoubleSpinBox:
+    field = cm(value)
+    field.setSpecialValueText("(sin indicar)")
+    return field
 
 
 class ProductDialog(QDialog):
@@ -53,14 +46,14 @@ class ProductDialog(QDialog):
         self.unit = QComboBox()
         self.unit.addItems(UNITS)
         self.unit.setCurrentText(p.unit)
-        self.sale = self._money(p.sale_price)
-        self.cost = self._money(p.cost_price)
+        self.sale = spin(p.sale_price)
+        self.cost = spin(p.cost_price)
         self.vat = VatCombo(p.vat_rate)
         self.min_stock = QDoubleSpinBox()
         self.min_stock.setDecimals(3)
         self.min_stock.setRange(0, 999999999)
         self.min_stock.setValue(float(p.min_stock))
-        self.width_cm, self.repeat_cm = self._cm(p.usable_width_cm), self._cm(p.pattern_repeat_cm)
+        self.width_cm, self.repeat_cm = optional_cm(p.usable_width_cm), optional_cm(p.pattern_repeat_cm)
         self.by_roll = QCheckBox("Se guarda por &rollos (lote, ancho y ubicación)")
         self.by_roll.setChecked(p.by_roll)
         self.description = QPlainTextEdit(p.description or "")
@@ -82,7 +75,7 @@ class ProductDialog(QDialog):
         form.addRow("&Descripción:", self.description)
         if product is not None:
             from PySide6.QtWidgets import QLabel
-            form.addRow("Stock actual:", QLabel(_fmt_qty(p.stock) + " (se modifica en Inventario)"))
+            form.addRow("Stock actual:", QLabel(qty(p.stock) + " (se modifica en Inventario)"))
         buttons = QDialogButtonBox(QDialogButtonBox.StandardButton.Save |
                                    QDialogButtonBox.StandardButton.Cancel)
         buttons.accepted.connect(self.accept)
@@ -92,25 +85,6 @@ class ProductDialog(QDialog):
         layout.addLayout(form)
         layout.addWidget(buttons)
         self._toggle_stock()
-
-    @staticmethod
-    def _money(value: Decimal) -> QDoubleSpinBox:
-        s = QDoubleSpinBox()
-        s.setDecimals(2)
-        s.setRange(0, 9999999.99)
-        s.setSuffix(" €")
-        s.setValue(float(value))
-        return s
-
-    @staticmethod
-    def _cm(value: Decimal | None) -> QDoubleSpinBox:
-        s = QDoubleSpinBox()
-        s.setDecimals(1)
-        s.setRange(0, 9999.9)
-        s.setSuffix(" cm")
-        s.setSpecialValueText("(sin indicar)")
-        s.setValue(float(value or 0))
-        return s
 
     def _toggle_stock(self) -> None:
         self.min_stock.setEnabled(self.kind.currentData() == "producto")
@@ -122,7 +96,7 @@ class ProductDialog(QDialog):
             kind=self.kind.currentData(), unit=self.unit.currentText(),
             sale_price=Decimal(f"{self.sale.value():.2f}"),
             cost_price=Decimal(f"{self.cost.value():.2f}"),
-            vat_rate=self.vat.currentData(), min_stock=_dec(self.min_stock),
+            vat_rate=self.vat.currentData(), min_stock=dec(self.min_stock),
             usable_width_cm=Decimal(f"{self.width_cm.value():.1f}"),
             pattern_repeat_cm=Decimal(f"{self.repeat_cm.value():.1f}"), by_roll=self.by_roll.isChecked(),
         )
@@ -262,21 +236,18 @@ class ProductsView(QWidget):
         self.category.setCurrentIndex(max(0, self.category.findData(current)))
         self.category.blockSignals(False)
 
+    @guarded("Productos")
     def refresh(self) -> None:
-        try:
-            self._products = self._svc.search(
-                self._actor, self.search.text(), self.category.currentData(),
-                self.show_inactive.isChecked(), self.low_only.isChecked())
-        except AppError as exc:
-            QMessageBox.warning(self, "Productos", str(exc))
-            return
+        self._products = self._svc.search(
+            self._actor, self.search.text(), self.category.currentData(),
+            self.show_inactive.isChecked(), self.low_only.isChecked())
         self.table.setRowCount(len(self._products))
         for i, p in enumerate(self._products):
             is_prod = p.kind == "producto"
             values = (p.reference, p.name, p.category_name or "", p.kind.capitalize(),
-                      _fmt_money(p.sale_price), f"{p.vat_rate:.0f} %",
-                      _fmt_qty(p.stock) if is_prod else "—",
-                      _fmt_qty(p.min_stock) if is_prod else "—",
+                      money(p.sale_price), f"{p.vat_rate:.0f} %",
+                      qty(p.stock) if is_prod else "—",
+                      qty(p.min_stock) if is_prod else "—",
                       "Activo" if p.active else "Baja")
             for j, val in enumerate(values):
                 item = QTableWidgetItem(val)
@@ -295,13 +266,7 @@ class ProductsView(QWidget):
         return self._svc.list_categories(self._actor)
 
     def _save_dialog(self, dlg: ProductDialog, action) -> None:
-        while dlg.exec() == QDialog.DialogCode.Accepted:
-            try:
-                action(dlg.value())
-            except AppError as exc:
-                QMessageBox.warning(self, "Productos", str(exc))
-                continue
-            break
+        save_loop(self, dlg, "Productos", lambda: action(dlg.value()))
         self.refresh()
 
     def new(self) -> None:
@@ -322,10 +287,7 @@ class ProductsView(QWidget):
         if QMessageBox.question(self, "Productos", f"¿Desea {verb} «{p.name}»?") \
                 != QMessageBox.StandardButton.Yes:
             return
-        try:
-            self._svc.set_active(self._actor, p.id, not p.active)
-        except AppError as exc:
-            QMessageBox.warning(self, "Productos", str(exc))
+        attempt(self, "Productos", lambda: self._svc.set_active(self._actor, p.id, not p.active))
         self.refresh()
 
     def manage_categories(self) -> None:

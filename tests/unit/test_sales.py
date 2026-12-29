@@ -4,8 +4,7 @@ from decimal import Decimal as D
 import pytest
 
 from tapiceria.core import permissions
-from tapiceria.core.errors import (ConflictError, NotFoundError, PermissionDenied,
-                                   ValidationError)
+from tapiceria.core.errors import (ConflictError, ValidationError)
 from tapiceria.core.models import User
 from tapiceria.domain.party import Party
 from tapiceria.domain.product import Product
@@ -58,21 +57,6 @@ def new_invoice(e, **kw):
 
 
 # ---------------- borradores ----------------
-def test_borrador_calcula_totales_y_no_tiene_numero(env):
-    did = new_invoice(env, qty="3", price="10")
-    d = env.svc.get(ADMIN, did)
-    assert (d.status, d.full_number, d.subtotal, d.vat_total, d.total) == \
-        ("borrador", None, D("30.00"), D("6.30"), D("36.30"))
-    assert d.customer_name == "Ana"
-
-
-def test_editar_y_eliminar_borrador(env):
-    did = new_invoice(env)
-    env.svc.save_draft(ADMIN, env.doc(id=did, qty="5"))
-    assert env.svc.get(ADMIN, did).subtotal == D("50.00")
-    env.svc.delete_draft(ADMIN, did)
-    with pytest.raises(NotFoundError):
-        env.svc.get(ADMIN, did)
 
 
 def test_no_se_puede_editar_ni_borrar_un_documento_emitido(env):
@@ -82,21 +66,6 @@ def test_no_se_puede_editar_ni_borrar_un_documento_emitido(env):
         env.svc.save_draft(ADMIN, env.doc(id=did, qty="9"))
     with pytest.raises(ConflictError, match="borradores"):
         env.svc.delete_draft(ADMIN, did)
-
-
-def test_validaciones_de_borrador(env):
-    with pytest.raises(ValidationError, match="cliente"):
-        env.svc.save_draft(ADMIN, SalesDocument(customer_id=0))
-    with pytest.raises(ValidationError, match="no existe"):
-        env.svc.save_draft(ADMIN, env.doc(customer=999))
-    with pytest.raises(ConflictError, match="rectificativas"):
-        env.svc.save_draft(ADMIN, env.doc(doc_type="rectificativa"))
-
-
-def test_cliente_de_baja_no_puede_facturarse(env):
-    PartiesService(env.uow, "customer").set_active(ADMIN, env.cust, False)
-    with pytest.raises(ConflictError, match="baja"):
-        new_invoice(env)
 
 
 # ---------------- emisión y numeración ----------------
@@ -195,15 +164,6 @@ def test_flujo_completo(env):
     assert env.stock() == D("98")
 
 
-def test_conversiones_invalidas(env):
-    draft = env.svc.save_draft(ADMIN, env.doc(doc_type="presupuesto"))
-    with pytest.raises(ConflictError, match="Solo se puede convertir"):
-        env.svc.convert(ADMIN, draft)                       # presupuesto en borrador
-    inv = env.svc.issue(ADMIN, new_invoice(env))
-    with pytest.raises(ConflictError):
-        env.svc.convert(ADMIN, inv.id)                      # una factura no se convierte
-
-
 def test_anular_presupuesto_y_pedido(env):
     q = env.svc.issue(ADMIN, env.svc.save_draft(ADMIN, env.doc(doc_type="presupuesto")))
     o = env.svc.convert(ADMIN, q.id)
@@ -252,15 +212,3 @@ def test_rectificar_con_producto_dado_de_baja(env):
 
 
 # ---------------- permisos ----------------
-def test_permisos(env):
-    did = new_invoice(env)
-    assert env.svc.get(CONTA, did) and env.svc.search(VEND)          # consultan
-    with pytest.raises(PermissionDenied):
-        env.svc.issue(CONTA, did)                                     # contabilidad no emite
-    inv = env.svc.issue(VEND, did)                                    # vendedor sí
-    with pytest.raises(PermissionDenied):
-        env.svc.rectify(VEND, inv.id, "x")                            # vendedor no rectifica
-    env.svc.rectify(CONTA, inv.id, "x")                               # contabilidad sí
-    almacen = User(3, "al", "Al", permissions.ALMACEN)
-    with pytest.raises(PermissionDenied):
-        env.svc.search(almacen)

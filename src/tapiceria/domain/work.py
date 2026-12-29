@@ -79,7 +79,11 @@ class WorkOrder:
 
     @property
     def code(self) -> str:
-        return f"OT{self.id or 0:04d}"
+        return self.code_of(self.id)
+
+    @staticmethod
+    def code_of(order_id: int | None) -> str:
+        return f"OT{order_id or 0:04d}"
 
     @property
     def stage(self) -> str | None:

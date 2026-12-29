@@ -30,8 +30,8 @@ from datetime import datetime, timedelta
 from pathlib import Path
 from typing import Callable
 
-from ..core.branding import APP_NAME
 from ..core import crypto, permissions
+from ..core.branding import APP_NAME
 from ..core.config import DbConfig
 from ..core.db import Database
 from ..core.errors import AppError, ConflictError, ValidationError
@@ -259,6 +259,8 @@ class BackupService:
                         shutil.copyfileobj(proc.stdout, gz, _CHUNK)
                     if key:
                         sink.close()                    # escribe el último bloque
+                    raw.flush()
+                    os.fsync(raw.fileno())              # un corte de luz no deja una copia vacía
                 code = proc.wait()
             if code != 0:
                 raise AppError("La copia de seguridad ha fallado: " + self._read_err(err_file))

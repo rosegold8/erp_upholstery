@@ -8,51 +8,40 @@ al proveedor. Si algo falla, no queda nada a medias.
 from __future__ import annotations
 
 from dataclasses import replace
-from datetime import date
-from decimal import Decimal
-from typing import Callable
+from datetime import date, timedelta
 
 from ..core import permissions
 from ..core.errors import ConflictError, NotFoundError, ValidationError
 from ..core.models import User
 from ..domain.changes import diff
-from ..domain.purchases import (SERIES, GoodsReceipt, PurchaseOrder, SupplierPrice, clean_order,
-                                received_value)
+from ..domain.purchases import SERIES, GoodsReceipt, PurchaseOrder, SupplierPrice, clean_order, received_value
 from ..domain.stock import parse_quantity
-from ..repositories.sales import add_days
+from .base import Service
 from .inventory import apply_movement
 
 
-class PurchasesService:
-    def __init__(self, uow_factory: Callable, today: Callable[[], date] = date.today):
-        self._uow = uow_factory
-        self._today = today
-
+class PurchasesService(Service):
     # ---------- consultas ----------
     def search(self, actor: User, statuses: tuple[str, ...] | None = None,
                supplier_id: int | None = None, text: str = "", date_from: date | None = None,
                date_to: date | None = None) -> list[PurchaseOrder]:
-        permissions.require(actor.role, "compras.ver")
-        with self._uow() as uow:
+        with self._tx(actor, "compras.ver") as uow:
             return uow.purchases.search(statuses, supplier_id, text, date_from, date_to)
 
     def get(self, actor: User, order_id: int) -> PurchaseOrder:
-        permissions.require(actor.role, "compras.ver")
-        with self._uow() as uow:
+        with self._tx(actor, "compras.ver") as uow:
             order = self._must_get(uow, order_id)
             s = uow.suppliers.get(order.supplier_id)
             order.supplier_name = s.name if s else None
             return order
 
     def receipts(self, actor: User, order_id: int) -> list[GoodsReceipt]:
-        permissions.require(actor.role, "compras.ver")
-        with self._uow() as uow:
+        with self._tx(actor, "compras.ver") as uow:
             return uow.purchases.list_receipts(order_id)
 
     def compare_prices(self, actor: User, product_id: int) -> list[SupplierPrice]:
         """Último precio de un material en cada proveedor, sin IVA, del más barato al más caro."""
-        permissions.require(actor.role, "compras.ver")
-        with self._uow() as uow:
+        with self._tx(actor, "compras.ver") as uow:
             return uow.purchases.latest_prices(product_id)
 
     # ---------- borradores ----------
@@ -78,8 +67,7 @@ class PurchasesService:
             return clean.id
 
     def delete_draft(self, actor: User, order_id: int) -> None:
-        permissions.require(actor.role, "compras.editar")
-        with self._uow() as uow:
+        with self._tx(actor, "compras.editar") as uow:
             order = self._lock(uow, order_id)
             if order.status != "borrador":
                 raise ConflictError("Solo se pueden eliminar borradores.")
@@ -89,8 +77,7 @@ class PurchasesService:
     # ---------- envío ----------
     def send(self, actor: User, order_id: int) -> PurchaseOrder:
         """Asigna el número definitivo y deja el pedido listo para recibir."""
-        permissions.require(actor.role, "compras.editar")
-        with self._uow() as uow:
+        with self._tx(actor, "compras.editar") as uow:
             order = self._lock(uow, order_id)
             if order.status != "borrador":
                 raise ConflictError("Solo se pueden enviar pedidos en borrador.")
@@ -156,7 +143,7 @@ class PurchasesService:
                 received[ln.id] += q
             complete = all(received[ln.id] >= ln.quantity for ln in order.lines)
             supplier = uow.suppliers.get(order.supplier_id)
-            due = add_days(self._today(), supplier.payment_terms_days) if supplier else None
+            due = self._today() + timedelta(days=supplier.payment_terms_days) if supplier else None
             uow.purchases.set_received(order_id, "recibido" if complete else "parcial",
                                        received_value(order.lines, received), due)
             uow.audit.log(actor.id, "compra_recepcion", "purchase_orders", order_id,
@@ -165,8 +152,7 @@ class PurchasesService:
 
     def close_partial(self, actor: User, order_id: int) -> None:
         """Da por recibido un pedido parcial (el proveedor no enviará el resto)."""
-        permissions.require(actor.role, "compras.editar")
-        with self._uow() as uow:
+        with self._tx(actor, "compras.editar") as uow:
             order = self._lock(uow, order_id)
             if order.status != "parcial":
                 raise ConflictError("Solo se puede cerrar un pedido parcialmente recibido.")
@@ -175,8 +161,7 @@ class PurchasesService:
                           order.number)
 
     def cancel(self, actor: User, order_id: int) -> None:
-        permissions.require(actor.role, "compras.editar")
-        with self._uow() as uow:
+        with self._tx(actor, "compras.editar") as uow:
             order = self._lock(uow, order_id)
             if order.status != "enviado":
                 raise ConflictError("Solo se puede cancelar un pedido enviado sin recepciones "

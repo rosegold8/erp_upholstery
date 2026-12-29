@@ -1,35 +1,28 @@
 """Casos de uso del catálogo: productos y categorías."""
 from __future__ import annotations
 
-from typing import Callable
-
 from ..core import permissions
 from ..core.errors import ConflictError, NotFoundError, ValidationError
 from ..core.models import User
 from ..domain.changes import diff
-from ..domain.rolls import Lot
 from ..domain.product import Category, Product, clean_category_name, clean_product
-
+from ..domain.rolls import Lot
+from .base import Service
 
 _AUDITED = ("reference", "name", "description", "category_id", "kind", "unit", "sale_price",
             "cost_price", "vat_rate", "min_stock", "usable_width_cm", "pattern_repeat_cm",
             "by_roll")
 
 
-class CatalogService:
-    def __init__(self, uow_factory: Callable):
-        self._uow = uow_factory
-
+class CatalogService(Service):
     # ---------- productos ----------
     def search(self, actor: User, text: str = "", category_id: int | None = None,
                include_inactive: bool = False, low_stock_only: bool = False) -> list[Product]:
-        permissions.require(actor.role, "productos.ver")
-        with self._uow() as uow:
+        with self._tx(actor, "productos.ver") as uow:
             return uow.products.search(text, category_id, include_inactive, low_stock_only)
 
     def get(self, actor: User, product_id: int) -> Product:
-        permissions.require(actor.role, "productos.ver")
-        with self._uow() as uow:
+        with self._tx(actor, "productos.ver") as uow:
             return self._must_get(uow, product_id)
 
     def create(self, actor: User, data: Product) -> int:
@@ -66,8 +59,7 @@ class CatalogService:
                           changes=diff(current, p, _AUDITED))
 
     def set_active(self, actor: User, product_id: int, active: bool) -> None:
-        permissions.require(actor.role, "productos.editar")
-        with self._uow() as uow:
+        with self._tx(actor, "productos.editar") as uow:
             self._must_get(uow, product_id, for_update=True)
             uow.products.set_active(product_id, active)
             uow.audit.log(actor.id, "producto_reactivar" if active else "producto_baja",
@@ -75,8 +67,7 @@ class CatalogService:
 
     # ---------- categorías ----------
     def list_categories(self, actor: User, include_inactive: bool = False) -> list[Category]:
-        permissions.require(actor.role, "productos.ver")
-        with self._uow() as uow:
+        with self._tx(actor, "productos.ver") as uow:
             return uow.categories.list(include_inactive)
 
     def create_category(self, actor: User, name: str) -> int:
@@ -102,8 +93,7 @@ class CatalogService:
             uow.audit.log(actor.id, "categoria_edicion", "categories", category_id, name)
 
     def set_category_active(self, actor: User, category_id: int, active: bool) -> None:
-        permissions.require(actor.role, "productos.editar")
-        with self._uow() as uow:
+        with self._tx(actor, "productos.editar") as uow:
             if uow.categories.get(category_id) is None:
                 raise NotFoundError("La categoría no existe.")
             uow.categories.set_active(category_id, active)

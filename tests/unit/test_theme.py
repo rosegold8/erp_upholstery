@@ -108,21 +108,24 @@ def test_las_pantallas_no_escriben_colores():
     assert found == []
 
 
-def test_el_menu_abre_cada_seccion_con_sus_grupos():
-    from PySide6.QtWidgets import QApplication
+def test_el_menu_abre_cada_seccion_con_sus_grupos(monkeypatch):
+    from PySide6.QtWidgets import QApplication, QLabel
     from tapiceria.core import permissions
     from tapiceria.core.models import User
     from tapiceria.ui.main_window import MainWindow
     app = QApplication.instance() or QApplication([])
+    real = MainWindow._sections
+    monkeypatch.setattr(MainWindow, "_sections", lambda *a: [
+        (title, permission, lambda title=title: QLabel(title)) for title, permission, _ in real(*a)])
     for role in permissions.ROLE_LABELS:
-        first = next(t for t, perm in MainWindow.SECTIONS if permissions.can(role, perm))
-        win = MainWindow(SimpleNamespace(list_users=lambda actor: []), User(1, "u", "U", role))
-        titles = [t for t, perm in win.SECTIONS if permissions.can(role, perm) and t != "Usuarios"]
-        assert win.stack.currentIndex() == 0 and win.menu.currentItem().text() == first
-        for title in titles:
+        win = MainWindow(None, User(1, "u", "U", role), None, SimpleNamespace(), 0)
+        allowed = [t for t, permission, _ in win._sections(None, win.user, None, SimpleNamespace(), 0)
+                   if permissions.can(role, permission)]
+        assert win.stack.count() == len(allowed)
+        assert win.stack.currentIndex() == 0 and win.menu.currentItem().text() == allowed[0]
+        for title in allowed:
             win.open_section(title)
-            assert win.title.text() == title
-            assert f"«{title}»" in win.stack.currentWidget().layout().itemAt(0).widget().text()
+            assert win.title.text() == title == win.stack.currentWidget().text()
         win.deleteLater()
     app.processEvents()
 

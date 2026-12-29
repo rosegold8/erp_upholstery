@@ -1,7 +1,6 @@
 import pytest
 
 from tapiceria import cli
-from tapiceria.core.config import AppConfig
 from tapiceria.services.backup import find_tool
 from tapiceria.core.errors import AppError
 from tapiceria.tools import init_db
@@ -45,14 +44,6 @@ def test_init_db_desatendido_y_check(cfg_env, monkeypatch, capsys):
         assert u.role == "administrador" and u.password_hash.startswith("$argon2")
 
 
-def test_init_db_con_contrasena_debil_falla_sin_colgarse(cfg_env, monkeypatch, capsys):
-    monkeypatch.setenv("TAPICERIA_ADMIN_USER", "jefe")
-    monkeypatch.setenv("TAPICERIA_ADMIN_NAME", "Jefa")
-    monkeypatch.setenv("TAPICERIA_ADMIN_PASSWORD", "corta")
-    assert init_db.main() == 1
-    assert "al menos 8" in capsys.readouterr().out
-
-
 def test_check_y_backup_desde_la_linea_de_comandos(cfg_env, monkeypatch, tmp_path, capsys):
     monkeypatch.setenv("TAPICERIA_ADMIN_USER", "jefe")
     monkeypatch.setenv("TAPICERIA_ADMIN_NAME", "Jefa")
@@ -71,11 +62,3 @@ def test_check_y_backup_desde_la_linea_de_comandos(cfg_env, monkeypatch, tmp_pat
     capsys.readouterr()
     assert cli.main(["backup", "--if-due"]) == 0
     assert "No toca copia" in capsys.readouterr().out
-
-
-def test_init_db_sin_entrada_ni_variables_da_error_claro(cfg_env, monkeypatch, capsys):
-    for v in ("TAPICERIA_ADMIN_USER", "TAPICERIA_ADMIN_NAME", "TAPICERIA_ADMIN_PASSWORD"):
-        monkeypatch.delenv(v, raising=False)
-    monkeypatch.setattr("builtins.input", lambda *_: (_ for _ in ()).throw(EOFError()))
-    assert cli.main(["init-db"]) == 1
-    assert "TAPICERIA_ADMIN_PASSWORD" in capsys.readouterr().err

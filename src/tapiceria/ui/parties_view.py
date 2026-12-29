@@ -2,17 +2,15 @@
 from __future__ import annotations
 
 from PySide6.QtGui import QKeySequence, QShortcut
-from PySide6.QtWidgets import (QAbstractItemView, QCheckBox, QDialog, QDialogButtonBox,
-                               QFormLayout, QHBoxLayout, QLineEdit, QMessageBox, QPlainTextEdit,
-                               QPushButton, QSpinBox, QTableWidget, QTableWidgetItem,
-                               QVBoxLayout, QWidget)
+from PySide6.QtWidgets import (QAbstractItemView, QCheckBox, QDialog, QDialogButtonBox, QFormLayout, QHBoxLayout,
+                               QLineEdit, QMessageBox, QPlainTextEdit, QPushButton, QSpinBox, QTableWidget,
+                               QTableWidgetItem, QVBoxLayout, QWidget)
 
 from ..core import permissions
-from ..core.errors import AppError
 from ..core.models import User
 from ..domain.party import Party
 from ..services.parties import PartiesService
-from .widgets import follow_state, layout_columns, primary
+from .widgets import attempt, follow_state, guarded, layout_columns, primary, save_loop
 
 
 class PartyDialog(QDialog):
@@ -122,13 +120,10 @@ class PartiesView(QWidget):
         QShortcut(QKeySequence("F5"), self, activated=self.refresh)
         self.refresh()
 
+    @guarded(lambda self: self._singular.capitalize())
     def refresh(self) -> None:
-        try:
-            self._parties = self._svc.search(self._actor, self.search.text(),
-                                             self.show_inactive.isChecked())
-        except AppError as exc:
-            QMessageBox.warning(self, self._singular.capitalize(), str(exc))
-            return
+        self._parties = self._svc.search(self._actor, self.search.text(),
+                                         self.show_inactive.isChecked())
         self.table.setRowCount(len(self._parties))
         for i, p in enumerate(self._parties):
             values = (p.code, p.name, p.tax_id or "", p.phone or "", p.email or "",
@@ -146,13 +141,7 @@ class PartiesView(QWidget):
 
     def _save_dialog(self, dlg: PartyDialog, action) -> None:
         """Reabre el formulario con los datos escritos si la validación falla."""
-        while dlg.exec() == QDialog.DialogCode.Accepted:
-            try:
-                action(dlg.value())
-            except AppError as exc:
-                QMessageBox.warning(self, self._singular.capitalize(), str(exc))
-                continue
-            break
+        save_loop(self, dlg, self._singular.capitalize(), lambda: action(dlg.value()))
         self.refresh()
 
     def new(self) -> None:
@@ -173,8 +162,5 @@ class PartiesView(QWidget):
         if QMessageBox.question(self, self._singular.capitalize(),
                                 f"¿Desea {verb} a «{p.name}»?") != QMessageBox.StandardButton.Yes:
             return
-        try:
-            self._svc.set_active(self._actor, p.id, not p.active)
-        except AppError as exc:
-            QMessageBox.warning(self, self._singular.capitalize(), str(exc))
+        attempt(self, self._singular.capitalize(), lambda: self._svc.set_active(self._actor, p.id, not p.active))
         self.refresh()

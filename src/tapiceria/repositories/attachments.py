@@ -2,34 +2,24 @@
 from __future__ import annotations
 
 from ..domain.attachments import Attachment
+from .base import Repository
 
 _COLS = "id, entity, entity_id, filename, mime, size, created_at, label"
 
 
-class AttachmentsRepository:
-    def __init__(self, conn):
-        self._conn = conn
-
+class AttachmentsRepository(Repository):
     def add(self, a: Attachment, user_id: int) -> int:
-        with self._conn.cursor() as cur:
-            cur.execute("INSERT INTO attachments (entity, entity_id, filename, mime, size, data, created_by, label)"
-                        " VALUES (%s,%s,%s,%s,%s,%s,%s,%s)",
-                        (a.entity, a.entity_id, a.filename, a.mime, len(a.data), a.data, user_id, a.label))
-            return cur.lastrowid
+        return self._insert("attachments", entity=a.entity, entity_id=a.entity_id, filename=a.filename, mime=a.mime,
+                            size=len(a.data), data=a.data, created_by=user_id, label=a.label)
 
     def list(self, entity: str, entity_id: int) -> list[Attachment]:
         """Sin el contenido, que puede pesar varios MB."""
-        with self._conn.cursor() as cur:
-            cur.execute(f"SELECT {_COLS} FROM attachments WHERE entity=%s AND entity_id=%s ORDER BY id",
-                        (entity, entity_id))
-            return [Attachment(**r) for r in cur.fetchall()]
+        return [Attachment(**r) for r in self._all(
+            f"SELECT {_COLS} FROM attachments WHERE entity=%s AND entity_id=%s ORDER BY id", (entity, entity_id))]
 
     def get(self, attachment_id: int) -> Attachment | None:
-        with self._conn.cursor() as cur:
-            cur.execute(f"SELECT {_COLS}, data FROM attachments WHERE id=%s", (attachment_id,))
-            row = cur.fetchone()
-            return Attachment(**row) if row else None
+        row = self._one(f"SELECT {_COLS}, data FROM attachments WHERE id=%s", (attachment_id,))
+        return Attachment(**row) if row else None
 
     def delete(self, attachment_id: int) -> None:
-        with self._conn.cursor() as cur:
-            cur.execute("DELETE FROM attachments WHERE id=%s", (attachment_id,))
+        self._run("DELETE FROM attachments WHERE id=%s", (attachment_id,))

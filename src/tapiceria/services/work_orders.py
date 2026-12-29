@@ -21,6 +21,7 @@ from ..domain.rolls import Cut, Lot, Reservation
 from ..domain.stock import parse_quantity
 from ..domain.work import (ORDER, STAGES, Material, StageMark, TimeEntry, WorkOrder, clean_minutes, clean_reason,
                            elapsed_minutes, hours, require_open, split_taken)
+from .base import Service
 from .inventory import apply_movement, check_reserved, cut_from_lot
 
 
@@ -34,7 +35,8 @@ def open_work_orders(uow, order) -> None:
 
 def cancel_work_orders(uow, order_id: int, now: datetime) -> None:
     for w in uow.work.of_document(order_id):
-        if w.status == "abierta":
+        uow.work.lock(w.id)                  # quien esté terminando una fase acaba antes
+        if uow.work.get(w.id).status == "abierta":
             _stop_all(uow, w.id, now)
             uow.work.set_status(w.id, "anulada")
 
@@ -59,9 +61,9 @@ class WorkDetail:
     planned: tuple[Component, ...]            # lo presupuestado
 
 
-class WorkOrdersService:
+class WorkOrdersService(Service):
     def __init__(self, uow_factory: Callable, now: Callable[[], datetime] = datetime.now):
-        self._uow = uow_factory
+        super().__init__(uow_factory)
         self._clock = now
 
     def _now(self) -> datetime:
@@ -73,8 +75,7 @@ class WorkOrdersService:
 
     def search(self, actor: User, text: str = "", status: str | None = None) -> list[WorkOrder]:
         """Primero las de fecha prometida más próxima."""
-        permissions.require(actor.role, "trabajos.ver")
-        with self._uow() as uow:
+        with self._tx(actor, "trabajos.ver") as uow:
             return uow.work.search(text, status)
 
     def board(self, actor: User, text: str = "", late_only: bool = False) -> dict[str, list[WorkOrder]]:
@@ -86,16 +87,14 @@ class WorkOrdersService:
         return out
 
     def detail(self, actor: User, order_id: int) -> WorkDetail:
-        permissions.require(actor.role, "trabajos.ver")
-        with self._uow() as uow:
+        with self._tx(actor, "trabajos.ver") as uow:
             w = self._get(uow, order_id)
             e = uow.estimates.get(w.estimate_id) if w.estimate_id else None
             return WorkDetail(w, uow.work.times(w.id), uow.work.materials(w.id), e.components if e else ())
 
     def running(self, actor: User) -> tuple[TimeEntry, WorkOrder] | None:
         """Contador en marcha de esta persona."""
-        permissions.require(actor.role, "trabajos.ver")
-        with self._uow() as uow:
+        with self._tx(actor, "trabajos.ver") as uow:
             t = uow.work.running(actor.id)
             return (t, self._get(uow, t.work_order_id)) if t else None
 
@@ -204,15 +203,13 @@ class WorkOrdersService:
     # ---------- material ----------
     def stock_options(self, actor: User) -> tuple[list[Product], list[Lot]]:
         """Productos con existencias, y rollos y retales, para elegir qué se gasta."""
-        permissions.require(actor.role, "stock.ver")
-        with self._uow() as uow:
+        with self._tx(actor, "stock.ver") as uow:
             return [p for p in uow.products.search() if p.kind == "producto"], uow.rolls.search()
 
     def use_material(self, actor: User, order_id: int, product_id: int, quantity=None, lot_id: int | None = None,
                      cut: Cut | None = None, use_reserved: bool = False) -> Material:
         """Gasta material en la orden. La tela por rollos necesita `lot_id` y `cut`; lo demás, `quantity`."""
-        permissions.require(actor.role, "stock.editar")
-        with self._editing(actor) as uow:
+        with self._tx(actor, "stock.editar", "trabajos.editar") as uow:
             order, w = self._lock_with_order(uow, order_id)
             if w.status == "anulada":
                 require_open(w)
@@ -250,8 +247,7 @@ class WorkOrdersService:
 
     def return_material(self, actor: User, material_id: int) -> None:
         """Deshace un gasto: el material vuelve al almacén y, si el pedido sigue abierto, a su reserva."""
-        permissions.require(actor.role, "stock.editar")
-        with self._editing(actor) as uow:
+        with self._tx(actor, "stock.editar", "trabajos.editar") as uow:
             m = uow.work.material(material_id)
             if m is None:
                 raise NotFoundError("Ese material ya no existe. Vuelva a abrir la orden.")
@@ -295,8 +291,7 @@ class WorkOrdersService:
 
     # ---------- utilidades ----------
     def _editing(self, actor: User):
-        permissions.require(actor.role, "trabajos.editar")
-        return self._uow()
+        return self._tx(actor, "trabajos.editar")
 
     @staticmethod
     def _get(uow, order_id: int) -> WorkOrder:

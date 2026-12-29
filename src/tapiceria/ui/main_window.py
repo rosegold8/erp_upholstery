@@ -1,10 +1,12 @@
 """Ventana principal: menú lateral filtrado por rol y área de trabajo."""
 from __future__ import annotations
 
+from typing import Callable
+
 from PySide6.QtCore import QSize, Qt
 from PySide6.QtGui import QAction, QKeySequence
-from PySide6.QtWidgets import (QLabel, QListWidget, QListWidgetItem, QMainWindow, QSplitter,
-                               QStackedWidget, QWidget, QVBoxLayout)
+from PySide6.QtWidgets import (QLabel, QListWidget, QListWidgetItem, QMainWindow, QSplitter, QStackedWidget,
+                               QVBoxLayout, QWidget)
 
 from .. import __version__
 from ..core import permissions
@@ -21,10 +23,10 @@ from ..services.expenses import ExpensesService
 from ..services.furniture import FurnitureService
 from ..services.inventory import InventoryService
 from ..services.ledger import LedgerService
+from ..services.parties import PartiesService
 from ..services.purchases import PurchasesService
 from ..services.reports import ReportsService
 from ..services.sales import SalesService
-from ..services.parties import PartiesService
 from ..services.treasury import TreasuryService
 from ..services.work_orders import WorkOrdersService
 from . import theme
@@ -37,21 +39,13 @@ from .inventory_view import InventoryView
 from .ledger_view import LedgerView
 from .login import ChangePasswordDialog
 from .parties_view import PartiesView
+from .products_view import ProductsView
 from .purchases_view import PurchasesView
 from .reports_view import ReportsView
 from .sales_view import SalesView
-from .products_view import ProductsView
 from .treasury_view import TreasuryView
 from .users_view import UsersView
 from .work_view import WorkView
-
-
-def _placeholder(text: str) -> QWidget:
-    w = QWidget()
-    lay = QVBoxLayout(w)
-    lay.addWidget(QLabel(f"Módulo «{text}»: pendiente de desarrollo."))
-    lay.addStretch()
-    return w
 
 
 def _column(*widgets: QWidget) -> QWidget:
@@ -65,30 +59,11 @@ def _column(*widgets: QWidget) -> QWidget:
 
 
 class MainWindow(QMainWindow):
-    # (título, permiso necesario), en el orden del menú
-    SECTIONS = (
-        ("Clientes", "clientes.ver"),
-        ("Muebles", "trabajos.ver"),
-        ("Ventas y facturación", "ventas.ver"),
-        ("Órdenes de trabajo", "trabajos.ver"),
-        ("Productos", "productos.ver"),
-        ("Inventario", "stock.ver"),
-        ("Proveedores", "proveedores.ver"),
-        ("Compras", "compras.ver"),
-        ("Gastos", "gastos.ver"),
-        ("Cobros y pagos", "contabilidad.ver"),
-        ("Tesorería", "contabilidad.ver"),
-        ("Libros contables", "contabilidad.ver"),
-        ("Informes", "informes.ver"),
-        ("Datos de la empresa", "empresa.editar"),
-        ("Usuarios", "usuarios.gestionar"),
-        ("Copias de seguridad", "copias.gestionar"),
-    )
     # primera sección de cada grupo del menú
     GROUPS = {"Clientes": "Encargos", "Productos": "Almacén y compras", "Gastos": "Dinero",
               "Datos de la empresa": "Ajustes"}
 
-    def __init__(self, auth: AuthService, user: User, uow_factory=None,
+    def __init__(self, auth: AuthService, user: User, uow_factory,
                  backup_service: BackupService | None = None, backup_hours: int = 0):
         super().__init__()
         self._auth, self.user = auth, user
@@ -101,9 +76,9 @@ class MainWindow(QMainWindow):
         self.menu.setObjectName("navigation")
         self.stack = QStackedWidget()
         group = shown = None
-        for title, perm in self.SECTIONS:
+        for title, permission, build in self._sections(auth, user, uow_factory, backup_service, backup_hours):
             group = self.GROUPS.get(title, group)
-            if not permissions.can(user.role, perm):
+            if not permissions.can(user.role, permission):
                 continue
             if group != shown:
                 head = QListWidgetItem(group)
@@ -115,51 +90,7 @@ class MainWindow(QMainWindow):
             item.setData(Qt.ItemDataRole.UserRole, self.stack.count())
             item.setSizeHint(QSize(0, 28))
             self.menu.addItem(item)
-            if title == "Usuarios":
-                self.stack.addWidget(UsersView(auth, user))
-            elif title == "Clientes" and uow_factory:
-                self.stack.addWidget(PartiesView(PartiesService(uow_factory, "customer"), user,
-                                                 "cliente", "clientes", "clientes"))
-            elif title == "Muebles" and uow_factory:
-                self.stack.addWidget(FurnitureView(FurnitureService(uow_factory),
-                                                   lambda: PartiesService(uow_factory, "customer").search(user), user))
-            elif title == "Órdenes de trabajo" and uow_factory:
-                self.stack.addWidget(WorkView(WorkOrdersService(uow_factory), user))
-            elif title == "Proveedores" and uow_factory:
-                self.stack.addWidget(PartiesView(PartiesService(uow_factory, "supplier"), user,
-                                                 "proveedor", "proveedores", "proveedores"))
-            elif title == "Productos" and uow_factory:
-                self.stack.addWidget(ProductsView(CatalogService(uow_factory), user))
-            elif title == "Ventas y facturación" and uow_factory:
-                self.stack.addWidget(SalesView(SalesService(uow_factory),
-                                               PartiesService(uow_factory, "customer"),
-                                               CatalogService(uow_factory),
-                                               BillingService(uow_factory), EstimatesService(uow_factory), FurnitureService(uow_factory), user))
-            elif title == "Compras" and uow_factory:
-                self.stack.addWidget(PurchasesView(PurchasesService(uow_factory),
-                                                   PartiesService(uow_factory, "supplier"),
-                                                   CatalogService(uow_factory), user))
-            elif title == "Gastos" and uow_factory:
-                self.stack.addWidget(ExpensesView(ExpensesService(uow_factory),
-                                                  PartiesService(uow_factory, "supplier"), user))
-            elif title == "Cobros y pagos" and uow_factory:
-                self.stack.addWidget(AccountingView(AccountingService(uow_factory), user))
-            elif title == "Tesorería" and uow_factory:
-                self.stack.addWidget(TreasuryView(TreasuryService(uow_factory), user))
-            elif title == "Libros contables" and uow_factory:
-                self.stack.addWidget(LedgerView(LedgerService(uow_factory), user))
-            elif title == "Informes" and uow_factory:
-                self.stack.addWidget(ReportsView(ReportsService(uow_factory), user))
-            elif title == "Datos de la empresa" and uow_factory:
-                self.stack.addWidget(CompanyView(CompanyService(uow_factory), user))
-            elif title == "Copias de seguridad" and backup_service:
-                bv = BackupsView(backup_service, user, backup_hours)
-                bv.restored.connect(self._on_restored)
-                self.stack.addWidget(bv)
-            elif title == "Inventario" and uow_factory:
-                self.stack.addWidget(InventoryView(InventoryService(uow_factory), user))
-            else:
-                self.stack.addWidget(_placeholder(title))
+            self.stack.addWidget(build())
         self.title = QLabel()
         self.title.setFont(theme.title_font())
         self.title.setContentsMargins(11, 12, 11, 0)
@@ -200,6 +131,44 @@ class MainWindow(QMainWindow):
         """Abre una sección por su nombre."""
         self.menu.setCurrentItem(self.menu.findItems(title, Qt.MatchFlag.MatchExactly)[0])
 
+    def _sections(self, auth, user, factory, backups, backup_hours) -> list[tuple[str, str, Callable]]:
+        """(título, permiso necesario, cómo se construye la pantalla)."""
+        def parties(kind):
+            return PartiesService(factory, kind)
+
+        def people(kind, singular, plural):
+            return lambda: PartiesView(parties(kind), user, singular, plural, plural)
+
+        def backups_view():
+            view = BackupsView(backups, user, backup_hours)
+            view.restored.connect(self._on_restored)
+            return view
+
+        sections = [
+            ("Clientes", "clientes.ver", people("customer", "cliente", "clientes")),
+            ("Muebles", "trabajos.ver",
+             lambda: FurnitureView(FurnitureService(factory), lambda: parties("customer").search(user), user)),
+            ("Ventas y facturación", "ventas.ver", lambda: SalesView(
+                SalesService(factory), parties("customer"), CatalogService(factory), BillingService(factory),
+                EstimatesService(factory), FurnitureService(factory), user)),
+            ("Órdenes de trabajo", "trabajos.ver", lambda: WorkView(WorkOrdersService(factory), user)),
+            ("Productos", "productos.ver", lambda: ProductsView(CatalogService(factory), user)),
+            ("Inventario", "stock.ver", lambda: InventoryView(InventoryService(factory), user)),
+            ("Proveedores", "proveedores.ver", people("supplier", "proveedor", "proveedores")),
+            ("Compras", "compras.ver", lambda: PurchasesView(
+                PurchasesService(factory), parties("supplier"), CatalogService(factory), user)),
+            ("Gastos", "gastos.ver", lambda: ExpensesView(ExpensesService(factory), parties("supplier"), user)),
+            ("Cobros y pagos", "contabilidad.ver", lambda: AccountingView(AccountingService(factory), user)),
+            ("Tesorería", "contabilidad.ver", lambda: TreasuryView(TreasuryService(factory), user)),
+            ("Libros contables", "contabilidad.ver", lambda: LedgerView(LedgerService(factory), user)),
+            ("Informes", "informes.ver", lambda: ReportsView(ReportsService(factory), user)),
+            ("Datos de la empresa", "empresa.editar", lambda: CompanyView(CompanyService(factory), user)),
+            ("Usuarios", "usuarios.gestionar", lambda: UsersView(auth, user)),
+        ]
+        if backups:
+            sections.append(("Copias de seguridad", "copias.gestionar", backups_view))
+        return sections
+
     def _on_restored(self) -> None:
         """Tras restaurar, los datos de sesión pueden no existir: cerrar y volver a entrar."""
         self._skip_exit_backup = True
@@ -223,6 +192,5 @@ class MainWindow(QMainWindow):
                 QApplication.restoreOverrideCursor()
         super().closeEvent(event)
 
-    def change_password(self, forced: bool = False) -> bool:
-        dlg = ChangePasswordDialog(self._auth, self.user, forced=forced, parent=self)
-        return bool(dlg.exec())
+    def change_password(self) -> None:
+        ChangePasswordDialog(self._auth, self.user, parent=self).exec()

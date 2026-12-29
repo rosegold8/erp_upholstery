@@ -3,16 +3,14 @@ dentro de la transacción que asigna el número."""
 from __future__ import annotations
 
 from datetime import datetime
-from typing import Callable
 
-from ..core import permissions
 from ..core.errors import ConflictError
 from ..core.models import User
 from ..domain.billing import BillingRecord, chain_problems, compute_hash, timestamp
 from ..domain.company import FIELDS, Company
 from ..domain.party import Party
 from ..domain.sales import SalesDocument, missing_data
-from .company import get_company
+from .base import Service, get_company
 
 
 def party_data(p: Party) -> Company:
@@ -47,14 +45,10 @@ def append_billing_record(uow, doc: SalesDocument, issuer: Company, kind: str,
     return rec.hash
 
 
-class BillingService:
-    def __init__(self, uow_factory: Callable):
-        self._uow = uow_factory
-
+class BillingService(Service):
     def verify(self, actor: User) -> tuple[int, list[str]]:
         """(registros comprobados, problemas encontrados)."""
-        permissions.require(actor.role, "ventas.ver")
-        with self._uow() as uow:
+        with self._tx(actor, "ventas.ver") as uow:
             count, last = uow.billing.chain(for_update=True)      # que nadie emita mientras tanto
             records = uow.billing.records()
             problems = chain_problems(records, count, last)

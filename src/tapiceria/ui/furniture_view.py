@@ -16,10 +16,11 @@ from ..core.errors import AppError
 from ..core.models import User
 from ..domain.attachments import Attachment
 from ..domain.furniture import STAGES, Furniture
+from ..domain.reports import money
 from ..domain.sales import LABELS, STATUS_LABELS
-from ..reports.document_pdf import money
 from ..services.furniture import FurnitureService
-from .widgets import button, buttons, fill, follow_state, layout_columns, note, primary, row_of, table
+from .widgets import (attempt, button, buttons, fill, follow_state, guarded, layout_columns, note, primary, row_of,
+                      save_loop, table)
 
 TITLE = "Muebles"
 
@@ -214,12 +215,9 @@ class FurnitureView(QWidget):
             QShortcut(QKeySequence("Ctrl+N"), self, activated=self.new)
         self.refresh()
 
+    @guarded(TITLE)
     def refresh(self) -> None:
-        try:
-            self._items = self._svc.search(self._actor, self.search.text(), None, self.inactive.isChecked())
-        except AppError as exc:
-            QMessageBox.warning(self, TITLE, str(exc))
-            return
+        self._items = self._svc.search(self._actor, self.search.text(), None, self.inactive.isChecked())
         fill(self.table, [(f.code, f.customer_name, f.name, f"{f.last_job:%d/%m/%Y}" if f.last_job else "",
                            str(f.photos or ""), "Activo" if f.active else "Baja") for f in self._items])
 
@@ -230,12 +228,9 @@ class FurnitureView(QWidget):
             return None
         return self._items[r]
 
+    @guarded(TITLE)
     def new(self) -> None:
-        try:
-            customers = self._customers()
-        except AppError as exc:
-            QMessageBox.warning(self, TITLE, str(exc))
-            return
+        customers = self._customers()
         new_id = create_furniture(self, self._svc, self._actor, customers)
         self.refresh()
         if new_id:
@@ -246,27 +241,15 @@ class FurnitureView(QWidget):
         if f:
             self.show_item(f.id)
 
+    @guarded(TITLE)
     def show_item(self, item_id: int) -> None:
-        try:
-            dlg = FurnitureDialog(self._svc, self._actor, *self._svc.get(self._actor, item_id), self)
-        except AppError as exc:
-            QMessageBox.warning(self, TITLE, str(exc))
-            return
-        while dlg.exec() == QDialog.DialogCode.Accepted:
-            try:
-                self._svc.save(self._actor, dlg.value())
-            except AppError as exc:
-                QMessageBox.warning(self, TITLE, str(exc))
-                continue
-            break
+        dlg = FurnitureDialog(self._svc, self._actor, *self._svc.get(self._actor, item_id), self)
+        save_loop(self, dlg, TITLE, lambda: self._svc.save(self._actor, dlg.value()))
         self.refresh()
 
     def toggle(self) -> None:
         f = self._selected()
         if not f:
             return
-        try:
-            self._svc.set_active(self._actor, f.id, not f.active)
-        except AppError as exc:
-            QMessageBox.warning(self, TITLE, str(exc))
+        attempt(self, TITLE, lambda: self._svc.set_active(self._actor, f.id, not f.active))
         self.refresh()

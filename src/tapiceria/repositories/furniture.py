@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 from ..domain.furniture import Furniture, Job
+from .base import Repository, Where
 
 _SELECT = ("SELECT f.*, c.name AS customer_name,"
            " (SELECT COUNT(*) FROM attachments a WHERE a.entity='furniture' AND a.entity_id=f.id) AS photos,"
@@ -15,33 +16,20 @@ def _item(r: dict) -> Furniture:
                      r["photos"], r["last_job"])
 
 
-class FurnitureRepository:
-    def __init__(self, conn):
-        self._conn = conn
-
-    def _all(self, sql: str, params) -> list[dict]:
-        with self._conn.cursor() as cur:
-            cur.execute(sql, params)
-            return cur.fetchall()
-
+class FurnitureRepository(Repository):
     def lock(self, item_id: int) -> None:
         self._all("SELECT id FROM furniture_items WHERE id=%s FOR UPDATE", (item_id,))
 
     def get(self, item_id: int) -> Furniture | None:
-        rows = self._all(_SELECT + " WHERE f.id=%s", (item_id,))
-        return _item(rows[0]) if rows else None
+        row = self._one(_SELECT + " WHERE f.id=%s", (item_id,))
+        return _item(row) if row else None
 
     def search(self, text: str = "", customer_id: int | None = None, include_inactive: bool = False) -> list[Furniture]:
-        sql, params = _SELECT + " WHERE 1=1", []
+        where = Where().opt("f.customer_id=%s", customer_id).like(text, "f.name", "f.notes", "c.name")
         if not include_inactive:
-            sql += " AND f.active=1"
-        if customer_id is not None:
-            sql += " AND f.customer_id=%s"
-            params.append(customer_id)
-        if (text or "").strip():
-            sql += " AND (f.name LIKE %s OR f.notes LIKE %s OR c.name LIKE %s)"
-            params += [f"%{text.strip()}%"] * 3
-        return [_item(r) for r in self._all(sql + " ORDER BY c.name, f.name, f.id LIMIT 1000", params)]
+            where.add("f.active=1")
+        return [_item(r) for r in self._all(f"{_SELECT}{where} ORDER BY c.name, f.name, f.id LIMIT 1000",
+                                            where.params)]
 
     def jobs(self, item_id: int) -> list[Job]:
         """Del más reciente al más antiguo."""
@@ -53,12 +41,7 @@ class FurnitureRepository:
                     r["line_subtotal"]) for r in rows]
 
     def insert(self, f: Furniture) -> int:
-        with self._conn.cursor() as cur:
-            cur.execute("INSERT INTO furniture_items (customer_id, name, notes) VALUES (%s,%s,%s)",
-                        (f.customer_id, f.name, f.notes))
-            return cur.lastrowid
+        return self._insert("furniture_items", customer_id=f.customer_id, name=f.name, notes=f.notes)
 
     def update(self, f: Furniture) -> None:
-        with self._conn.cursor() as cur:
-            cur.execute("UPDATE furniture_items SET customer_id=%s, name=%s, notes=%s, active=%s WHERE id=%s",
-                        (f.customer_id, f.name, f.notes, f.active, f.id))
+        self._update("furniture_items", f.id, customer_id=f.customer_id, name=f.name, notes=f.notes, active=f.active)

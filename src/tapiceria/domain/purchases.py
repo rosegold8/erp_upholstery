@@ -87,7 +87,6 @@ class SupplierPrice:
 @dataclass
 class GoodsReceipt:
     id: int
-    order_id: int
     received_at: datetime
     user_name: str
     notes: str | None

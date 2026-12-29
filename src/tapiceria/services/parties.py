@@ -10,6 +10,7 @@ from ..core.models import User
 from ..domain import validators as v
 from ..domain.changes import diff
 from ..domain.party import Party
+from .base import Service
 
 _AUDITED = ("name", "tax_id", "email", "phone", "address", "city", "postal_code", "province",
             "payment_terms_days", "notes")
@@ -19,9 +20,9 @@ _KINDS = {
 }
 
 
-class PartiesService:
+class PartiesService(Service):
     def __init__(self, uow_factory: Callable, kind: str):
-        self._uow = uow_factory
+        super().__init__(uow_factory)
         self._attr, self._perm, self._label = _KINDS[kind]
 
     def _repo(self, uow):
@@ -29,13 +30,11 @@ class PartiesService:
 
     # ---------- consultas ----------
     def search(self, actor: User, text: str = "", include_inactive: bool = False) -> list[Party]:
-        permissions.require(actor.role, f"{self._perm}.ver")
-        with self._uow() as uow:
+        with self._tx(actor, f"{self._perm}.ver") as uow:
             return self._repo(uow).search(text, include_inactive)
 
     def get(self, actor: User, party_id: int) -> Party:
-        permissions.require(actor.role, f"{self._perm}.ver")
-        with self._uow() as uow:
+        with self._tx(actor, f"{self._perm}.ver") as uow:
             return self._must_get(uow, party_id)
 
     # ---------- altas y cambios ----------
@@ -69,8 +68,7 @@ class PartiesService:
 
     def set_active(self, actor: User, party_id: int, active: bool) -> None:
         """Baja lógica (active=False) o reactivación. Nunca se borra el registro."""
-        permissions.require(actor.role, f"{self._perm}.editar")
-        with self._uow() as uow:
+        with self._tx(actor, f"{self._perm}.editar") as uow:
             self._must_get(uow, party_id, for_update=True)
             self._repo(uow).set_active(party_id, active)
             uow.audit.log(actor.id, f"{self._label}_{'alta_logica' if active else 'baja'}",

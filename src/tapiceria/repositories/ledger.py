@@ -7,25 +7,13 @@ from decimal import Decimal
 from ..domain.accounting import Payment
 from ..domain.books import SalesEntry
 from ..domain.ledger import Account, JournalEntry, JournalLine, SalesPart, sales_entry
+from .base import Repository
+from .shared import ISSUED_INVOICES, PAYMENT_SELECT
 
-_ISSUED = "d.doc_type IN ('factura','rectificativa') AND d.status IN ('emitido','anulado')"
 _TAX_DATE = "COALESCE(d.operation_date, d.issue_date)"
 
 
-class LedgerRepository:
-    def __init__(self, conn):
-        self._conn = conn
-
-    def _all(self, sql, params=()) -> list[dict]:
-        with self._conn.cursor() as cur:
-            cur.execute(sql, params)
-            return list(cur.fetchall())
-
-    def _run(self, sql, params=()) -> int:
-        with self._conn.cursor() as cur:
-            cur.execute(sql, params)
-            return cur.lastrowid
-
+class LedgerRepository(Repository):
     # ---------- cierres ----------
     def lock(self, exclusive: bool) -> None:
         """Quien registra algo comparte el bloqueo; quien cierra lo pide en exclusiva y espera a los demás."""
@@ -74,9 +62,8 @@ class LedgerRepository:
         eid = self._run("INSERT INTO journal_entries (number, entry_date, concept, source, source_id, period_id,"
                         " created_by) VALUES (%s,%s,%s,%s,%s,%s,%s)",
                         (e.number, e.entry_date, e.concept, e.source, e.source_id, e.period_id, user_id))
-        with self._conn.cursor() as cur:
-            cur.executemany("INSERT INTO journal_lines (entry_id, account, debit, credit) VALUES (%s,%s,%s,%s)",
-                            [(eid, ln.account, ln.debit, ln.credit) for ln in e.lines])
+        for ln in e.lines:
+            self._insert("journal_lines", entry_id=eid, account=ln.account, debit=ln.debit, credit=ln.credit)
         return eid
 
     def delete(self, entry_id: int) -> None:
@@ -93,7 +80,7 @@ class LedgerRepository:
                 " FROM sales_documents d JOIN sales_document_lines l ON l.document_id=d.id"
                 " JOIN customers c ON c.id=d.customer_id LEFT JOIN sales_documents p ON p.id=d.parent_id"
                 " LEFT JOIN products pr ON pr.id=l.product_id"
-                f" WHERE {_ISSUED} AND d.issue_date BETWEEN %s AND %s GROUP BY d.id, part ORDER BY d.id, part",
+                f" WHERE {ISSUED_INVOICES} AND d.issue_date BETWEEN %s AND %s GROUP BY d.id, part ORDER BY d.id, part",
                 (start, end)):
             head = (r["id"], r["doc_type"], r["full_number"], r["issue_date"], r["name"])
             docs.setdefault(r["id"], (head, []))[1].append(SalesPart(r["part"], r["base"], r["vat"]))
@@ -101,13 +88,7 @@ class LedgerRepository:
 
     def payments(self, start: date, end: date) -> list[Payment]:
         return [Payment.from_row(r) for r in self._all(
-            "SELECT p.*, COALESCE(c.name, s.name) AS party_name,"
-            " COALESCE(d.full_number, i.number, o.number) AS document_number FROM payments p"
-            " LEFT JOIN customers c ON c.id=p.customer_id LEFT JOIN suppliers s ON s.id=p.supplier_id"
-            " LEFT JOIN sales_documents d ON d.id=p.sales_document_id"
-            " LEFT JOIN purchase_orders o ON o.id=p.purchase_order_id"
-            " LEFT JOIN supplier_invoices i ON i.id=p.supplier_invoice_id"
-            " WHERE p.voided=0 AND p.paid_on BETWEEN %s AND %s ORDER BY p.id", (start, end))]
+            PAYMENT_SELECT + " WHERE p.voided=0 AND p.paid_on BETWEEN %s AND %s ORDER BY p.id", (start, end))]
 
     def sales_book(self, start: date, end: date) -> list[SalesEntry]:
         """Facturas emitidas por fecha de operación y tipo de IVA, con los datos que quedaron fijados."""
@@ -120,7 +101,7 @@ class LedgerRepository:
                 " FROM sales_documents d JOIN sales_document_lines l ON l.document_id=d.id"
                 " JOIN customers c ON c.id=d.customer_id"
                 " LEFT JOIN invoice_parties p ON p.document_id=d.id AND p.party='cliente'"
-                f" WHERE {_ISSUED} AND {_TAX_DATE} BETWEEN %s AND %s"
+                f" WHERE {ISSUED_INVOICES} AND {_TAX_DATE} BETWEEN %s AND %s"
                 " GROUP BY d.id, l.vat_rate ORDER BY tax_date, d.id, l.vat_rate", (start, end)):
             sign = Decimal(-1 if r["doc_type"] == "rectificativa" else 1)
             out.append(SalesEntry(r["fiscal_type"], r["full_number"], r["issue_date"], r["tax_date"], r["name"],

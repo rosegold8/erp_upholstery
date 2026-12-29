@@ -2,61 +2,46 @@
 from __future__ import annotations
 
 from ..domain.estimates import Component, Estimate, PieceType, calc_from_json
+from .base import Repository
 
 
-class EstimatesRepository:
-    def __init__(self, conn):
-        self._conn = conn
-
+class EstimatesRepository(Repository):
     # ---------- cálculos ----------
     def insert(self, e: Estimate) -> int:
-        with self._conn.cursor() as cur:
-            cur.execute("INSERT INTO estimate_items (piece_type_id, description, quantity, labour_price, margin_pct,"
-                        " fixed_price, materials_cost, unit_price) VALUES (%s,%s,%s,%s,%s,%s,%s,%s)",
-                        (e.piece_type_id, e.description, e.quantity, e.labour_price, e.margin_pct, e.fixed_price,
-                         e.materials_cost, e.unit_price))
-            item_id = cur.lastrowid
-            for i, c in enumerate(e.components, start=1):
-                cur.execute("INSERT INTO estimate_components (item_id, line_no, kind, product_id, description, data,"
-                            " quantity, unit_cost, cost) VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s)",
-                            (item_id, i, c.calc.kind, c.product_id, c.description, c.calc.to_json(), c.quantity,
-                             c.unit_cost, c.cost))
+        item_id = self._insert("estimate_items", piece_type_id=e.piece_type_id, description=e.description,
+                               quantity=e.quantity, labour_price=e.labour_price, margin_pct=e.margin_pct,
+                               fixed_price=e.fixed_price, materials_cost=e.materials_cost, unit_price=e.unit_price)
+        for i, c in enumerate(e.components, start=1):
+            self._insert("estimate_components", item_id=item_id, line_no=i, kind=c.calc.kind, product_id=c.product_id,
+                         description=c.description, data=c.calc.to_json(), quantity=c.quantity,
+                         unit_cost=c.unit_cost, cost=c.cost)
         return item_id
 
     def get(self, item_id: int) -> Estimate | None:
-        with self._conn.cursor() as cur:
-            cur.execute("SELECT * FROM estimate_items WHERE id=%s", (item_id,))
-            r = cur.fetchone()
-            if not r:
-                return None
-            cur.execute("SELECT * FROM estimate_components WHERE item_id=%s ORDER BY line_no", (item_id,))
-            parts = tuple(Component(c["description"], c["unit_cost"], calc_from_json(c["kind"], c["data"]),
-                                    c["product_id"], c["quantity"], c["cost"]) for c in cur.fetchall())
+        r = self._one("SELECT * FROM estimate_items WHERE id=%s", (item_id,))
+        if not r:
+            return None
+        parts = tuple(Component(c["description"], c["unit_cost"], calc_from_json(c["kind"], c["data"]),
+                                c["product_id"], c["quantity"], c["cost"])
+                      for c in self._all("SELECT * FROM estimate_components WHERE item_id=%s ORDER BY line_no",
+                                         (item_id,)))
         return Estimate(r["description"], r["quantity"], r["labour_price"], r["margin_pct"], parts, r["fixed_price"],
                         r["piece_type_id"], r["materials_cost"], r["unit_price"], r["id"])
 
     def delete_unused(self, ids) -> None:
         """Borra los que ya no usa ninguna línea. Un pedido puede compartir el de su presupuesto."""
-        with self._conn.cursor() as cur:
-            for item_id in sorted(ids):
-                cur.execute("SELECT 1 FROM sales_document_lines WHERE estimate_id=%s LIMIT 1", (item_id,))
-                if not cur.fetchone():
-                    cur.execute("DELETE FROM estimate_items WHERE id=%s", (item_id,))
+        for item_id in sorted(ids):
+            if not self._one("SELECT 1 FROM sales_document_lines WHERE estimate_id=%s LIMIT 1", (item_id,)):
+                self._run("DELETE FROM estimate_items WHERE id=%s", (item_id,))
 
     # ---------- tipos de pieza ----------
     def types(self, include_inactive: bool = False) -> list[PieceType]:
-        with self._conn.cursor() as cur:
-            cur.execute("SELECT * FROM piece_types" + ("" if include_inactive else " WHERE active=1")
-                        + " ORDER BY name")
-            return [PieceType(r["name"], r["labour_price"], bool(r["active"]), r["id"]) for r in cur.fetchall()]
+        where = "" if include_inactive else " WHERE active=1"
+        return [PieceType(r["name"], r["labour_price"], bool(r["active"]), r["id"])
+                for r in self._all(f"SELECT * FROM piece_types{where} ORDER BY name")]
 
     def insert_type(self, p: PieceType) -> int:
-        with self._conn.cursor() as cur:
-            cur.execute("INSERT INTO piece_types (name, labour_price, active) VALUES (%s,%s,%s)",
-                        (p.name, p.labour_price, p.active))
-            return cur.lastrowid
+        return self._insert("piece_types", name=p.name, labour_price=p.labour_price, active=p.active)
 
     def update_type(self, p: PieceType) -> None:
-        with self._conn.cursor() as cur:
-            cur.execute("UPDATE piece_types SET name=%s, labour_price=%s, active=%s WHERE id=%s",
-                        (p.name, p.labour_price, p.active, p.id))
+        self._update("piece_types", p.id, name=p.name, labour_price=p.labour_price, active=p.active)

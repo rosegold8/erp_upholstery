@@ -43,6 +43,14 @@ def fmt_money(d: Decimal) -> str:
     return f"{d:,.2f}".replace(",", "X").replace(".", ",").replace("X", ".") + " €"
 
 
+money = fmt_money
+
+
+def qty(d: Decimal) -> str:
+    """Cantidad sin separador de miles ni ceros de relleno: 2,5"""
+    return (f"{d:.3f}".rstrip("0").rstrip(".") or "0").replace(".", ",")
+
+
 def fmt_qty(d: Decimal) -> str:
     return (f"{d:,.3f}".rstrip("0").rstrip(".") or "0").replace(",", "X").replace(".", ",") \
         .replace("X", ".")

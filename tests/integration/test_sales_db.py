@@ -191,3 +191,31 @@ def test_adelanto_parcial_y_datos_fijos_persistidos(env):
     doc, header = env.svc.for_pdf(ADMIN, final.id)
     assert (doc.recipient.address, header["company_tax_id"]) == ("Calle Luna 3", "87654321X")
     assert BillingService(env.f).verify(ADMIN) == (3, [])
+
+
+def test_no_se_rectifica_un_adelanto_mientras_se_emite_la_factura_final(env):
+    """Emitir la final bloquea el pedido; rectificar su adelanto debe esperar al mismo bloqueo."""
+    order = env.svc.save_draft(ADMIN, SalesDocument("pedido", env.cust, [DocLine("Sofá", D("1"), D("100"))]))
+    env.svc.issue(ADMIN, order)
+    advance = env.svc.issue_advance(ADMIN, order, D("60"))
+    done = threading.Event()
+
+    def rectify():
+        env.svc.rectify(ADMIN, advance.id, "a la vez")
+        done.set()
+
+    with env.f() as uow:
+        uow.sales.get(order, for_update=True)
+        worker = threading.Thread(target=rectify)
+        worker.start()
+        assert not done.wait(0.5)
+    worker.join(timeout=15)
+    assert done.is_set()
+
+
+def test_la_espera_de_un_bloqueo_se_explica_y_no_guarda_nada(env):
+    with env.f() as holder:
+        holder.products.get(env.tela, for_update=True)
+        with pytest.raises(ConflictError, match="inténtelo de nuevo"), env.f() as uow, uow.conn.cursor() as cur:
+            cur.execute("SET SESSION innodb_lock_wait_timeout=1")
+            uow.products.get(env.tela, for_update=True)

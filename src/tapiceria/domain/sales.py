@@ -9,7 +9,7 @@ from ..core.errors import ConflictError, ValidationError
 from .company import Company
 from .estimates import Estimate
 from .product import MAX_PRICE, VAT_RATES
-from .tax import HUNDRED, compute_totals, line_amounts, round2
+from .tax import HUNDRED, compute_totals, line_amounts, percent
 
 DOC_TYPES = ("presupuesto", "pedido", "factura", "rectificativa")
 SERIES = {"presupuesto": "PR", "pedido": "PD", "factura": "F", "rectificativa": "R"}
@@ -197,7 +197,7 @@ def advance_lines(order: SalesDocument, pct: Decimal) -> list[DocLine]:
     """Una línea por tipo de IVA con ese porcentaje de la base y de la cuota del pedido."""
     out = []
     for rate, (base, vat) in compute_totals(order.lines).breakdown.items():
-        part, tax = round2(base * pct / HUNDRED), round2(vat * pct / HUNDRED)
+        part, tax = percent(base, pct), percent(vat, pct)
         if part > 0:
             text = f"Adelanto del {pct.normalize():f} % del pedido {order.full_number}".replace(".", ",")
             out.append(DocLine(text, unit_price=part, vat_rate=rate, line_subtotal=part, line_vat=tax))

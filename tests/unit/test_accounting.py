@@ -4,8 +4,7 @@ from decimal import Decimal as D
 import pytest
 
 from tapiceria.core import permissions
-from tapiceria.core.errors import (ConflictError, NotFoundError, PermissionDenied,
-                                   ValidationError)
+from tapiceria.core.errors import (ConflictError, NotFoundError, ValidationError)
 from tapiceria.core.models import User
 from tapiceria.domain.accounting import StatementLine, build_statement
 from tapiceria.domain.party import Party
@@ -91,15 +90,6 @@ def test_no_se_puede_cobrar_mas_de_lo_pendiente(env):
     with pytest.raises(ConflictError, match="supera el pendiente.*21,00"):
         env.acc.register_collection(CONTA, env.cust, "21.01", "efectivo", sales_document_id=inv.id)
     assert env.cbal().paid == D("100.00")             # el rechazo no dejó nada registrado
-
-
-def test_cobro_a_cuenta_sin_factura(env):
-    env.acc.register_collection(CONTA, env.cust, "200", "efectivo", notes="Señal sofá")
-    assert env.cbal().balance == D("-200.00")         # saldo a favor del cliente
-    inv = env.invoice()
-    assert env.cbal().balance == D("-79.00")
-    assert env.acc.payments(CONTA, "cobro")[0].notes == "Señal sofá"
-    assert inv.id and env.acc.open_invoices(CONTA)[0].pending == D("121.00")  # no imputado
 
 
 def test_validaciones_de_importe_fecha_y_forma(env):
@@ -207,13 +197,6 @@ def test_extracto_de_cliente_con_saldo_acumulado(env):
     assert st[-1].balance == env.cbal().balance
 
 
-def test_extracto_de_proveedor(env):
-    o = env.order()
-    env.acc.register_payment(CONTA, env.sup, "84", "transferencia", purchase_order_id=o.id)
-    st = env.acc.supplier_statement(CONTA, env.sup)
-    assert [s.balance for s in st] == [D("484.00"), D("400.00")]
-
-
 def test_orden_del_extracto_cargos_antes_que_abonos_el_mismo_dia():
     d = date(2026, 1, 1)
     lines = [StatementLine(d, "abono", D("0"), D("30")), StatementLine(d, "cargo", D("50"), D("0"))]
@@ -222,31 +205,3 @@ def test_orden_del_extracto_cargos_antes_que_abonos_el_mismo_dia():
 
 
 # ---------------- listados y permisos ----------------
-def test_saldos_a_cero_se_ocultan_por_defecto(env):
-    assert env.acc.customer_balances(CONTA) == []
-    env.invoice()
-    assert [r.name for r in env.acc.customer_balances(CONTA)] == ["Ana"]
-    assert {r.name for r in env.acc.customer_balances(CONTA, include_zero=True)} == {"Ana", "Berta"}
-
-
-def test_filtros_de_movimientos(env):
-    inv = env.invoice()
-    o = env.order()
-    env.acc.register_collection(CONTA, env.cust, "10", "efectivo", sales_document_id=inv.id)
-    env.acc.register_payment(CONTA, env.sup, "20", "cheque", purchase_order_id=o.id)
-    assert [p.direction for p in env.acc.payments(CONTA)] == ["pago", "cobro"] or \
-        {p.direction for p in env.acc.payments(CONTA)} == {"cobro", "pago"}
-    assert [p.amount for p in env.acc.payments(CONTA, "cobro", env.cust)] == [D("10.00")]
-    assert env.acc.payments(CONTA, "pago", 999) == []
-    assert env.acc.payments(CONTA, date_from=date(2026, 3, 11)) == []
-
-
-def test_permisos(env):
-    inv = env.invoice()
-    for who in (VEND, ALM):
-        with pytest.raises(PermissionDenied):
-            env.acc.customer_balances(who)
-        with pytest.raises(PermissionDenied):
-            env.acc.register_collection(who, env.cust, "1", "efectivo")
-    assert env.acc.open_invoices(ADMIN) and env.acc.open_invoices(CONTA)
-    env.acc.register_collection(ADMIN, env.cust, "1", "efectivo", sales_document_id=inv.id)

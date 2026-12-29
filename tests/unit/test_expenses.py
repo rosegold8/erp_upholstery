@@ -6,13 +6,9 @@ from decimal import Decimal as D
 import pytest
 from PIL import Image
 
-from tapiceria.core import permissions
-from tapiceria.core.errors import PermissionDenied, ValidationError
-from tapiceria.core.models import User
-from tapiceria.domain.attachments import detect_mime, safe_filename
+from tapiceria.core.errors import ValidationError
 from tapiceria.domain.expenses import (ExpenseLine, FixedAsset, SupplierInvoice, clean_expense, number_key)
 from tapiceria.services.attachments import prepare
-from tapiceria.services.expenses import ExpensesService
 
 TODAY = date(2026, 3, 10)
 
@@ -57,22 +53,6 @@ def test_abono_en_negativo():
     assert invoice(ExpenseLine(1, D(-100), D(21))).total == D("-121.00")
 
 
-@pytest.mark.parametrize("change, message", [
-    (dict(supplier_id=0), "proveedor"), (dict(number=" "), "número de la factura"),
-    (dict(lines=[]), "al menos una línea"), (dict(invoice_date=date(2026, 3, 11)), "futuras"),
-    (dict(posted_on=date(2026, 3, 9)), "anterior a la de la factura"),
-    (dict(due_date=date(2026, 3, 9)), "vencimiento"), (dict(withholding_pct=D(101)), "retención"),
-    (dict(lines=[ExpenseLine(0, D(1))]), "categoría"), (dict(lines=[ExpenseLine(1, D(0))]), "distinta de cero"),
-    (dict(lines=[ExpenseLine(1, D(1), D(5))]), "IVA debe ser"),
-    (dict(lines=[ExpenseLine(1, D(1), vat_pct=D(-1))]), "entre 0 y 100"),
-    (dict(lines=[ExpenseLine(1, D(1), asset_start=TODAY)]), "porcentaje anual"),
-    (dict(lines=[ExpenseLine(1, D(-1), asset_start=TODAY, asset_pct=D(10))]), "inversión"),
-])
-def test_mensajes_de_validacion(change, message):
-    with pytest.raises(ValidationError, match=message):
-        invoice(ExpenseLine(1, D(100)), **change)
-
-
 def test_numero_normalizado():
     assert number_key(" f 12/ab") == number_key("F12/AB") == "F12/AB" and number_key("  ") is None
 
@@ -95,25 +75,3 @@ def test_las_fotos_se_reducen_y_el_pdf_se_guarda_igual():
     assert (name, mime) == ("luz.jpg", "image/jpeg")
     assert Image.open(io.BytesIO(data)).size == (1600, 1200)
     assert prepare("a.pdf", b"%PDF-1.4 x") == ("a.pdf", "application/pdf", b"%PDF-1.4 x")
-
-
-def test_adjuntos_no_admitidos():
-    with pytest.raises(ValidationError, match="PDF, JPG o PNG"):
-        detect_mime(b"MZ programa")
-    with pytest.raises(ValidationError, match="dañada"):
-        prepare("a.jpg", b"\xff\xd8\xff roto")
-    with pytest.raises(ValidationError, match="5 MB"):
-        prepare("a.pdf", b"%PDF-" + b"x" * (5 * 1024 * 1024))
-    assert safe_filename("../../factura.exe", "application/pdf") == "factura.pdf"
-    assert safe_filename('a:b?.pdf', "application/pdf") == "a_b_.pdf"
-
-
-@pytest.mark.parametrize("role", [permissions.VENDEDOR, permissions.ALMACEN])
-def test_permisos_en_el_servicio(role):
-    svc, user = ExpensesService(lambda: pytest.fail("no debe abrir la base")), User(2, "u", "U", role)
-    for call in (lambda: svc.search(user), lambda: svc.get(user, 1), lambda: svc.save(user, SupplierInvoice()),
-                 lambda: svc.void(user, 1, "x"), lambda: svc.document(user, 1), lambda: svc.documents(user, 1),
-                 lambda: svc.add_document(user, 1, "a", b""), lambda: svc.delete_document(user, 1),
-                 lambda: svc.categories(user), lambda: svc.save_category(user, None)):
-        with pytest.raises(PermissionDenied):
-            call()

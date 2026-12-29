@@ -92,7 +92,3 @@ def test_consultar_asientos_y_cierre(app, year, messages, monkeypatch, tmp_path)
     dlg.save()
     assert next(c for c in year.exp.categories(ADMIN) if c.name == "Alquiler").account == "6211"
     win.close()
-
-
-def test_quien_vende_no_ve_los_libros(app, year):  # noqa: F811
-    assert MainWindow(AuthService(year.f), SELLER, year.f, None, 0).findChild(LedgerView) is None

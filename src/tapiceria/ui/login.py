@@ -1,13 +1,13 @@
 """Diálogos de inicio de sesión y cambio de contraseña."""
 from __future__ import annotations
 
-from PySide6.QtWidgets import (QDialog, QDialogButtonBox, QFormLayout, QLabel, QLineEdit,
-                               QMessageBox, QVBoxLayout)
+from PySide6.QtWidgets import QDialog, QDialogButtonBox, QFormLayout, QLabel, QLineEdit, QMessageBox, QVBoxLayout
 
 from ..core.branding import APP_NAME
 from ..core.errors import AppError
 from ..core.models import User
 from ..services.auth import AuthService
+from .widgets import guarded
 
 
 class LoginDialog(QDialog):
@@ -74,13 +74,10 @@ class ChangePasswordDialog(QDialog):
         layout.addLayout(form)
         layout.addWidget(buttons)
 
+    @guarded("Cambiar contraseña")
     def _save(self) -> None:
         if self.new.text() != self.again.text():
             QMessageBox.warning(self, "Cambiar contraseña", "Las contraseñas nuevas no coinciden.")
             return
-        try:
-            self._auth.change_own_password(self._user.id, self.old.text(), self.new.text())
-        except AppError as exc:
-            QMessageBox.warning(self, "Cambiar contraseña", str(exc))
-            return
+        self._auth.change_own_password(self._user.id, self.old.text(), self.new.text())
         self.accept()
