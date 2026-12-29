@@ -17,7 +17,7 @@ from ..domain.bank import PENDING, STATUS_LABELS, BankAccount, BankTransaction, 
 from ..domain.reports import Report, money
 from ..services.treasury import TreasuryService
 from . import theme
-from .widgets import button, export_report, fill, layout_columns, note, primary, row_of, show_report, table
+from .widgets import EmptyTable, button, export_report, fill, layout_columns, note, primary, row_of, show_report, table
 
 TITLE = "Tesorería"
 
@@ -95,6 +95,8 @@ class TreasuryView(QWidget):
         self.pending_only.setChecked(True)
         self.table = table(("Fecha", "Concepto", "Importe", "Saldo", "Estado"))
         layout_columns(self.table, 1, (2, 3))
+        self.no_account = EmptyTable(self.table, "Para comparar con el banco, cree primero su cuenta.",
+                                     *(("Crear cuenta", lambda: self.tabs.setCurrentIndex(3)) if self._can_edit else ()))
         self.options = table(("", "Puede ser", "Importe"))
         layout_columns(self.options, 1, (2,))
         self.options.setSelectionMode(QAbstractItemView.SelectionMode.MultiSelection)
@@ -137,6 +139,7 @@ class TreasuryView(QWidget):
         self.account.setCurrentIndex(max(self.account.findData(old), 0))
         self.account.blockSignals(False)
         fill(self.acc_table, [(a.name, a.last4, "Sí" if a.active else "No") for a in self._accounts], resize=False)
+        self.acc_empty.explain()
 
     def _load_transactions(self) -> None:
         current, position = self._selected(), self.table.currentRow()
@@ -146,8 +149,10 @@ class TreasuryView(QWidget):
         fill(self.table, [(f"{t.booked_on:%d/%m/%Y}", t.concept, money(t.amount),
                            "" if t.balance is None else money(t.balance), STATUS_LABELS[t.status]) for t in self._rows],
              colors=[None if t.status == PENDING else theme.color("muted") for t in self._rows], resize=False)
-        self.table.resizeColumnsToContents()
-        self.table.setColumnWidth(1, 420)
+        self.no_account.explain(text="" if not self._accounts else
+                                "No queda nada por conciliar. Descargue del banco el extracto (Norma 43, Excel o CSV) e "
+                                "impórtelo." if self.pending_only.isChecked() else
+                                "No hay movimientos. Descargue del banco el extracto (Norma 43, Excel o CSV) e impórtelo.")
         self.table.clearSelection()
         if self._rows:
             # el mismo movimiento o, si ya no está en la lista, el que ocupa su lugar
@@ -179,7 +184,7 @@ class TreasuryView(QWidget):
         if not self._accounts:
             self.info.setText("Empiece por crear su cuenta en la pestaña «Cuentas bancarias».")
         elif t is None:
-            self.info.setText("No hay movimientos. Descargue el extracto del banco (Norma 43, Excel o CSV) e impórtelo.")
+            self.info.setText("Aquí saldrá a qué puede corresponder el movimiento que elija.")
         elif not pending:
             self.info.setText(f"{STATUS_LABELS[t.status]}: {detail}")
         elif self._candidates:
@@ -288,6 +293,8 @@ class TreasuryView(QWidget):
     # ---------- cuentas ----------
     def _accounts_tab(self) -> QWidget:
         self.acc_table = table(("Cuenta", "Acaba en", "En uso"))
+        self.acc_empty = EmptyTable(self.acc_table, "Todavía no hay cuentas. Escriba el nombre de la suya aquí debajo y "
+                                    "pulse «Guardar cuenta».")
         self.acc_table.currentCellChanged.connect(self._select_account)
         self.acc_name, self.acc_last4, self.acc_active = QLineEdit(), QLineEdit(), QCheckBox("En uso")
         self.acc_last4.setMaxLength(4)

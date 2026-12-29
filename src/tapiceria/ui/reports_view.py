@@ -11,7 +11,7 @@ from ..core.errors import AppError
 from ..core.models import User
 from ..domain.reports import Report
 from ..services.reports import ReportsService
-from .widgets import export_report, primary, show_report
+from .widgets import EmptyTable, export_report, primary, show_report
 
 REPORTS = (
     ("sales", "Ventas por periodo"),
@@ -147,6 +147,8 @@ class ReportsView(QWidget):
                 lbl.setVisible(show)
         self._report = None
         self.table.setRowCount(0)
+        if (empty := self.table.findChild(EmptyTable)):
+            empty.hide()                      # todavía no se ha generado
         self.table.setColumnCount(0)
         self.title.setText("")
         self.subtitle.setText("Elija los parámetros y pulse «Generar».")

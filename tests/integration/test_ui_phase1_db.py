@@ -57,7 +57,7 @@ def test_actualizar_desde_la_aplicacion_y_usar_las_pantallas(app, old, messages,
     assert messages[-1] == ("information", "Datos guardados.")
     assert company.inputs["tax_id"].text() == "12345678Z"
 
-    assert "DESACTIVADO" in backups.info.text()
+    assert [n for n, w in backups.notices.items() if not w.isHidden()] == ["sin_copia", "sin_automatica", "sin_cifrar"]
     answers = iter(["mal", None])
 
     def fake_exec(dlg):
@@ -66,9 +66,10 @@ def test_actualizar_desde_la_aplicacion_y_usar_las_pantallas(app, old, messages,
     monkeypatch.setattr(RecoveryKeyDialog, "exec", fake_exec)
     backups.encryption()
     assert [m[0] for m in messages[-2:]] == ["warning", "information"]
-    assert "Cifrado: activado" in backups.info.text()
+    assert "Cifrado: activado" in backups.info.text() and backups.notices["sin_cifrar"].isHidden()
     made = old.backups.create_backup(ADMIN)
     backups.refresh()
+    assert [n for n, w in backups.notices.items() if not w.isHidden()] == ["sin_automatica"]
     # por nombre: dos copias del mismo segundo no tienen un orden fijo
     shown = {backups.table.item(r, 4).text(): backups.table.item(r, 3).text()
              for r in range(backups.table.rowCount())}

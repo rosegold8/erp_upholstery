@@ -22,7 +22,7 @@ from ..domain.tax import compute_totals, percent
 from ..services.expenses import ExpensesService
 from ..services.parties import PartiesService
 from . import theme
-from .widgets import (VatCombo, attempt, date_edit, dec, dialog_buttons, fill, guarded, layout_columns, primary, save_loop,
+from .widgets import (EmptyTable, VatCombo, attempt, date_edit, dec, dialog_buttons, fill, guarded, layout_columns, primary, save_loop,
                       spin, table)
 
 TITLE = "Gastos"
@@ -464,6 +464,8 @@ class ExpensesView(QWidget):
         lay.addLayout(top)
         lay.addLayout(row)
         lay.addWidget(self.table)
+        self.empty = EmptyTable(self.table, "Aquí saldrán las facturas de sus proveedores y los demás gastos.",
+                                *(("Nuevo gasto", self.new) if permissions.can(actor.role, "gastos.editar") else ()))
         QShortcut(QKeySequence("Ctrl+F"), self, activated=self.search.setFocus)
         QShortcut(QKeySequence("F5"), self, activated=self.refresh)
         self.refresh()
@@ -488,6 +490,7 @@ class ExpensesView(QWidget):
              f"{i.due_date:%d/%m/%Y}" if i.due_date else "", i.attachments or "",
              "Anulado" if i.voided else "Pagado" if i.pending <= 0 else "Pendiente") for i in self._rows],
              colors=[theme.color("muted") if i.voided else None for i in self._rows])
+        self.empty.explain(bool(self.search.text() or self.category.currentData()))
 
     def _selected(self) -> SupplierInvoice | None:
         r = self.table.currentRow()

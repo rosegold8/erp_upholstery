@@ -16,7 +16,7 @@ from ..domain.product import UNITS, Product
 from ..domain.reports import money, qty
 from ..services.catalog import CatalogService
 from . import theme
-from .widgets import (VatCombo, attempt, cm, dec, follow_state, guarded, layout_columns, primary, save_loop, spin)
+from .widgets import (EmptyTable, VatCombo, attempt, cm, dec, follow_state, guarded, layout_columns, primary, save_loop, spin)
 
 
 def optional_cm(value) -> QDoubleSpinBox:
@@ -219,6 +219,9 @@ class ProductsView(QWidget):
             row.addStretch()
             layout.addLayout(row)
         layout.addWidget(self.table)
+        self.empty = EmptyTable(self.table, "Aquí saldrán sus telas, materiales y servicios. Cree el primero para "
+                                "venderlo, comprarlo o llevar sus existencias.",
+                                *(("Nuevo producto", self.new) if can_edit else ()))
         QShortcut(QKeySequence("Ctrl+F"), self, activated=self.search.setFocus)
         QShortcut(QKeySequence("F5"), self, activated=self.refresh)
         self.refresh()
@@ -254,6 +257,9 @@ class ProductsView(QWidget):
                 if p.is_low_stock:
                     theme.mark(item, "alert")
                 self.table.setItem(i, j, item)
+        self.empty.explain(bool(self.search.text() or self.category.currentData()),
+                           "Ningún producto tiene el stock bajo." if self.low_only.isChecked()
+                           and not self.search.text() and not self.category.currentData() else "")
 
     def _selected(self) -> Product | None:
         r = self.table.currentRow()

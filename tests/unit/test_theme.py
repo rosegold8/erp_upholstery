@@ -165,3 +165,17 @@ def test_la_franja_ofrece_el_paso_y_las_etiquetas_se_ven(app):
     r = table.visualItemRect(table.item(0, 1))
     seen = table.viewport().grab().toImage().pixelColor(r.left() + 9, r.center().y()).name()
     assert seen == theme.TOKENS["alert"]
+
+
+def test_una_lista_vacia_dice_que_hacer(app):
+    from PySide6.QtWidgets import QTableWidget
+    from tapiceria.ui.widgets import EmptyTable
+    done, table = [], QTableWidget(0, 1)
+    empty = EmptyTable(table, "Cree el primero.", "Nuevo", lambda: done.append(1))
+    empty.button.click()
+    assert done == [1] and not empty.isHidden() and empty.label.text() == "Cree el primero."
+    empty.explain(filtered=True)                        # buscar sin resultados no es estar vacía
+    assert "Nada coincide" in empty.label.text() and empty.button.isHidden()
+    table.setRowCount(1)
+    empty.explain()
+    assert empty.isHidden()

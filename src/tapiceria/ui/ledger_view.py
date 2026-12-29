@@ -15,7 +15,7 @@ from ..domain.books import BOOKS
 from ..domain.ledger import Account, JournalEntry, JournalLine
 from ..domain.reports import Report, money
 from ..services.ledger import LedgerService
-from .widgets import button, date_edit, export_report, fill, note, primary, row_of, show_report, table
+from .widgets import EmptyTable, button, date_edit, export_report, fill, note, primary, row_of, show_report, table
 
 TITLE = "Libros contables"
 VIEWS = {"trial": "Balance de sumas y saldos", "result": "Resultado: ingresos y gastos", "journal": "Libro diario",
@@ -205,6 +205,8 @@ class LedgerView(QWidget):
         lay.addLayout(row_of(button("Nuevo asiento…", self.new_entry, self._can_edit),
                            button("Borrar asiento", self.delete_entry, self._can_edit)))
         lay.addWidget(self.manual_table, 1)
+        self.manual_empty = EmptyTable(self.manual_table, "Todavía no hay asientos manuales. Quizá no necesite ninguno.",
+                                       *(("Nuevo asiento…", self.new_entry) if self._can_edit else ()))
         return page
 
     def _load_manual(self) -> None:
@@ -214,6 +216,7 @@ class LedgerView(QWidget):
              ", ".join(f"{ln.account} al {'debe' if ln.debit else 'haber'}" for ln in e.lines),
              "Periodo cerrado" if e.period_id else "") for e in self._manual], resize=False)
         self.manual_table.resizeColumnsToContents()
+        self.manual_empty.explain()
 
     def new_entry(self) -> None:
         dlg = EntryDialog(self._accounts, self)

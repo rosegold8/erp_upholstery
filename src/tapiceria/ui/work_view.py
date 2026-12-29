@@ -19,7 +19,7 @@ from ..domain.work import ORDER, STAGES, STATUS_LABELS, WorkOrder, hours
 from ..services.work_orders import WorkDetail, WorkOrdersService
 from .rolls_view import CutDialog, run_confirming
 from . import theme
-from .widgets import attempt, button, buttons, date_edit, dec, fill, guarded, note, row_of, save_loop, spin, table
+from .widgets import EmptyState, EmptyTable, attempt, button, buttons, date_edit, dec, fill, guarded, note, row_of, save_loop, spin, table
 
 TITLE = "Órdenes de trabajo"
 
@@ -379,6 +379,10 @@ class WorkView(QWidget):
         self.pages = QStackedWidget()
         self.pages.addWidget(scroll)
         self.pages.addWidget(self.table)
+        self.empty_board = EmptyState("No hay trabajos en el taller. Cada orden se crea sola al emitir un pedido en "
+                                      "«Ventas y facturación».")
+        self.pages.addWidget(self.empty_board)
+        self.empty_table = EmptyTable(self.table, "Aquí saldrán las órdenes entregadas.")
         self.help = note("Cada trabajo de un pedido emitido tiene su orden. Pulse dos veces una para abrirla. En naranja, las "
                          "que superan su fecha prometida.")
         lay = QVBoxLayout(self)
@@ -404,13 +408,20 @@ class WorkView(QWidget):
         self.pages.setCurrentIndex(0 if status == "abierta" else 1)
         mine = self._svc.running(self._actor)
         if status == "abierta":
-            self._show_board(self._svc.board(self._actor, self.search.text(), self.late.isChecked()))
+            board = self._svc.board(self._actor, self.search.text(), self.late.isChecked())
+            self._show_board(board)
+            if not any(board.values()):
+                late = self.late.isChecked() and not self.search.text()
+                self.empty_board.explain(bool(self.search.text()), "Ningún trabajo va con retraso." if late else "")
+                self.pages.setCurrentIndex(2)
         else:
             self._closed = self._svc.search(self._actor, self.search.text(), status)
             fill(self.table, [(w.code, w.customer_name, w.description, w.order_number,
                                f"{w.promised_on:%d/%m/%Y}" if w.promised_on else "",
                                f"{w.delivered_on:%d/%m/%Y}" if w.delivered_on else "", hours(w.minutes))
                               for w in self._closed])
+            self.empty_table.explain(bool(self.search.text()), "" if self.search.text() or status == "entregada"
+                                     else "No hay órdenes anuladas.")
         self.timer.setVisible(mine is not None)
         self.stop_b.setVisible(mine is not None)
         if mine:

@@ -10,7 +10,7 @@ from ..core import permissions
 from ..core.models import User
 from ..domain.party import Party
 from ..services.parties import PartiesService
-from .widgets import attempt, follow_state, guarded, layout_columns, primary, save_loop
+from .widgets import EmptyTable, attempt, follow_state, guarded, layout_columns, primary, save_loop
 
 
 class PartyDialog(QDialog):
@@ -116,6 +116,10 @@ class PartiesView(QWidget):
             row.addStretch()
             layout.addLayout(row)
         layout.addWidget(self.table)
+        why = ("poder hacerle presupuestos y facturas" if singular == "cliente"
+               else "poder hacerle pedidos y anotar sus facturas")
+        self.empty = EmptyTable(self.table, f"Aquí saldrán sus {plural}. Cree el primero para {why}.",
+                                *((f"Nuevo {singular}", self.new) if can_edit else ()))
         QShortcut(QKeySequence("Ctrl+F"), self, activated=self.search.setFocus)
         QShortcut(QKeySequence("F5"), self, activated=self.refresh)
         self.refresh()
@@ -130,6 +134,7 @@ class PartiesView(QWidget):
                       p.city or "", "Activo" if p.active else "Baja")
             for j, val in enumerate(values):
                 self.table.setItem(i, j, QTableWidgetItem(val))
+        self.empty.explain(bool(self.search.text()))
 
     def _selected(self) -> Party | None:
         r = self.table.currentRow()
