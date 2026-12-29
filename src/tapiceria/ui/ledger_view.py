@@ -17,7 +17,7 @@ from ..domain.reports import Report
 from ..reports.document_pdf import money
 from ..services.ledger import LedgerService
 from .accounting_view import fill, make_table
-from .widgets import button, date_edit, export_report, note, row_of, show_report
+from .widgets import button, date_edit, export_report, note, primary, row_of, show_report
 
 TITLE = "Libros contables"
 VIEWS = {"trial": "Balance de sumas y saldos", "result": "Resultado: ingresos y gastos", "journal": "Libro diario",
@@ -149,7 +149,7 @@ class LedgerView(QWidget):
         lay = QVBoxLayout(page)
         lay.addLayout(row_of(QLabel("Ver:"), self.what, QLabel("Desde:"), self.date_from, QLabel("Hasta:"),
                            self.date_to))
-        lay.addLayout(row_of(self.account, button("Actualizar", self.refresh),
+        lay.addLayout(row_of(self.account, primary(button("Actualizar", self.refresh)),
                            button("Exportar PDF", lambda: self.export("pdf")),
                            button("Exportar Excel", lambda: self.export("xlsx"))))
         for w in (self.title, self.subtitle):

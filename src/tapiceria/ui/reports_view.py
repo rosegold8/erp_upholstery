@@ -11,7 +11,7 @@ from ..core.errors import AppError
 from ..core.models import User
 from ..domain.reports import Report
 from ..services.reports import ReportsService
-from .widgets import export_report, show_report
+from .widgets import export_report, primary, show_report
 
 REPORTS = (
     ("sales", "Ventas por periodo"),
@@ -84,7 +84,7 @@ class ReportsView(QWidget):
         params = QGroupBox("Parámetros")
         params.setLayout(self.form)
 
-        self.generate_btn = QPushButton("Generar (F9)")
+        self.generate_btn = primary(QPushButton("Generar (F9)"))
         self.generate_btn.clicked.connect(self.generate)
         self.pdf_btn = QPushButton("Exportar PDF (Ctrl+P)")
         self.pdf_btn.clicked.connect(lambda: self.export("pdf"))

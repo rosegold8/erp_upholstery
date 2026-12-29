@@ -79,7 +79,7 @@ def test_adelanto_factura_final_pdf_y_rectificativa(app, env, messages, monkeypa
         for d in view._docs:
             if d.doc_type in ("factura", "rectificativa"):
                 build_document_pdf(*env.svc.for_pdf(ADMIN, d.id), f"{os.environ['CAPTURAS']}/{d.full_number}.pdf")
-        win.menu.setCurrentRow(4)
+        win.open_section("Ventas y facturación")
         win.show()
         shot(win, "ventas")
     win.deleteLater()

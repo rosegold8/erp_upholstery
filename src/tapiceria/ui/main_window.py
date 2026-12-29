@@ -1,7 +1,7 @@
 """Ventana principal: menú lateral filtrado por rol y área de trabajo."""
 from __future__ import annotations
 
-from PySide6.QtCore import Qt
+from PySide6.QtCore import QSize, Qt
 from PySide6.QtGui import QAction, QKeySequence
 from PySide6.QtWidgets import (QLabel, QListWidget, QListWidgetItem, QMainWindow, QSplitter,
                                QStackedWidget, QWidget, QVBoxLayout)
@@ -27,6 +27,7 @@ from ..services.sales import SalesService
 from ..services.parties import PartiesService
 from ..services.treasury import TreasuryService
 from ..services.work_orders import WorkOrdersService
+from . import theme
 from .accounting_view import AccountingView
 from .backup_view import BackupScheduler, BackupsView
 from .company_view import CompanyView
@@ -53,19 +54,29 @@ def _placeholder(text: str) -> QWidget:
     return w
 
 
+def _column(*widgets: QWidget) -> QWidget:
+    w = QWidget()
+    lay = QVBoxLayout(w)
+    lay.setContentsMargins(0, 0, 0, 0)
+    lay.setSpacing(0)
+    for x in widgets:
+        lay.addWidget(x)
+    return w
+
+
 class MainWindow(QMainWindow):
-    # (título, permiso necesario)
+    # (título, permiso necesario), en el orden del menú
     SECTIONS = (
         ("Clientes", "clientes.ver"),
         ("Muebles", "trabajos.ver"),
+        ("Ventas y facturación", "ventas.ver"),
         ("Órdenes de trabajo", "trabajos.ver"),
-        ("Proveedores", "proveedores.ver"),
         ("Productos", "productos.ver"),
         ("Inventario", "stock.ver"),
-        ("Ventas y facturación", "ventas.ver"),
+        ("Proveedores", "proveedores.ver"),
         ("Compras", "compras.ver"),
         ("Gastos", "gastos.ver"),
-        ("Contabilidad", "contabilidad.ver"),
+        ("Cobros y pagos", "contabilidad.ver"),
         ("Tesorería", "contabilidad.ver"),
         ("Libros contables", "contabilidad.ver"),
         ("Informes", "informes.ver"),
@@ -73,6 +84,9 @@ class MainWindow(QMainWindow):
         ("Usuarios", "usuarios.gestionar"),
         ("Copias de seguridad", "copias.gestionar"),
     )
+    # primera sección de cada grupo del menú
+    GROUPS = {"Clientes": "Encargos", "Productos": "Almacén y compras", "Gastos": "Dinero",
+              "Datos de la empresa": "Ajustes"}
 
     def __init__(self, auth: AuthService, user: User, uow_factory=None,
                  backup_service: BackupService | None = None, backup_hours: int = 0):
@@ -84,13 +98,22 @@ class MainWindow(QMainWindow):
         self.setWindowTitle(f"{APP_NAME} {__version__}")
         self.resize(1100, 700)
         self.menu = QListWidget()
-        self.menu.setMinimumWidth(170)
-        self.menu.setMaximumWidth(220)
+        self.menu.setObjectName("navigation")
         self.stack = QStackedWidget()
+        group = shown = None
         for title, perm in self.SECTIONS:
+            group = self.GROUPS.get(title, group)
             if not permissions.can(user.role, perm):
                 continue
+            if group != shown:
+                head = QListWidgetItem(group)
+                head.setFlags(Qt.ItemFlag.NoItemFlags)
+                head.setSizeHint(QSize(0, 31))
+                self.menu.addItem(head)
+                shown = group
             item = QListWidgetItem(title)
+            item.setData(Qt.ItemDataRole.UserRole, self.stack.count())
+            item.setSizeHint(QSize(0, 28))
             self.menu.addItem(item)
             if title == "Usuarios":
                 self.stack.addWidget(UsersView(auth, user))
@@ -119,7 +142,7 @@ class MainWindow(QMainWindow):
             elif title == "Gastos" and uow_factory:
                 self.stack.addWidget(ExpensesView(ExpensesService(uow_factory),
                                                   PartiesService(uow_factory, "supplier"), user))
-            elif title == "Contabilidad" and uow_factory:
+            elif title == "Cobros y pagos" and uow_factory:
                 self.stack.addWidget(AccountingView(AccountingService(uow_factory), user))
             elif title == "Tesorería" and uow_factory:
                 self.stack.addWidget(TreasuryView(TreasuryService(uow_factory), user))
@@ -137,13 +160,24 @@ class MainWindow(QMainWindow):
                 self.stack.addWidget(InventoryView(InventoryService(uow_factory), user))
             else:
                 self.stack.addWidget(_placeholder(title))
-        self.menu.currentRowChanged.connect(self.stack.setCurrentIndex)
-        self.menu.setCurrentRow(0)
+        self.title = QLabel()
+        self.title.setFont(theme.title_font())
+        self.title.setContentsMargins(11, 12, 11, 0)
+        self.menu.currentItemChanged.connect(self._show_section)
+        self.menu.setCurrentRow(1)                       # la fila 0 es el nombre del primer grupo
+        brand = QLabel(APP_NAME)
+        brand.setFont(theme.title_font())
+        brand.setStyleSheet("font-size: 13pt;")
+        brand.setContentsMargins(22, 16, 10, 8)
+        side = _column(brand, self.menu)
+        side.setObjectName("sidebar")
+        side.setMinimumWidth(190)
+        side.setMaximumWidth(240)
         split = QSplitter()
-        split.addWidget(self.menu)
-        split.addWidget(self.stack)
+        split.addWidget(side)
+        split.addWidget(_column(self.title, self.stack))
         split.setStretchFactor(1, 1)
-        split.setSizes([190, 910])
+        split.setSizes([210, 890])
         self.setCentralWidget(split)
         self.statusBar().showMessage(
             f"Usuario: {user.full_name} — Rol: {permissions.ROLE_LABELS[user.role]}")
@@ -155,6 +189,16 @@ class MainWindow(QMainWindow):
         m.addAction(act_pwd)
         m.addSeparator()
         m.addAction(act_quit)
+
+    def _show_section(self, item: QListWidgetItem | None) -> None:
+        index = item.data(Qt.ItemDataRole.UserRole) if item else None
+        if index is not None:
+            self.stack.setCurrentIndex(index)
+            self.title.setText(item.text())
+
+    def open_section(self, title: str) -> None:
+        """Abre una sección por su nombre."""
+        self.menu.setCurrentItem(self.menu.findItems(title, Qt.MatchFlag.MatchExactly)[0])
 
     def _on_restored(self) -> None:
         """Tras restaurar, los datos de sesión pueden no existir: cerrar y volver a entrar."""

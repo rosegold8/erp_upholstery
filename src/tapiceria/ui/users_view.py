@@ -11,6 +11,7 @@ from ..core import permissions
 from ..core.errors import AppError
 from ..core.models import User
 from ..services.auth import AuthService
+from .widgets import follow_state, layout_columns, primary
 
 
 class UserDialog(QDialog):
@@ -55,7 +56,7 @@ class UsersView(QWidget):
         self.table.setHorizontalHeaderLabels(self.COLUMNS)
         self.table.setSelectionBehavior(QAbstractItemView.SelectionBehavior.SelectRows)
         self.table.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
-        self.table.horizontalHeader().setStretchLastSection(True)
+        layout_columns(self.table, 1)
         self.table.doubleClicked.connect(self.edit_user)
 
         def btn(text, slot, shortcut=None):
@@ -66,9 +67,11 @@ class UsersView(QWidget):
             return b
 
         row = QHBoxLayout()
-        row.addWidget(btn("Nuevo (Ctrl+N)", self.new_user, "Ctrl+N"))
+        row.addWidget(primary(btn("Nuevo (Ctrl+N)", self.new_user, "Ctrl+N")))
         row.addWidget(btn("Editar (Ctrl+E)", self.edit_user, "Ctrl+E"))
-        row.addWidget(btn("Activar/Desactivar (Supr)", self.toggle_active, "Del"))
+        toggle = btn("Dar de baja (Supr)", self.toggle_active, "Del")
+        follow_state(self.table, toggle, lambda: self._users[self.table.currentRow()].active, "Supr")
+        row.addWidget(toggle)
         row.addWidget(btn("Restablecer contraseña", self.reset_password))
         row.addStretch()
         layout = QVBoxLayout(self)

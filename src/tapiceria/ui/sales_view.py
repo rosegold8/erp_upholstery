@@ -5,7 +5,7 @@ from dataclasses import replace
 from decimal import Decimal
 
 from PySide6.QtCore import QDate
-from PySide6.QtGui import QAction, QColor, QKeySequence, QShortcut
+from PySide6.QtGui import QAction, QKeySequence, QShortcut
 from PySide6.QtWidgets import (QAbstractItemView, QCheckBox, QComboBox, QDateEdit, QDialog, QDialogButtonBox,
                                QDoubleSpinBox, QFileDialog, QFormLayout, QHBoxLayout, QInputDialog, QLabel,
                                QLineEdit, QMenu, QMessageBox, QPlainTextEdit, QPushButton,
@@ -27,7 +27,8 @@ from ..services.parties import PartiesService
 from ..services.sales import SalesService
 from .furniture_view import create_furniture
 from .estimate_dialog import EstimateDialog, PieceTypesDialog
-from .widgets import VatCombo
+from . import theme
+from .widgets import VatCombo, layout_columns, more_button, primary
 
 
 class LineDialog(QDialog):
@@ -412,8 +413,6 @@ class RectifyDialog(QDialog):
 
 class SalesView(QWidget):
     COLUMNS = ("Número", "Tipo", "Fecha", "Cliente", "Base", "IVA", "Total", "Estado")
-    DRAFT = QColor("#666666")
-    VOID = QColor("#b00020")
     UNANSWERED = "sin_respuesta"
 
     def __init__(self, sales: SalesService, customers: PartiesService, catalog: CatalogService,
@@ -447,7 +446,7 @@ class SalesView(QWidget):
         self.table.setHorizontalHeaderLabels(self.COLUMNS)
         self.table.setSelectionBehavior(QAbstractItemView.SelectionBehavior.SelectRows)
         self.table.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
-        self.table.horizontalHeader().setStretchLastSection(True)
+        layout_columns(self.table, 3, (4, 5, 6))
         self.table.doubleClicked.connect(self.open)
 
         top = QHBoxLayout()
@@ -468,44 +467,22 @@ class SalesView(QWidget):
                 menu.addAction(act)
             new.setMenu(menu)
             new.clicked.connect(lambda: self.new("factura"))
-            row.addWidget(new)
+            row.addWidget(primary(new))
             QShortcut(QKeySequence("Ctrl+N"), self, activated=lambda: self.new("factura"))
             for text, slot, key in (
                 ("Abrir / editar (Ctrl+E)", self.open, "Ctrl+E"),
                 ("Emitir (Ctrl+Enter)", self.issue, "Ctrl+Return"),
-                ("Aceptar presupuesto", self.accept_quote, None),
-                ("Convertir → pedido/factura", self.convert, None),
-                ("Eliminar borrador (Supr)", self.delete_draft, "Del"),
-                ("Anular", self.cancel, None),
             ):
                 b = QPushButton(text)
                 b.clicked.connect(slot)
-                if key:
-                    QShortcut(QKeySequence(key), self, activated=slot)
+                QShortcut(QKeySequence(key), self, activated=slot)
                 row.addWidget(b)
-        row.addStretch()
-        lay.addLayout(row)
-        row = QHBoxLayout()
-        if can_edit:
-            b = QPushButton("Facturar adelanto…")
-            b.clicked.connect(self.advance)
-            row.addWidget(b)
-        if can_rect:
-            b = QPushButton("Rectificar factura…")
-            b.clicked.connect(self.rectify)
-            row.addWidget(b)
         pdf = QPushButton("PDF (Ctrl+P)")
         pdf.clicked.connect(self.export_pdf)
         QShortcut(QKeySequence("Ctrl+P"), self, activated=self.export_pdf)
         row.addWidget(pdf)
-        check = QPushButton("Comprobar registro de facturas")
-        check.clicked.connect(self.check_records)
-        row.addWidget(check)
-        if permissions.can(actor.role, "presupuestos.ver_margen"):
-            types = QPushButton("Tipos de pieza y mano de obra…")
-            types.clicked.connect(lambda: PieceTypesDialog(self._estimates, self._actor, self).exec())
-            row.addWidget(types)
         row.addStretch()
+        row.addWidget(self._more_button(can_edit, can_rect))
         lay.addLayout(row)
         self.info = QLabel()
         lay.addWidget(self.info)
@@ -513,6 +490,24 @@ class SalesView(QWidget):
         QShortcut(QKeySequence("Ctrl+F"), self, activated=self.search.setFocus)
         QShortcut(QKeySequence("F5"), self, activated=self.refresh)
         self.refresh()
+
+    def _more_button(self, can_edit: bool, can_rect: bool) -> QToolButton:
+        """Acciones menos frecuentes, agrupadas por el documento al que se aplican."""
+        groups = []
+        if can_edit:
+            groups += [[("Aceptar presupuesto", self.accept_quote), ("Convertir en pedido o factura", self.convert),
+                        ("Facturar adelanto…", self.advance)]]
+        if can_rect:
+            groups.append([("Rectificar factura…", self.rectify)])
+        if can_edit:
+            QShortcut(QKeySequence("Del"), self, activated=self.delete_draft)
+            groups.append([("Anular…", self.cancel), ("Eliminar borrador… (Supr)", self.delete_draft)])
+        tools = [("Comprobar registro de facturas", self.check_records)]
+        if permissions.can(self._actor.role, "presupuestos.ver_margen"):
+            tools.append(("Tipos de pieza y mano de obra…",
+                          lambda: PieceTypesDialog(self._estimates, self._actor, self).exec()))
+        groups.append(tools)
+        return more_button(groups)
 
     # ---------- utilidades ----------
     def refresh(self) -> None:
@@ -541,11 +536,10 @@ class SalesView(QWidget):
             for j, v in enumerate(vals):
                 item = QTableWidgetItem(v)
                 if d.status == "borrador":
-                    item.setForeground(self.DRAFT)
+                    item.setForeground(theme.color("muted"))
                 elif d.status == "anulado":
-                    item.setForeground(self.VOID)
+                    item.setForeground(theme.color("danger"))
                 self.table.setItem(i, j, item)
-        self.table.resizeColumnsToContents()
 
     def _selected(self) -> SalesDocument | None:
         r = self.table.currentRow()

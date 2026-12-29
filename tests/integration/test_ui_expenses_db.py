@@ -89,7 +89,7 @@ def test_registrar_pagar_y_consultar(app, env, messages, monkeypatch, tmp_path):
     acc.suppliers.register(from_item=True)
     assert env.exp.get(ADMIN, inv.id).pending == D("500.00")
     view.refresh()
-    win.menu.setCurrentRow([t for t, _ in win.SECTIONS].index("Gastos"))
+    win.open_section("Gastos")
     shot(win, "gastos")
     view.table.setCurrentCell(0, 0)
     monkeypatch.setattr(QInputDialog, "getText", lambda *a: ("Error", True))

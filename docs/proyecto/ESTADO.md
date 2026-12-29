@@ -1,7 +1,7 @@
 # Estado del proyecto
 
 Versión publicada: **1.0.0**. Fase actual: **4, operativa de tapicería**; de la 3 quedan los impuestos.
-La **1.1.0** (fase 1), la **1.2.0** (facturación), la **1.3.0** (gastos), la **1.4.0** (diseño de factura), la **1.5.0** (contabilidad), la **1.6.0** (tesorería), la **1.7.0** (presupuestos de tapicería), la **1.8.0** (rollos y reservas), la **1.9.0** (muebles), la **1.10.0** (órdenes de trabajo) y la **1.11.0** (rentabilidad) están programadas. El instalador se genera y se prueba en GitHub; falta usarlo en el taller y publicar.
+La **1.1.0** (fase 1), la **1.2.0** (facturación), la **1.3.0** (gastos), la **1.4.0** (diseño de factura), la **1.5.0** (contabilidad), la **1.6.0** (tesorería), la **1.7.0** (presupuestos de tapicería), la **1.8.0** (rollos y reservas), la **1.9.0** (muebles), la **1.10.0** (órdenes de trabajo) la **1.11.0** (rentabilidad) y la **1.13.0** (aspecto nuevo, etapa 1) están programadas. El instalador se genera y se prueba en GitHub; falta usarlo en el taller y publicar.
 Se actualiza en el mismo PR que cierra o empieza una tarea.
 
 ## Avisos
@@ -73,9 +73,23 @@ Una fase se cierra cuando pasan todas las pruebas, no quedan fallos graves y se 
 | 4 | Órdenes de trabajo, tiempos, consumos y tablero | OT-01 a OT-04 | Sí (`0011`) | Integrada |
 | 5 | Rentabilidad por encargo y por tipo de trabajo | INF-01 | No | Integrada |
 
+## Interfaz nueva, en orden
+Ninguna etapa cambia el esquema ni los cálculos. Cada una se revisa en Windows antes de empezar la siguiente.
+
+| N.º | Etapa | Requisitos | Estado |
+|---|---|---|---|
+| 1 | Base visual y textos: colores, letras, menú por grupos, tablas y nombres | INT-02 | Programada; falta verla en Windows |
+| 2 | Ventas y Compras: paso siguiente y acciones según el documento | | Por empezar |
+| 3 | Avisos de copias de seguridad y listas vacías | | Por empezar |
+| 4 | Pantalla de inicio | | Por empezar |
+| 5 | Formularios | INT-01 | Por empezar |
+| 6 | Buscador general (opcional) | | Sin decidir |
+
 ## Decisiones
 | Fecha | Decisión |
 |---|---|
+| 29/12/2026 | El programa se abre siempre en claro, en gris y mostaza; el modo oscuro se decide después de la etapa 5 de la interfaz |
+| 29/12/2026 | La sección «Contabilidad» pasa a llamarse «Cobros y pagos»; los asientos siguen en «Libros contables» |
 | 24/12/2026 | El instalador se genera en GitHub y no en el equipo del taller: así siempre sale del código integrado y se prueba antes |
 | 23/12/2026 | El margen de un trabajo es su precio sin IVA menos el material real. Las horas se enseñan aparte, como margen por hora, porque no hay empleados ni un coste por hora decidido |
 | 23/12/2026 | Las órdenes de trabajo se crean solas al emitir el pedido, una por trabajo; no se dan de alta a mano |

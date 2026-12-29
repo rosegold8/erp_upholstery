@@ -4,7 +4,6 @@ from __future__ import annotations
 from decimal import Decimal
 
 from PySide6.QtCore import Signal
-from PySide6.QtGui import QBrush, QColor
 from PySide6.QtWidgets import (QCheckBox, QComboBox, QDialog, QDoubleSpinBox, QFormLayout, QGroupBox, QLabel, QLineEdit, QMessageBox,
                                QVBoxLayout, QWidget)
 
@@ -14,6 +13,7 @@ from ..core.models import User
 from ..domain.product import Product
 from ..domain.rolls import KIND_LABELS, Cut, Lot, Reservation, cut_lot, metres
 from ..services.inventory import InventoryService
+from . import theme
 from .widgets import buttons, button, cm, dec, fill, note, row_of, spin, table
 
 
@@ -250,7 +250,6 @@ class RollsTab(QWidget):
 
 class ReservationsTab(QWidget):
     COLS = ("Pedido", "Material", "Reservado", "Existencias", "Reservado en total", "Falta comprar", "Sale")
-    MISSING = QBrush(QColor("#ffe0e0"))
 
     def __init__(self, svc: InventoryService, actor: User, parent=None):
         super().__init__(parent)
@@ -258,7 +257,7 @@ class ReservationsTab(QWidget):
         self.table = table(self.COLS)
         lay = QVBoxLayout(self)
         lay.addWidget(note("Material de los pedidos emitidos y sin facturar. Se libera al facturar o anular el pedido. En "
-                           "rojo, lo que no alcanza para todos los pedidos."))
+                           "naranja, lo que no alcanza para todos los pedidos."))
         lay.addWidget(self.table)
 
     def refresh(self) -> None:
@@ -273,4 +272,4 @@ class ReservationsTab(QWidget):
                           for r in rows])
         for i, r in enumerate(rows):
             for j in range(len(self.COLS) if r.missing else 0):
-                self.table.item(i, j).setBackground(self.MISSING)
+                theme.mark(self.table.item(i, j), "alert")

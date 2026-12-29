@@ -139,7 +139,7 @@ class ExpensesService:
             if (current is not None and saved.payable < current.payable
                     and current.paid <= current.payable and saved.paid > max(saved.payable, 0)):
                 raise ConflictError(f"Ya se han pagado {saved.paid} € de esta factura, más que el nuevo "
-                                    "importe. Anule antes el pago que sobra en Contabilidad.")
+                                    "importe. Anule antes el pago que sobra en «Cobros y pagos».")
             if paid_with and saved.pending > 0:
                 pay = clean_payment(Payment("pago", saved.pending, paid_with, clean.invoice_date,
                                             supplier_id=supplier.id, supplier_invoice_id=invoice_id,
@@ -165,7 +165,7 @@ class ExpensesService:
             uow.expenses.void(invoice_id, reason)
             uow.expenses.reassign_order_payments(inv.supplier_id, invoice_id)    # vuelven a su pedido
             if uow.expenses.get(invoice_id).paid:
-                raise ConflictError("La factura tiene pagos registrados. Anúlelos antes en Contabilidad.")
+                raise ConflictError("La factura tiene pagos registrados. Anúlelos antes en «Cobros y pagos».")
             uow.audit.log(actor.id, "gasto_anulado", "supplier_invoices", invoice_id, reason)
 
     # ---------- adjuntos ----------

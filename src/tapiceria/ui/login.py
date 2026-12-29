@@ -21,7 +21,7 @@ class LoginDialog(QDialog):
         self.password = QLineEdit()
         self.password.setEchoMode(QLineEdit.EchoMode.Password)
         self.error = QLabel()
-        self.error.setStyleSheet("color: #b00020;")
+        self.error.setProperty("role", "error")
         self.error.setWordWrap(True)
         form = QFormLayout()
         form.addRow("&Usuario:", self.username)

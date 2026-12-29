@@ -7,7 +7,7 @@ from decimal import Decimal
 from pathlib import Path
 
 from PySide6.QtCore import QDate, Qt, QUrl
-from PySide6.QtGui import QColor, QDesktopServices, QKeySequence, QShortcut
+from PySide6.QtGui import QDesktopServices, QKeySequence, QShortcut
 from PySide6.QtWidgets import (QAbstractItemView, QCheckBox, QComboBox, QDateEdit, QDialog, QDialogButtonBox,
                                QDoubleSpinBox, QFileDialog, QFormLayout, QHBoxLayout, QInputDialog, QLabel,
                                QLineEdit, QListWidget, QListWidgetItem, QMessageBox, QPushButton, QTableWidget,
@@ -22,7 +22,8 @@ from ..domain.tax import HUNDRED, compute_totals, round2
 from ..reports.document_pdf import money
 from ..services.expenses import ExpensesService
 from ..services.parties import PartiesService
-from .widgets import VatCombo
+from . import theme
+from .widgets import VatCombo, layout_columns, primary
 
 TITLE = "Gastos"
 
@@ -64,10 +65,10 @@ def _fill(table: QTableWidget, rows, numeric=(), grey=()) -> None:
             if j in numeric:
                 item.setTextAlignment(Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)
             if i in grey:
-                item.setForeground(QColor("#777777"))
+                item.setForeground(theme.color("muted"))
             table.setItem(i, j, item)
-    table.resizeColumnsToContents()
-    table.horizontalHeader().setStretchLastSection(True)
+    if table.horizontalHeader().stretchLastSection():
+        table.resizeColumnsToContents()
 
 
 def _buttons(dialog: QDialog, save: bool = True) -> QDialogButtonBox:
@@ -499,6 +500,7 @@ class ExpensesView(QWidget):
         self.show_void = QCheckBox("Mostrar anulados")
         self.show_void.toggled.connect(self.refresh)
         self.table = _table(self.COLUMNS)
+        layout_columns(self.table, 4, (5, 6, 8))
         self.table.doubleClicked.connect(self.open)
         top = QHBoxLayout()
         top.addWidget(self.search, 1)
@@ -512,6 +514,8 @@ class ExpensesView(QWidget):
         for text, slot, key in specs:
             b = QPushButton(text)
             b.clicked.connect(slot)
+            if key == "Ctrl+N":
+                primary(b)
             if key:
                 QShortcut(QKeySequence(key), self, activated=slot)
             row.addWidget(b)

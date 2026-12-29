@@ -5,16 +5,18 @@ from datetime import date
 from decimal import Decimal
 from typing import Callable
 
-from PySide6.QtCore import QDate, Qt
+from PySide6.QtCore import QDate, QSize, Qt
 from PySide6.QtWidgets import (QAbstractItemView, QComboBox, QDateEdit, QDialog, QDialogButtonBox, QDoubleSpinBox,
-                               QFileDialog, QHBoxLayout, QLabel, QMessageBox, QPushButton, QTableWidget,
-                               QTableWidgetItem, QWidget)
+                               QFileDialog, QHBoxLayout, QLabel, QMenu, QMessageBox, QPushButton, QStyle,
+                               QStyledItemDelegate, QStyleOptionViewItem, QTableWidget,
+                               QTableWidgetItem, QToolButton, QWidget)
 
 from ..core.errors import AppError
 from ..domain.product import VAT_RATES
 from ..domain.reports import Report, format_cell
 from ..reports.excel_report import build_report_xlsx
 from ..reports.pdf_report import build_report_pdf
+from . import theme
 
 
 class VatCombo(QComboBox):
@@ -60,6 +62,83 @@ def note(text: str) -> QLabel:
     return label
 
 
+def primary(b):
+    """Marca la acción principal de una pantalla. Solo debe haber una."""
+    b.setProperty("primary", True)
+    return b
+
+
+def follow_state(view, b: QPushButton, is_active: Callable[[], bool], key: str = "") -> None:
+    """El botón `b` dice «Dar de baja» o «Reactivar» según la fila elegida en `view`."""
+    def update(*_) -> None:
+        inactive = 0 <= view.currentRow() < view.model().rowCount() and not is_active()
+        b.setText(("Reactivar" if inactive else "Dar de baja") + (f" ({key})" if key else ""))
+
+    view.itemSelectionChanged.connect(update)
+    view.model().rowsInserted.connect(update)       # una lista que se vacía y se rellena pierde la fila elegida
+    view.model().dataChanged.connect(lambda first, *_: first.row() == view.currentRow() and update())
+    update()
+
+
+def more_button(groups: list[list[tuple[str, Callable]]]) -> QToolButton:
+    """Botón con las acciones menos frecuentes. Cada grupo de (texto, función) va separado por una línea."""
+    b = QToolButton()
+    b.setText("Más acciones ▾")
+    b.setPopupMode(QToolButton.ToolButtonPopupMode.InstantPopup)
+    menu = QMenu(b)
+    for i, group in enumerate(groups):
+        if i:
+            menu.addSeparator()
+        for text, slot in group:
+            menu.addAction(text).triggered.connect(lambda _=False, s=slot: s())
+    b.setMenu(menu)
+    return b
+
+
+class _Cell(QStyledItemDelegate):
+    """Celda separada de la siguiente fila por una línea. `right`: alineada a la derecha."""
+    MARGIN = 3                            # con lo que ya deja Qt, el texto queda bajo el de la cabecera
+
+    def __init__(self, parent, right: bool = False):
+        super().__init__(parent)
+        self._right = right
+
+    def initStyleOption(self, option, index) -> None:
+        super().initStyleOption(option, index)
+        if self._right:
+            option.displayAlignment = Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter
+
+    def sizeHint(self, option, index) -> QSize:
+        return super().sizeHint(option, index) + QSize(2 * self.MARGIN, 0)
+
+    def paint(self, painter, option, index) -> None:
+        full = QStyleOptionViewItem(option)
+        self.initStyleOption(full, index)
+        full.widget.style().drawPrimitive(QStyle.PrimitiveElement.PE_PanelItemViewItem, full, painter, full.widget)
+        inner = QStyleOptionViewItem(option)
+        inner.rect = option.rect.adjusted(self.MARGIN, 0, -self.MARGIN, 0)
+        super().paint(painter, inner, index)
+        painter.setPen(theme.color("line"))
+        painter.drawLine(option.rect.bottomLeft(), option.rect.bottomRight())
+
+
+def layout_columns(t: QTableWidget, main: int, right: tuple[int, ...] = ()) -> None:
+    """La columna `main` ocupa el espacio libre; las demás, lo que mide su contenido. `right`: importes y cantidades."""
+    header = t.horizontalHeader()
+    header.setStretchLastSection(False)
+    header.setProperty("rounded", True)
+    header.setMinimumSectionSize(60)
+    t.verticalHeader().hide()
+    t.verticalHeader().setDefaultSectionSize(36)
+    t.setShowGrid(False)
+    left_cell, right_cell = _Cell(t), _Cell(t, right=True)
+    for j in range(t.columnCount()):
+        header.setSectionResizeMode(j, header.ResizeMode.Stretch if j == main else header.ResizeMode.ResizeToContents)
+        t.setItemDelegateForColumn(j, right_cell if j in right else left_cell)
+        t.horizontalHeaderItem(j).setTextAlignment(
+            (Qt.AlignmentFlag.AlignRight if j in right else Qt.AlignmentFlag.AlignLeft) | Qt.AlignmentFlag.AlignVCenter)
+
+
 def show_report(table: QTableWidget, rep: Report) -> None:
     """Vista previa de un informe en una tabla, con los totales en negrita."""
     table.setColumnCount(len(rep.columns))
@@ -76,8 +155,8 @@ def show_report(table: QTableWidget, rep: Report) -> None:
                 font.setBold(True)
                 item.setFont(font)
             table.setItem(i, j, item)
-    table.resizeColumnsToContents()
-    table.horizontalHeader().setStretchLastSection(True)
+    texts = [j for j, c in enumerate(rep.columns) if not c.numeric]
+    layout_columns(table, texts[-1] if texts else 0, tuple(j for j, c in enumerate(rep.columns) if c.numeric))
 
 
 def export_report(parent: QWidget, rep: Report, company: Callable[[], dict], fmt: str) -> None:

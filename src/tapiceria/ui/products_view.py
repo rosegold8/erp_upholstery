@@ -3,7 +3,7 @@ from __future__ import annotations
 
 from decimal import Decimal
 
-from PySide6.QtGui import QBrush, QColor, QKeySequence, QShortcut
+from PySide6.QtGui import QKeySequence, QShortcut
 from PySide6.QtWidgets import (QAbstractItemView, QCheckBox, QComboBox, QDialog,
                                QDialogButtonBox, QDoubleSpinBox, QFormLayout, QHBoxLayout,
                                QInputDialog, QLineEdit, QListWidget, QListWidgetItem,
@@ -15,7 +15,8 @@ from ..core.errors import AppError
 from ..core.models import User
 from ..domain.product import UNITS, Product
 from ..services.catalog import CatalogService
-from .widgets import VatCombo
+from . import theme
+from .widgets import VatCombo, follow_state, layout_columns, primary
 
 
 def _dec(spin: QDoubleSpinBox) -> Decimal:
@@ -60,7 +61,7 @@ class ProductDialog(QDialog):
         self.min_stock.setRange(0, 999999999)
         self.min_stock.setValue(float(p.min_stock))
         self.width_cm, self.repeat_cm = self._cm(p.usable_width_cm), self._cm(p.pattern_repeat_cm)
-        self.by_roll = QCheckBox("Se guarda por &rollos (lote, ancho y ubicación de cada uno)")
+        self.by_roll = QCheckBox("Se guarda por &rollos (lote, ancho y ubicación)")
         self.by_roll.setChecked(p.by_roll)
         self.description = QPlainTextEdit(p.description or "")
         self.description.setFixedHeight(60)
@@ -136,10 +137,11 @@ class CategoriesDialog(QDialog):
         self.list = QListWidget()
         row = QHBoxLayout()
         for text, slot in (("Nueva", self.new), ("Renombrar", self.rename),
-                           ("Baja / reactivar", self.toggle)):
+                           ("Dar de baja", self.toggle)):
             b = QPushButton(text)
             b.clicked.connect(slot)
             row.addWidget(b)
+        follow_state(self.list, b, lambda: self.list.currentItem().data(256).active)
         close = QDialogButtonBox(QDialogButtonBox.StandardButton.Close)
         close.rejected.connect(self.accept)
         layout = QVBoxLayout(self)
@@ -190,7 +192,6 @@ class CategoriesDialog(QDialog):
 class ProductsView(QWidget):
     COLUMNS = ("Referencia", "Nombre", "Categoría", "Tipo", "Precio venta", "IVA",
                "Stock", "Mínimo", "Estado")
-    LOW = QBrush(QColor("#ffe0e0"))
 
     def __init__(self, service: CatalogService, actor: User, parent=None):
         super().__init__(parent)
@@ -214,7 +215,7 @@ class ProductsView(QWidget):
         self.table.setHorizontalHeaderLabels(self.COLUMNS)
         self.table.setSelectionBehavior(QAbstractItemView.SelectionBehavior.SelectRows)
         self.table.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
-        self.table.horizontalHeader().setStretchLastSection(True)
+        layout_columns(self.table, 1, (4, 5, 6, 7))
         if can_edit:
             self.table.doubleClicked.connect(self.edit)
 
@@ -230,11 +231,15 @@ class ProductsView(QWidget):
             for text, slot, key in (
                 ("Nuevo producto (Ctrl+N)", self.new, "Ctrl+N"),
                 ("Editar (Ctrl+E)", self.edit, "Ctrl+E"),
-                ("Baja / reactivar (Supr)", self.toggle_active, "Del"),
+                ("Dar de baja (Supr)", self.toggle_active, "Del"),
                 ("Categorías… (Ctrl+G)", self.manage_categories, "Ctrl+G"),
             ):
                 b = QPushButton(text)
                 b.clicked.connect(slot)
+                if key == "Ctrl+N":
+                    primary(b)
+                elif key == "Del":
+                    follow_state(self.table, b, lambda: self._products[self.table.currentRow()].active, "Supr")
                 QShortcut(QKeySequence(key), self, activated=slot)
                 row.addWidget(b)
             row.addStretch()
@@ -276,7 +281,7 @@ class ProductsView(QWidget):
             for j, val in enumerate(values):
                 item = QTableWidgetItem(val)
                 if p.is_low_stock:
-                    item.setBackground(self.LOW)
+                    theme.mark(item, "alert")
                 self.table.setItem(i, j, item)
 
     def _selected(self) -> Product | None:
