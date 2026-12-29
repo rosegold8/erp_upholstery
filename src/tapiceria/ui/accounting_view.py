@@ -5,7 +5,7 @@ from datetime import date
 from decimal import Decimal
 
 from PySide6.QtCore import QDate
-from PySide6.QtGui import QColor, QKeySequence, QShortcut
+from PySide6.QtGui import QKeySequence, QShortcut
 from PySide6.QtWidgets import (QAbstractItemView, QCheckBox, QComboBox, QDateEdit, QDialog,
                                QDialogButtonBox, QDoubleSpinBox, QFormLayout, QHBoxLayout,
                                QInputDialog, QLabel, QLineEdit, QMessageBox, QPushButton,
@@ -17,9 +17,8 @@ from ..core.models import User
 from ..domain.accounting import METHOD_LABELS, METHODS
 from ..reports.document_pdf import money
 from ..services.accounting import AccountingService
-
-RED = QColor("#b00020")
-GREY = QColor("#777777")
+from . import theme
+from .widgets import layout_columns, primary
 
 
 def make_table(columns) -> QTableWidget:
@@ -137,6 +136,8 @@ class PartyTab(QWidget):
                                      "Cobrado" if cust else "Pagado", "Saldo"))
         self.item_table = make_table(("Documento", kind.capitalize(), "Fecha", "Vence", "Importe",
                                       "Pendiente", "Días de retraso"))
+        layout_columns(self.bal_table, 0, (1, 2, 3))
+        layout_columns(self.item_table, 1, (4, 5, 6))
         self.summary = QLabel()
         self.summary.setStyleSheet("font-weight:bold; padding:4px;")
         top = QHBoxLayout()
@@ -147,7 +148,7 @@ class PartyTab(QWidget):
         lay.addLayout(top)
         row = QHBoxLayout()
         if can_edit:
-            b = QPushButton("Registrar cobro (F2)" if cust else "Registrar pago (F2)")
+            b = primary(QPushButton("Registrar cobro (F2)" if cust else "Registrar pago (F2)"))
             b.clicked.connect(self.register)
             QShortcut(QKeySequence("F2"), self, activated=self.register)
             row.addWidget(b)
@@ -181,12 +182,12 @@ class PartyTab(QWidget):
         self._items = [i for i in items if text in i.party_name.lower()]
         fill(self.bal_table, [(b.name, money(b.billed), money(b.paid), money(b.balance))
                               for b in self._balances],
-             [RED if b.balance < 0 else None for b in self._balances])
+             [theme.color("danger") if b.balance < 0 else None for b in self._balances])
         today = date.today()
         fill(self.item_table, [(i.number if self._cust else f"{i.kind.capitalize()} {i.number}", i.party_name, f"{i.doc_date:%d/%m/%Y}" if i.doc_date else "",
                                 f"{i.due_date:%d/%m/%Y}" if i.due_date else "", money(i.amount),
                                 money(i.pending), i.days_overdue(today) or "") for i in self._items],
-             [RED if i.days_overdue(today) else None for i in self._items])
+             [theme.color("danger") if i.days_overdue(today) else None for i in self._items])
         total = sum((i.pending for i in self._items), Decimal("0"))
         self.summary.setText(("Total pendiente de cobro: " if self._cust else "Total pendiente de pago: ")
                              + money(total))
@@ -267,6 +268,7 @@ class MovementsTab(QWidget):
         self.type.currentIndexChanged.connect(self.refresh)
         self.show_void.toggled.connect(self.refresh)
         self.table = make_table(self.COLS)
+        layout_columns(self.table, 2, (5,))
         top = QHBoxLayout()
         top.addWidget(self.type)
         top.addWidget(self.show_void)
@@ -291,7 +293,7 @@ class MovementsTab(QWidget):
                            p.party_name or "", p.document_number or "(a cuenta)",
                            METHOD_LABELS[p.method], money(p.amount), p.notes or "", p.user_name or "",
                            "ANULADO: " + (p.void_reason or "") if p.voided else "") for p in self._rows],
-             [GREY if p.voided else None for p in self._rows])
+             [theme.color("muted") if p.voided else None for p in self._rows])
 
     def void(self) -> None:
         r = self.table.currentRow()

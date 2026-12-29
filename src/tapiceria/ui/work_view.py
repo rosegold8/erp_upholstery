@@ -5,7 +5,7 @@ from datetime import date, timedelta
 from decimal import Decimal
 
 from PySide6.QtCore import Qt
-from PySide6.QtGui import QBrush, QColor, QKeySequence, QShortcut
+from PySide6.QtGui import QKeySequence, QShortcut
 from PySide6.QtWidgets import (QAbstractItemView, QCheckBox, QComboBox, QDialog, QFormLayout, QHBoxLayout,
                                QInputDialog, QLabel, QLineEdit, QListWidget, QListWidgetItem, QMessageBox,
                                QPlainTextEdit, QScrollArea, QSpinBox, QStackedWidget, QTabWidget, QVBoxLayout, QWidget)
@@ -18,10 +18,10 @@ from ..domain.rolls import Lot, metres
 from ..domain.work import ORDER, STAGES, STATUS_LABELS, WorkOrder, hours
 from ..services.work_orders import WorkDetail, WorkOrdersService
 from .rolls_view import CutDialog, run_confirming
+from . import theme
 from .widgets import button, buttons, date_edit, dec, fill, note, row_of, spin, table
 
 TITLE = "Órdenes de trabajo"
-LATE = QColor("#ffe0e0")
 
 
 def amount(value: Decimal, unit: str) -> str:
@@ -440,8 +440,7 @@ class WorkView(QWidget):
                 item.setData(Qt.ItemDataRole.UserRole, w.id)
                 item.setToolTip(f"{w.description}\nPedido {w.order_number}")
                 if w.is_late(today):
-                    item.setBackground(QBrush(LATE))
-                    item.setForeground(QBrush(QColor("black")))
+                    theme.mark(item, "alert")
                 view.addItem(item)
 
     def stop(self) -> None:

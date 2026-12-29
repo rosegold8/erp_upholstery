@@ -17,6 +17,7 @@ from ..domain.estimates import (Calc, Component, Estimate, Fabric, FoamKg, FoamS
 from ..domain.sales import DocLine
 from ..reports.document_pdf import money, qty
 from ..services.estimates import EstimateDefaults, EstimatesService, line_from_estimate
+from . import theme
 from .widgets import VatCombo, button, buttons, cm, dec, fill, note, row_of, spin, table
 
 
@@ -347,7 +348,8 @@ class EstimateDialog(QDialog):
             self.price.blockSignals(False)
         pct = lambda v: "" if v is None else qty(v) + " %"  # noqa: E731
         if e.margin < 0:
-            margin = f"<b style='color:#b00020'>Con este precio pierde {money(-e.margin)}</b>"
+            red = theme.color("danger").name()
+            margin = f"<b style='color:{red}'>Con este precio pierde {money(-e.margin)}</b>"
         else:
             margin = f"Margen: <b>{money(e.margin)}</b>"
             if e.materials_cost and e.real_margin_pct is not None:

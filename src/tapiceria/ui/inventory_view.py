@@ -4,7 +4,7 @@ from __future__ import annotations
 from decimal import Decimal
 
 from PySide6.QtCore import QDate
-from PySide6.QtGui import QBrush, QColor, QKeySequence, QShortcut
+from PySide6.QtGui import QKeySequence, QShortcut
 from PySide6.QtWidgets import (QAbstractItemView, QCheckBox, QComboBox, QDateEdit, QDialog,
                                QDialogButtonBox, QDoubleSpinBox, QFormLayout, QHBoxLayout,
                                QLabel, QLineEdit, QMessageBox, QPushButton, QTableWidget,
@@ -15,7 +15,9 @@ from ..core.errors import AppError
 from ..core.models import User
 from ..domain.product import Product
 from ..services.inventory import InventoryService
+from . import theme
 from .rolls_view import LotFields, ReservationsTab, RollsTab, run_confirming
+from .widgets import layout_columns
 
 TITLES = {"entrada": "Entrada de mercancía", "salida": "Salida de mercancía",
           "ajuste": "Ajuste de inventario"}
@@ -72,7 +74,6 @@ class InventoryView(QWidget):
     STOCK_COLS = ("Referencia", "Nombre", "Categoría", "Unidad", "Stock", "Reservado", "Disponible", "Mínimo", "Estado")
     MOV_COLS = ("Fecha", "Referencia", "Producto", "Tipo", "Cantidad", "Coste", "Motivo",
                 "Rollo", "Usuario")
-    LOW = QBrush(QColor("#ffe0e0"))
 
     def __init__(self, service: InventoryService, actor: User, parent=None):
         super().__init__(parent)
@@ -82,7 +83,7 @@ class InventoryView(QWidget):
 
         # ----- pestaña existencias -----
         self.banner = QLabel()
-        self.banner.setStyleSheet("background:#fff3cd; padding:6px; border:1px solid #e0c36a;")
+        self.banner.setProperty("role", "notice")
         self.search = QLineEdit()
         self.search.setPlaceholderText("Buscar producto (Ctrl+F)…")
         self.search.setClearButtonEnabled(True)
@@ -90,6 +91,7 @@ class InventoryView(QWidget):
         self.search.textChanged.connect(self.refresh)
         self.low_only.toggled.connect(self.refresh)
         self.stock_table = self._table(self.STOCK_COLS)
+        layout_columns(self.stock_table, 1, (4, 5, 6, 7))
         top = QHBoxLayout()
         top.addWidget(self.search, 1)
         top.addWidget(self.low_only)
@@ -124,6 +126,7 @@ class InventoryView(QWidget):
         self.date_from.dateChanged.connect(self.refresh_movements)
         self.date_to.dateChanged.connect(self.refresh_movements)
         self.mov_table = self._table(self.MOV_COLS)
+        layout_columns(self.mov_table, 2, (4, 5))
         mov_tab = QWidget()
         ml = QVBoxLayout(mov_tab)
         f = QHBoxLayout()
@@ -183,7 +186,7 @@ class InventoryView(QWidget):
             for j, v in enumerate(vals):
                 item = QTableWidgetItem(v)
                 if p.is_low_stock:
-                    item.setBackground(self.LOW)
+                    theme.mark(item, "alert")
                 self.stock_table.setItem(i, j, item)
 
     def refresh_movements(self) -> None:

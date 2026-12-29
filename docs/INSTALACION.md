@@ -149,7 +149,8 @@ Una copia sin cifrar contiene todos sus datos y los de sus clientes, y la puede 
 - **Fecha de entrega**: si entregó el trabajo un día distinto al de la factura, márquela en el borrador antes de emitir.
 - **Devolución o error**: *Rectificar factura…* permite rectificar todo o solo una cantidad de cada línea, y elegir si el
   material vuelve al almacén.
-- **Comprobar registro de facturas** avisa si alguien ha alterado una factura desde fuera del programa.
+- **Más acciones** reúne lo que se usa menos: aceptar, convertir, adelantos, rectificar, anular y eliminar.
+- **Comprobar registro de facturas** (en *Más acciones*) avisa si alguien ha alterado una factura desde fuera del programa.
 - Los datos de una factura emitida no cambian aunque después modifique la ficha del cliente o de la empresa.
 
 El programa no envía facturas a la Agencia Tributaria. Consulte con su gestoría antes de emitir las primeras.

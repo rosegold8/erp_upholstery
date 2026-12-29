@@ -19,7 +19,7 @@ from ..domain.furniture import STAGES, Furniture
 from ..domain.sales import LABELS, STATUS_LABELS
 from ..reports.document_pdf import money
 from ..services.furniture import FurnitureService
-from .widgets import button, buttons, fill, note, row_of, table
+from .widgets import button, buttons, fill, layout_columns, note, primary, row_of, table
 
 TITLE = "Muebles"
 
@@ -199,10 +199,11 @@ class FurnitureView(QWidget):
         self.search.textChanged.connect(self.refresh)
         self.inactive.toggled.connect(self.refresh)
         self.table = table(self.COLS)
+        layout_columns(self.table, 2, (4,))
         self.table.doubleClicked.connect(self.open)
         lay = QVBoxLayout(self)
         lay.addLayout(row_of(self.search, self.inactive))
-        lay.addLayout(row_of(button("Nuevo mueble (Ctrl+N)", self.new, can), button("Abrir ficha (Ctrl+E)", self.open),
+        lay.addLayout(row_of(primary(button("Nuevo mueble (Ctrl+N)", self.new, can)), button("Abrir ficha (Ctrl+E)", self.open),
                              button("Dar de baja / reactivar", self.toggle, can)))
         lay.addWidget(self.table)
         for key, slot in (("Ctrl+F", self.search.setFocus), ("F5", self.refresh), ("Ctrl+E", self.open)):

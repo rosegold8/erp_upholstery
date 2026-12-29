@@ -5,7 +5,6 @@ from decimal import Decimal
 from pathlib import Path
 
 from PySide6.QtCore import Qt
-from PySide6.QtGui import QColor
 from PySide6.QtWidgets import (QAbstractItemView, QCheckBox, QComboBox, QDialog, QDialogButtonBox, QDoubleSpinBox,
                                QFileDialog, QFormLayout, QInputDialog, QLabel, QLineEdit, QMessageBox, QSplitter,
                                QTabWidget, QVBoxLayout, QWidget)
@@ -19,12 +18,10 @@ from ..domain.reports import Report
 from ..reports.document_pdf import money
 from ..services.treasury import TreasuryService
 from .accounting_view import fill, make_table
-from .widgets import button, export_report, note, row_of, show_report
+from . import theme
+from .widgets import button, export_report, layout_columns, note, primary, row_of, show_report
 
 TITLE = "Tesorería"
-GREEN = QColor("#1b6e3c")
-GREY = QColor("#777777")
-
 
 class PostDialog(QDialog):
     """Cuenta y concepto para un movimiento que no es de un cliente ni de un proveedor."""
@@ -99,7 +96,9 @@ class TreasuryView(QWidget):
         self.pending_only = QCheckBox("Solo pendientes")
         self.pending_only.setChecked(True)
         self.table = make_table(("Fecha", "Concepto", "Importe", "Saldo", "Estado"))
+        layout_columns(self.table, 1, (2, 3))
         self.options = make_table(("", "Puede ser", "Importe"))
+        layout_columns(self.options, 1, (2,))
         self.options.setSelectionMode(QAbstractItemView.SelectionMode.MultiSelection)
         self.method = QComboBox()
         for m in METHODS:
@@ -113,7 +112,7 @@ class TreasuryView(QWidget):
         self.undo_btn = button("Deshacer", self.undo)
         top, bottom = QWidget(), QWidget()
         lay = QVBoxLayout(top)
-        lay.addLayout(row_of(QLabel("Cuenta:"), self.account, button("Importar extracto…", self.import_file, edit),
+        lay.addLayout(row_of(QLabel("Cuenta:"), self.account, primary(button("Importar extracto…", self.import_file, edit)),
                              self.pending_only))
         lay.addWidget(self.table, 1)
         lay = QVBoxLayout(bottom)
@@ -148,7 +147,7 @@ class TreasuryView(QWidget):
         self.table.blockSignals(True)
         fill(self.table, [(f"{t.booked_on:%d/%m/%Y}", t.concept, money(t.amount),
                            "" if t.balance is None else money(t.balance), STATUS_LABELS[t.status]) for t in self._rows],
-             [None if t.status == PENDING else GREY for t in self._rows])
+             [None if t.status == PENDING else theme.color("muted") for t in self._rows])
         self.table.resizeColumnsToContents()
         self.table.setColumnWidth(1, 420)
         self.table.clearSelection()
@@ -172,7 +171,7 @@ class TreasuryView(QWidget):
         except AppError as exc:
             self._candidates, detail = [], str(exc)
         fill(self.options, [("Coincide" if c.suggested else "", c.text, money(c.amount)) for c in self._candidates],
-             [GREEN if c.suggested else None for c in self._candidates])
+             [theme.color("success") if c.suggested else None for c in self._candidates])
         self.options.resizeColumnsToContents()
         self.options.setColumnWidth(1, 520)
         self.options.clearSelection()

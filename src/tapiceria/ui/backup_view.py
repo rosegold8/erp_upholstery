@@ -17,6 +17,7 @@ from ..core.branding import APP_NAME
 from ..core.errors import AppError
 from ..core.models import User
 from ..services.backup import BackupInfo, BackupService
+from .widgets import layout_columns, primary
 
 CHECK_EVERY_MS = 15 * 60 * 1000
 RETRY_AFTER_FAILURE_S = 60 * 60
@@ -174,7 +175,7 @@ class BackupsView(QWidget):
         self.table.setHorizontalHeaderLabels(self.COLUMNS)
         self.table.setSelectionBehavior(QAbstractItemView.SelectionBehavior.SelectRows)
         self.table.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
-        self.table.horizontalHeader().setStretchLastSection(True)
+        layout_columns(self.table, 4, (2,))
 
         row = QHBoxLayout()
         for text, slot, key in (
@@ -187,6 +188,8 @@ class BackupsView(QWidget):
         ):
             b = QPushButton(text)
             b.clicked.connect(slot)
+            if key == "Ctrl+N":
+                primary(b)
             if key:
                 QShortcut(QKeySequence(key), self, activated=slot)
             row.addWidget(b)
@@ -211,7 +214,6 @@ class BackupsView(QWidget):
             for j, v in enumerate((f"{b.created:%d/%m/%Y %H:%M:%S}", b.kind_label, fmt_size(b.size),
                                    "Sí" if b.encrypted else "No", b.name)):
                 self.table.setItem(i, j, QTableWidgetItem(v))
-        self.table.resizeColumnsToContents()
         last = self._svc.last_backup()
         auto = (f"automática cada {self._hours} h" if self._hours > 0
                 else "automática desactivada en este equipo")

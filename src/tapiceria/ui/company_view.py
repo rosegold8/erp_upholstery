@@ -12,6 +12,7 @@ from ..core.errors import AppError
 from ..core.models import User
 from ..domain.company import FIELDS, Company
 from ..services.company import CompanyService
+from .widgets import primary
 
 _LABELS = {"name": "&Nombre fiscal *:", "tax_id": "N&IF *:", "address": "&Dirección *:",
            "postal_code": "&Código postal *:", "city": "&Población *:", "province": "P&rovincia:",
@@ -51,7 +52,7 @@ class CompanyView(QWidget):
         row.addLayout(side)
         row.addStretch()
         form.addRow("Logotipo:", row)
-        save = QPushButton("Guardar (Ctrl+S)")
+        save = primary(QPushButton("Guardar (Ctrl+S)"))
         save.clicked.connect(self.save)
         QShortcut(QKeySequence("Ctrl+S"), self, activated=self.save)
         lay = QVBoxLayout(self)

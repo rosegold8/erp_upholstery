@@ -12,6 +12,7 @@ from ..core.errors import AppError
 from ..core.models import User
 from ..domain.party import Party
 from ..services.parties import PartiesService
+from .widgets import layout_columns, primary
 
 
 class PartyDialog(QDialog):
@@ -90,7 +91,7 @@ class PartiesView(QWidget):
         self.table.setHorizontalHeaderLabels(self.COLUMNS)
         self.table.setSelectionBehavior(QAbstractItemView.SelectionBehavior.SelectRows)
         self.table.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
-        self.table.horizontalHeader().setStretchLastSection(True)
+        layout_columns(self.table, 1)
         if can_edit:
             self.table.doubleClicked.connect(self.edit)
 
@@ -108,6 +109,8 @@ class PartiesView(QWidget):
             ):
                 b = QPushButton(text)
                 b.clicked.connect(slot)
+                if key == "Ctrl+N":
+                    primary(b)
                 QShortcut(QKeySequence(key), self, activated=slot)
                 row.addWidget(b)
             row.addStretch()

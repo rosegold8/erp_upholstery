@@ -1,7 +1,7 @@
 """Ventana principal: menú lateral filtrado por rol y área de trabajo."""
 from __future__ import annotations
 
-from PySide6.QtCore import Qt
+from PySide6.QtCore import QSize, Qt
 from PySide6.QtGui import QAction, QKeySequence
 from PySide6.QtWidgets import (QLabel, QListWidget, QListWidgetItem, QMainWindow, QSplitter,
                                QStackedWidget, QWidget, QVBoxLayout)
@@ -54,15 +54,15 @@ def _placeholder(text: str) -> QWidget:
 
 
 class MainWindow(QMainWindow):
-    # (título, permiso necesario)
+    # (título, permiso necesario), en el orden del menú
     SECTIONS = (
         ("Clientes", "clientes.ver"),
         ("Muebles", "trabajos.ver"),
+        ("Ventas y facturación", "ventas.ver"),
         ("Órdenes de trabajo", "trabajos.ver"),
-        ("Proveedores", "proveedores.ver"),
         ("Productos", "productos.ver"),
         ("Inventario", "stock.ver"),
-        ("Ventas y facturación", "ventas.ver"),
+        ("Proveedores", "proveedores.ver"),
         ("Compras", "compras.ver"),
         ("Gastos", "gastos.ver"),
         ("Contabilidad", "contabilidad.ver"),
@@ -73,6 +73,9 @@ class MainWindow(QMainWindow):
         ("Usuarios", "usuarios.gestionar"),
         ("Copias de seguridad", "copias.gestionar"),
     )
+    # primera sección de cada grupo del menú
+    GROUPS = {"Clientes": "Encargos", "Productos": "Almacén y compras", "Gastos": "Dinero",
+              "Datos de la empresa": "Ajustes"}
 
     def __init__(self, auth: AuthService, user: User, uow_factory=None,
                  backup_service: BackupService | None = None, backup_hours: int = 0):
@@ -84,13 +87,24 @@ class MainWindow(QMainWindow):
         self.setWindowTitle(f"{APP_NAME} {__version__}")
         self.resize(1100, 700)
         self.menu = QListWidget()
+        self.menu.setObjectName("navigation")
         self.menu.setMinimumWidth(170)
         self.menu.setMaximumWidth(220)
         self.stack = QStackedWidget()
+        group = shown = None
         for title, perm in self.SECTIONS:
+            group = self.GROUPS.get(title, group)
             if not permissions.can(user.role, perm):
                 continue
+            if group != shown:
+                head = QListWidgetItem(group)
+                head.setFlags(Qt.ItemFlag.NoItemFlags)
+                head.setSizeHint(QSize(0, 36))
+                self.menu.addItem(head)
+                shown = group
             item = QListWidgetItem(title)
+            item.setData(Qt.ItemDataRole.UserRole, self.stack.count())
+            item.setSizeHint(QSize(0, 28))
             self.menu.addItem(item)
             if title == "Usuarios":
                 self.stack.addWidget(UsersView(auth, user))
@@ -137,8 +151,8 @@ class MainWindow(QMainWindow):
                 self.stack.addWidget(InventoryView(InventoryService(uow_factory), user))
             else:
                 self.stack.addWidget(_placeholder(title))
-        self.menu.currentRowChanged.connect(self.stack.setCurrentIndex)
-        self.menu.setCurrentRow(0)
+        self.menu.currentItemChanged.connect(self._show_section)
+        self.menu.setCurrentRow(1)                       # la fila 0 es el nombre del primer grupo
         split = QSplitter()
         split.addWidget(self.menu)
         split.addWidget(self.stack)
@@ -155,6 +169,15 @@ class MainWindow(QMainWindow):
         m.addAction(act_pwd)
         m.addSeparator()
         m.addAction(act_quit)
+
+    def _show_section(self, item: QListWidgetItem | None) -> None:
+        index = item.data(Qt.ItemDataRole.UserRole) if item else None
+        if index is not None:
+            self.stack.setCurrentIndex(index)
+
+    def open_section(self, title: str) -> None:
+        """Abre una sección por su nombre."""
+        self.menu.setCurrentItem(self.menu.findItems(title, Qt.MatchFlag.MatchExactly)[0])
 
     def _on_restored(self) -> None:
         """Tras restaurar, los datos de sesión pueden no existir: cerrar y volver a entrar."""

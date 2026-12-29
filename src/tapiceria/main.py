@@ -14,6 +14,7 @@ from .core.errors import AppError
 from .services.auth import AuthService
 from .services.backup import BackupService
 from .tools import migrations
+from .ui import theme
 from .ui.login import ChangePasswordDialog, LoginDialog
 from .ui.main_window import MainWindow
 
@@ -81,6 +82,8 @@ def _update_database(db: Database, backups: BackupService, user) -> bool:
 def main() -> int:
     app = QApplication(sys.argv)
     app.setApplicationName(APP_NAME)
+    theme.translate(app)
+    theme.apply(app)
     if "--selftest" in sys.argv:
         return _selftest(app)
     try:

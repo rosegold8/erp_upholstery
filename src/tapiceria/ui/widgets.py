@@ -7,8 +7,8 @@ from typing import Callable
 
 from PySide6.QtCore import QDate, Qt
 from PySide6.QtWidgets import (QAbstractItemView, QComboBox, QDateEdit, QDialog, QDialogButtonBox, QDoubleSpinBox,
-                               QFileDialog, QHBoxLayout, QLabel, QMessageBox, QPushButton, QTableWidget,
-                               QTableWidgetItem, QWidget)
+                               QFileDialog, QHBoxLayout, QLabel, QMenu, QMessageBox, QPushButton, QStyledItemDelegate,
+                               QTableWidget, QTableWidgetItem, QToolButton, QWidget)
 
 from ..core.errors import AppError
 from ..domain.product import VAT_RATES
@@ -60,6 +60,48 @@ def note(text: str) -> QLabel:
     return label
 
 
+def primary(b):
+    """Marca la acción principal de una pantalla. Solo debe haber una."""
+    b.setProperty("primary", True)
+    return b
+
+
+def more_button(groups: list[list[tuple[str, Callable]]]) -> QToolButton:
+    """Botón con las acciones menos frecuentes. Cada grupo de (texto, función) va separado por una línea."""
+    b = QToolButton()
+    b.setText("Más acciones ▾")
+    b.setPopupMode(QToolButton.ToolButtonPopupMode.InstantPopup)
+    menu = QMenu(b)
+    for i, group in enumerate(groups):
+        if i:
+            menu.addSeparator()
+        for text, slot in group:
+            menu.addAction(text).triggered.connect(lambda _=False, s=slot: s())
+    b.setMenu(menu)
+    return b
+
+
+class _RightAligned(QStyledItemDelegate):
+    def initStyleOption(self, option, index) -> None:
+        super().initStyleOption(option, index)
+        option.displayAlignment = Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter
+
+
+def layout_columns(t: QTableWidget, main: int, right: tuple[int, ...] = ()) -> None:
+    """La columna `main` ocupa el espacio libre; las demás, lo que mide su contenido. `right`: importes y cantidades."""
+    header = t.horizontalHeader()
+    header.setStretchLastSection(False)
+    header.setMinimumSectionSize(60)
+    t.verticalHeader().hide()
+    if right:
+        delegate = _RightAligned(t)
+    for j in range(t.columnCount()):
+        header.setSectionResizeMode(j, header.ResizeMode.Stretch if j == main else header.ResizeMode.ResizeToContents)
+        t.setItemDelegateForColumn(j, delegate if j in right else None)
+        t.horizontalHeaderItem(j).setTextAlignment(
+            (Qt.AlignmentFlag.AlignRight if j in right else Qt.AlignmentFlag.AlignLeft) | Qt.AlignmentFlag.AlignVCenter)
+
+
 def show_report(table: QTableWidget, rep: Report) -> None:
     """Vista previa de un informe en una tabla, con los totales en negrita."""
     table.setColumnCount(len(rep.columns))
@@ -76,8 +118,8 @@ def show_report(table: QTableWidget, rep: Report) -> None:
                 font.setBold(True)
                 item.setFont(font)
             table.setItem(i, j, item)
-    table.resizeColumnsToContents()
-    table.horizontalHeader().setStretchLastSection(True)
+    texts = [j for j, c in enumerate(rep.columns) if not c.numeric]
+    layout_columns(table, texts[-1] if texts else 0, tuple(j for j, c in enumerate(rep.columns) if c.numeric))
 
 
 def export_report(parent: QWidget, rep: Report, company: Callable[[], dict], fmt: str) -> None:

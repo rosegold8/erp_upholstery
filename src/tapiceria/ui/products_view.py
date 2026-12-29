@@ -3,7 +3,7 @@ from __future__ import annotations
 
 from decimal import Decimal
 
-from PySide6.QtGui import QBrush, QColor, QKeySequence, QShortcut
+from PySide6.QtGui import QKeySequence, QShortcut
 from PySide6.QtWidgets import (QAbstractItemView, QCheckBox, QComboBox, QDialog,
                                QDialogButtonBox, QDoubleSpinBox, QFormLayout, QHBoxLayout,
                                QInputDialog, QLineEdit, QListWidget, QListWidgetItem,
@@ -15,7 +15,8 @@ from ..core.errors import AppError
 from ..core.models import User
 from ..domain.product import UNITS, Product
 from ..services.catalog import CatalogService
-from .widgets import VatCombo
+from . import theme
+from .widgets import VatCombo, layout_columns, primary
 
 
 def _dec(spin: QDoubleSpinBox) -> Decimal:
@@ -190,7 +191,6 @@ class CategoriesDialog(QDialog):
 class ProductsView(QWidget):
     COLUMNS = ("Referencia", "Nombre", "Categoría", "Tipo", "Precio venta", "IVA",
                "Stock", "Mínimo", "Estado")
-    LOW = QBrush(QColor("#ffe0e0"))
 
     def __init__(self, service: CatalogService, actor: User, parent=None):
         super().__init__(parent)
@@ -214,7 +214,7 @@ class ProductsView(QWidget):
         self.table.setHorizontalHeaderLabels(self.COLUMNS)
         self.table.setSelectionBehavior(QAbstractItemView.SelectionBehavior.SelectRows)
         self.table.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
-        self.table.horizontalHeader().setStretchLastSection(True)
+        layout_columns(self.table, 1, (4, 5, 6, 7))
         if can_edit:
             self.table.doubleClicked.connect(self.edit)
 
@@ -235,6 +235,8 @@ class ProductsView(QWidget):
             ):
                 b = QPushButton(text)
                 b.clicked.connect(slot)
+                if key == "Ctrl+N":
+                    primary(b)
                 QShortcut(QKeySequence(key), self, activated=slot)
                 row.addWidget(b)
             row.addStretch()
@@ -276,7 +278,7 @@ class ProductsView(QWidget):
             for j, val in enumerate(values):
                 item = QTableWidgetItem(val)
                 if p.is_low_stock:
-                    item.setBackground(self.LOW)
+                    theme.mark(item, "alert")
                 self.table.setItem(i, j, item)
 
     def _selected(self) -> Product | None:

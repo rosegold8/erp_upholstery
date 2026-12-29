@@ -5,7 +5,7 @@ from datetime import date
 from decimal import Decimal
 
 from PySide6.QtCore import QDate, Qt
-from PySide6.QtGui import QColor, QKeySequence, QShortcut
+from PySide6.QtGui import QKeySequence, QShortcut
 from PySide6.QtWidgets import (QAbstractItemView, QCheckBox, QComboBox, QCompleter, QDateEdit, QDialog,
                                QDialogButtonBox, QDoubleSpinBox, QFormLayout, QHBoxLayout,
                                QLabel, QLineEdit, QMessageBox, QPlainTextEdit, QPushButton,
@@ -20,7 +20,8 @@ from ..reports.document_pdf import money, qty
 from ..services.catalog import CatalogService
 from ..services.parties import PartiesService
 from ..services.purchases import PurchasesService
-from .widgets import VatCombo
+from . import theme
+from .widgets import VatCombo, layout_columns, more_button, primary
 
 
 class PurchaseLineDialog(QDialog):
@@ -321,7 +322,7 @@ class PurchasesView(QWidget):
         self.table.setHorizontalHeaderLabels(self.COLUMNS)
         self.table.setSelectionBehavior(QAbstractItemView.SelectionBehavior.SelectRows)
         self.table.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
-        self.table.horizontalHeader().setStretchLastSection(True)
+        layout_columns(self.table, 2, (3, 4))
         self.table.doubleClicked.connect(self.open)
 
         top = QHBoxLayout()
@@ -340,17 +341,19 @@ class PurchasesView(QWidget):
                 ("Abrir / editar (Ctrl+E)", self.open, "Ctrl+E"),
                 ("Enviar (Ctrl+Enter)", self.send, "Ctrl+Return"),
                 ("Recibir mercancía (Ctrl+R)", self.receive, "Ctrl+R"),
-                ("Cerrar parcial", self.close_partial, None),
-                ("Cancelar pedido", self.cancel, None),
-                ("Nº de factura y vencimiento…", self.supplier_invoice, None),
-                ("Eliminar borrador (Supr)", self.delete_draft, "Del"),
             ):
                 b = QPushButton(text)
                 b.clicked.connect(slot)
-                if key:
-                    QShortcut(QKeySequence(key), self, activated=slot)
+                if key == "Ctrl+N":
+                    primary(b)
+                QShortcut(QKeySequence(key), self, activated=slot)
                 row.addWidget(b)
+            QShortcut(QKeySequence("Del"), self, activated=self.delete_draft)
             row.addStretch()
+            row.addWidget(more_button([
+                [("Nº de factura y vencimiento…", self.supplier_invoice)],
+                [("Cerrar parcial", self.close_partial), ("Cancelar pedido", self.cancel),
+                 ("Eliminar borrador (Supr)", self.delete_draft)]]))
             lay.addLayout(row)
         lay.addWidget(self.table)
         QShortcut(QKeySequence("Ctrl+F"), self, activated=self.search.setFocus)
@@ -374,9 +377,9 @@ class PurchasesView(QWidget):
             for j, v in enumerate(vals):
                 item = QTableWidgetItem(v)
                 if o.status == "borrador":
-                    item.setForeground(QColor("#666666"))
+                    item.setForeground(theme.color("muted"))
                 elif o.status == "cancelado":
-                    item.setForeground(QColor("#b00020"))
+                    item.setForeground(theme.color("danger"))
                 self.table.setItem(i, j, item)
 
     def _selected(self) -> PurchaseOrder | None:
