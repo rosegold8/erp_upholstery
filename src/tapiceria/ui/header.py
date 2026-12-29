@@ -1,18 +1,39 @@
 """Cabecera de cada pantalla: título, resumen y, donde se pide, un atardecer dibujado."""
 from __future__ import annotations
 
-from PySide6.QtCore import QPointF, Qt
+from PySide6.QtCore import QPointF, QRectF, Qt
 from PySide6.QtGui import QLinearGradient, QPainter, QPainterPath
 from PySide6.QtWidgets import QLabel, QVBoxLayout, QWidget
 
 from . import theme
 
 
+# altura de cada colina, de izquierda a derecha, en partes del dibujo desde abajo
+HILLS = (("hill_far", (.10, .24, .20, .30, .20)), ("hill", (.05, .12, .16, .12, .13)),
+         ("hill_near", (.03, .06, .04, .08, .03)))
+
+
+def paint_sky(p: QPainter, w: float, h: float) -> None:
+    sky = QLinearGradient(0, 0, 0, h)
+    sky.setColorAt(0, theme.color("sky_top"))
+    sky.setColorAt(.8, theme.color("sky"))
+    p.fillRect(QRectF(0, 0, w, h), sky)
+
+
+def paint_hills(p: QPainter, w: float, h: float) -> None:
+    for name, heights in HILLS:
+        step = w / (len(heights) - 1)
+        points = [QPointF(i * step, h * (1 - y)) for i, y in enumerate(heights)]
+        path = QPainterPath(points[0])
+        for a, b in zip(points, points[1:]):
+            path.cubicTo(QPointF(a.x() + step / 2, a.y()), QPointF(b.x() - step / 2, b.y()), b)
+        path.lineTo(w, h)
+        path.lineTo(0, h)
+        p.fillPath(path, theme.color(name))
+
+
 class Header(QWidget):
     SUNSET_HEIGHT = 88
-    # altura de cada colina, de izquierda a derecha, en partes de la cabecera desde abajo
-    HILLS = (("hill_far", (.10, .24, .20, .30, .20)), ("hill", (.05, .12, .16, .12, .13)),
-             ("hill_near", (.03, .06, .04, .08, .03)))
 
     def __init__(self):
         super().__init__()
@@ -44,21 +65,10 @@ class Header(QWidget):
         p = QPainter(self)
         p.setRenderHint(QPainter.RenderHint.Antialiasing)
         p.setPen(Qt.PenStyle.NoPen)
-        sky = QLinearGradient(0, 0, 0, h)
-        sky.setColorAt(0, theme.color("sky_top"))
-        sky.setColorAt(.8, theme.color("sky"))
-        p.fillRect(self.rect(), sky)
+        paint_sky(p, w, h)
         sun, center = theme.color("sun"), QPointF(w - 150, h * .85)
         for radius, alpha in ((86, 70), (72, 110), (58, 255)):
             sun.setAlpha(alpha)
             p.setBrush(sun)
             p.drawEllipse(center, radius, radius)
-        for name, heights in self.HILLS:
-            step = w / (len(heights) - 1)
-            points = [QPointF(i * step, h * (1 - y)) for i, y in enumerate(heights)]
-            path = QPainterPath(points[0])
-            for a, b in zip(points, points[1:]):
-                path.cubicTo(QPointF(a.x() + step / 2, a.y()), QPointF(b.x() - step / 2, b.y()), b)
-            path.lineTo(w, h)
-            path.lineTo(0, h)
-            p.fillPath(path, theme.color(name))
+        paint_hills(p, w, h)

@@ -20,12 +20,14 @@ ROLE_LABELS = {
 _PERMISSIONS: dict[str, frozenset[str]] = {
     ADMIN: frozenset({"*"}),
     VENDEDOR: frozenset({
+        "inicio.ver",
         "clientes.ver", "clientes.editar",
         "productos.ver", "stock.ver",
         "ventas.ver", "ventas.editar", "presupuestos.ver_margen",
         "trabajos.ver", "trabajos.editar",
     }),
     ALMACEN: frozenset({
+        "inicio.ver",
         "productos.ver", "productos.editar",
         "stock.ver", "stock.editar",
         "proveedores.ver", "proveedores.editar",
@@ -33,6 +35,7 @@ _PERMISSIONS: dict[str, frozenset[str]] = {
         "trabajos.ver", "trabajos.editar",
     }),
     CONTABILIDAD: frozenset({
+        "inicio.ver",
         "clientes.ver", "proveedores.ver",
         "ventas.ver", "compras.ver", "presupuestos.ver_margen",
         "contabilidad.ver", "contabilidad.editar", "ventas.rectificar",

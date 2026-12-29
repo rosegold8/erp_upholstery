@@ -78,11 +78,12 @@ class WorkOrdersService(Service):
         with self._tx(actor, "trabajos.ver") as uow:
             return uow.work.search(text, status)
 
-    def board(self, actor: User, text: str = "", late_only: bool = False) -> dict[str, list[WorkOrder]]:
+    def board(self, actor: User, text: str = "", late_only: bool = False,
+              soon_only: bool = False) -> dict[str, list[WorkOrder]]:
         """Órdenes abiertas, por la fase en la que están."""
         out: dict[str, list[WorkOrder]] = {s: [] for s in ORDER}
         for w in self.search(actor, text, "abierta"):
-            if not late_only or w.is_late(self.today()):
+            if (not late_only or w.is_late(self.today())) and (not soon_only or w.is_due_soon(self.today())):
                 out[w.stage].append(w)
         return out
 

@@ -153,6 +153,13 @@ class InventoryView(QWidget):
         self.rolls.refresh()
         self.reservations.refresh()
 
+    def show_stock(self, low: bool = False) -> None:
+        """Las existencias: todas o solo las que conviene reponer."""
+        self.tabs.setCurrentIndex(0)
+        self.search.clear()
+        self.low_only.setChecked(low)
+        self.refresh()
+
     @guarded("Inventario")
     def refresh(self) -> None:
         self._products = self._svc.stock_list(self._actor, self.search.text(), None,

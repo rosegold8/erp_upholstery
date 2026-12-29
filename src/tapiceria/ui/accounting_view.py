@@ -300,6 +300,13 @@ class AccountingView(QWidget):
         lay.addWidget(self.tabs)
         QShortcut(QKeySequence("F5"), self, activated=self.refresh_all)
 
+    def show_receivable(self) -> None:
+        """Todo lo que deben los clientes."""
+        self.tabs.setCurrentWidget(self.customers)
+        self.customers.search.clear()
+        self.customers.only_overdue.setChecked(False)
+        self.customers.refresh()
+
     def refresh_all(self) -> None:
         self.customers.refresh()
         self.suppliers.refresh()

@@ -27,15 +27,15 @@ src/tapiceria/
 ├─ core/                      config, db (conexión + UnitOfWork), errors, models, permissions, security, crypto
 ├─ domain/                    tax, validators, party, product, stock, sales, purchases, accounting, reports, company, changes,
 │                             billing, expenses, attachments, ledger, books, bank, estimates, rolls,
-│                             furniture, work, profit
+│                             furniture, work, profit, home
 ├─ repositories/              users, audit, company, billing, parties, products, stock, sales, purchases, payments, backups,
 │                             expenses, attachments, ledger, bank, estimates, rolls, furniture, work_orders
 ├─ services/                  auth, parties, catalog, inventory, sales, billing, purchases, accounting, reports, backup, company,
-│                             expenses, attachments, ledger, treasury, estimates, furniture, work_orders
+│                             expenses, attachments, ledger, treasury, estimates, furniture, work_orders, home
 ├─ reports/                   document_pdf (facturas) · pdf_report · excel_report (informes)
 ├─ tools/                     init_db (instalación inicial) · migrations
 └─ ui/                        login, main_window, users/parties/products/inventory/sales/purchases/
-                              expenses/accounting/treasury/ledger/reports/backup/company _view · widgets
+                              expenses/accounting/treasury/ledger/reports/backup/company/home _view · widgets
 tests/unit/                   lógica de negocio sin BD (rápidas)
 tests/integration/            contra MariaDB real: SQL, transacciones, concurrencia, copias reales
 ```
@@ -63,6 +63,7 @@ tests/integration/            contra MariaDB real: SQL, transacciones, concurren
 | 20 | Órdenes de trabajo | `work_orders` | una por trabajo del pedido emitido; fases, tiempos, material gastado y tablero |
 | 14 | Adjuntos | `attachments` | PDF y fotos dentro de la base; los permisos los comprueba el servicio que lo usa |
 | 11 | Migraciones | `tools/migrations` | cada fichero se aplica una vez, con copia previa y vuelta atrás |
+| 12 | Inicio | `home` | Las cifras salen de los mismos servicios que llenan cada lista; «Último hoy» lee `audit_log` según el permiso de cada persona |
 
 ## Reglas que garantiza el diseño
 - **Facturas sin huecos**: el borrador no tiene número. Al emitir, la fila de la serie se bloquea y se incrementa en la

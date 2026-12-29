@@ -93,6 +93,11 @@ class WorkOrder:
     def is_late(self, today: date) -> bool:
         return self.status == "abierta" and self.promised_on is not None and self.promised_on < today
 
+    def is_due_soon(self, today: date) -> bool:
+        """Se entrega hoy o en los próximos 7 días."""
+        return (self.status == "abierta" and self.promised_on is not None
+                and 0 <= (self.promised_on - today).days <= 7)
+
 
 def require_open(w: WorkOrder) -> None:
     if w.status != "abierta":

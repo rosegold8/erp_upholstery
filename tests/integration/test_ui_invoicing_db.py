@@ -164,4 +164,4 @@ def test_todas_las_secciones_se_abren_sin_errores(app, env, messages, monkeypatc
         app.processEvents()
         assert errors == [], title
         assert win.title.text() == title
-    assert len(titles) == 16 and not messages
+    assert len(titles) == 17 and not messages
