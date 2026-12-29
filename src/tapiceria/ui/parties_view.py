@@ -12,7 +12,7 @@ from ..core.errors import AppError
 from ..core.models import User
 from ..domain.party import Party
 from ..services.parties import PartiesService
-from .widgets import layout_columns, primary
+from .widgets import follow_state, layout_columns, primary
 
 
 class PartyDialog(QDialog):
@@ -105,12 +105,14 @@ class PartiesView(QWidget):
             for text, slot, key in (
                 (f"Nuevo {singular} (Ctrl+N)", self.new, "Ctrl+N"),
                 ("Editar (Ctrl+E)", self.edit, "Ctrl+E"),
-                ("Dar de baja / reactivar (Supr)", self.toggle_active, "Del"),
+                ("Dar de baja (Supr)", self.toggle_active, "Del"),
             ):
                 b = QPushButton(text)
                 b.clicked.connect(slot)
                 if key == "Ctrl+N":
                     primary(b)
+                elif key == "Del":
+                    follow_state(self.table, b, lambda: self._parties[self.table.currentRow()].active, "Supr")
                 QShortcut(QKeySequence(key), self, activated=slot)
                 row.addWidget(b)
             row.addStretch()

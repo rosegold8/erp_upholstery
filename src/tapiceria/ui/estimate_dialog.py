@@ -18,7 +18,7 @@ from ..domain.sales import DocLine
 from ..reports.document_pdf import money, qty
 from ..services.estimates import EstimateDefaults, EstimatesService, line_from_estimate
 from . import theme
-from .widgets import VatCombo, button, buttons, cm, dec, fill, note, row_of, spin, table
+from .widgets import VatCombo, button, buttons, cm, dec, fill, follow_state, note, row_of, spin, table
 
 
 def count(value: int = 1) -> QSpinBox:
@@ -393,11 +393,13 @@ class PieceTypesDialog(QDialog):
         extra = QFormLayout()
         extra.addRow("Mar&gen propuesto sobre los materiales:", self.margin)
         extra.addRow("&Días para avisar de un presupuesto sin respuesta:", self.days)
+        toggle = button("Dar de baja", self.toggle, can)
+        follow_state(self.table, toggle, lambda: self._types[self.table.currentRow()].active)
         lay = QVBoxLayout(self)
         lay.addWidget(self.table)
         lay.addLayout(form)
         lay.addLayout(row_of(button("Añadir", self.add, can), button("Guardar cambios", self.save, can),
-                             button("Baja / reactivar", self.toggle, can)))
+                             toggle))
         lay.addWidget(note("Cambiar un precio no altera los presupuestos ya hechos."))
         lay.addLayout(extra)
         lay.addLayout(row_of(button("Guardar propuesta", self.save_defaults, can)))

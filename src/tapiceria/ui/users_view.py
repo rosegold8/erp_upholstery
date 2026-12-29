@@ -11,7 +11,7 @@ from ..core import permissions
 from ..core.errors import AppError
 from ..core.models import User
 from ..services.auth import AuthService
-from .widgets import layout_columns, primary
+from .widgets import follow_state, layout_columns, primary
 
 
 class UserDialog(QDialog):
@@ -69,7 +69,9 @@ class UsersView(QWidget):
         row = QHBoxLayout()
         row.addWidget(primary(btn("Nuevo (Ctrl+N)", self.new_user, "Ctrl+N")))
         row.addWidget(btn("Editar (Ctrl+E)", self.edit_user, "Ctrl+E"))
-        row.addWidget(btn("Activar/Desactivar (Supr)", self.toggle_active, "Del"))
+        toggle = btn("Dar de baja (Supr)", self.toggle_active, "Del")
+        follow_state(self.table, toggle, lambda: self._users[self.table.currentRow()].active, "Supr")
+        row.addWidget(toggle)
         row.addWidget(btn("Restablecer contraseña", self.reset_password))
         row.addStretch()
         layout = QVBoxLayout(self)

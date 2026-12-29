@@ -130,7 +130,7 @@ La tela tiene 140 cm de ancho útil y el dibujo se repite cada 32 cm.
 | ENT-02 | Instalación en un equipo limpio | Una persona sin conocimientos técnicos deja el ERP funcionando solo con el manual, MariaDB incluida |
 | ENT-03 | Manual de usuario | Cada tarea habitual tiene sus pasos: presupuestar, facturar, cobrar, registrar un gasto y restaurar una copia |
 | INT-01 | Uso con teclado | Un presupuesto de 5 líneas se crea sin tocar el ratón |
-| INT-02 | Lectura en claro y en oscuro | Todo texto y todo resalte tiene un contraste de al menos 4,5 a 1 en los dos modos, y la interfaz está entera en español |
+| INT-02 | Lectura | Todo texto y todo resalte tiene un contraste de al menos 4,5 a 1. El programa se abre en claro aunque Windows esté en oscuro, y la interfaz está entera en español |
 
 ## Fase 6. Asistentes (opcional)
 

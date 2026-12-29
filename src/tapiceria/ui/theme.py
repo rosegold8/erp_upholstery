@@ -1,33 +1,34 @@
-"""Aspecto del programa: colores con significado, en claro y en oscuro, y estilo común de los controles.
+"""Aspecto del programa: colores con significado, letras y estilo común de los controles. Siempre en claro.
 
-Ninguna pantalla escribe un color fijo: lo pide aquí por su significado (`theme.color("danger")`), porque el mismo
-rojo no se lee sobre blanco y sobre negro. Los contrastes se comprueban en tests/unit/test_theme.py.
+Ninguna pantalla escribe un color fijo: lo pide aquí por su significado (`theme.color("danger")`).
+Los contrastes se comprueban en tests/unit/test_theme.py.
 """
 from __future__ import annotations
 
+from pathlib import Path
+
 from PySide6.QtCore import QLibraryInfo, Qt, QTranslator
-from PySide6.QtGui import QBrush, QColor, QPalette
+from PySide6.QtGui import QBrush, QColor, QFont, QFontDatabase, QPalette
 from PySide6.QtWidgets import QApplication, QTableWidgetItem
 
-LIGHT = {
-    "window": "#f7f4ec", "surface": "#ffffff", "raised": "#efe9db", "border": "#cfc6b2",
-    "text": "#24211c", "muted": "#665f52",
-    "accent": "#ffc95f", "on_accent": "#24211c", "selection": "#ffe5ad",
-    "danger": "#b00020", "success": "#1b6e3c",
-    "alert": "#fde3e1", "on_alert": "#7a0c18", "notice": "#fff3cd", "on_notice": "#5c4300",
+HERE = Path(__file__).parent
+TOKENS = {
+    "window": "#f1efe9", "surface": "#fffdf6", "sidebar": "#faf8f2", "raised": "#fff6dc",
+    "border": "#bfa35c", "line": "#e4dcc6",
+    "text": "#2d2a25", "muted": "#5f584b",
+    "accent": "#ffd473", "accent_hover": "#ffc95f", "on_accent": "#2d2a25",
+    "selection": "#fff0bd", "selected": "#ffd469", "header": "#ffe29a",
+    "danger": "#8f3a10", "success": "#1b6e3c",
+    "alert": "#fbdcb0", "on_alert": "#7f320c", "notice": "#fff3cd", "on_notice": "#5c4300",
 }
-DARK = {
-    "window": "#1d1c1a", "surface": "#282624", "raised": "#35322e", "border": "#4d4842",
-    "text": "#f3f0ea", "muted": "#b8b0a4",
-    "accent": "#ffc95f", "on_accent": "#24211c", "selection": "#5a4a25",
-    "danger": "#ff9a94", "success": "#7dd3a0",
-    "alert": "#54282a", "on_alert": "#ffdcd9", "notice": "#463a18", "on_notice": "#ffe6a8",
-}
-_current = LIGHT
 
 
 def color(name: str) -> QColor:
-    return QColor(_current[name])
+    return QColor(TOKENS[name])
+
+
+def title_font() -> QFont:
+    return QFont("Outfit", 17, QFont.Weight.DemiBold)
 
 
 def mark(item: QTableWidgetItem, kind: str) -> None:
@@ -36,44 +37,68 @@ def mark(item: QTableWidgetItem, kind: str) -> None:
     item.setForeground(QBrush(color(f"on_{kind}")))
 
 
-def _palette(t: dict[str, str]) -> QPalette:
+def _palette() -> QPalette:
     p, r = QPalette(), QPalette.ColorRole
     for role, name in ((r.Window, "window"), (r.Base, "surface"), (r.AlternateBase, "window"), (r.Button, "raised"),
                        (r.ToolTipBase, "raised"), (r.WindowText, "text"), (r.Text, "text"), (r.ButtonText, "text"),
                        (r.ToolTipText, "text"), (r.PlaceholderText, "muted"), (r.Highlight, "selection"),
                        (r.HighlightedText, "text"), (r.Mid, "border"), (r.Link, "text")):
-        p.setColor(role, QColor(t[name]))
+        p.setColor(role, color(name))
     for role in (r.WindowText, r.Text, r.ButtonText):
-        p.setColor(QPalette.ColorGroup.Disabled, role, QColor(t["muted"]))
+        p.setColor(QPalette.ColorGroup.Disabled, role, color("muted"))
     return p
 
 
 _QSS = """
-QPushButton, QToolButton {{ background: {raised}; border: 1px solid {border}; border-radius: 4px; padding: 5px 9px; }}
-QPushButton:hover, QToolButton:hover {{ border-color: {muted}; }}
-QPushButton:focus, QToolButton:focus {{ border: 2px solid {accent}; padding: 4px 8px; }}
-QPushButton:disabled, QToolButton:disabled {{ background: transparent; color: {muted}; }}
+QPushButton, QToolButton {{ background: {surface}; border: 1px solid {border}; border-radius: 15px; padding: 0 14px;
+    min-height: 28px; }}
+QPushButton:hover, QToolButton:hover {{ background: {raised}; }}
+QPushButton:pressed, QToolButton:pressed {{ background: {selection}; }}
+QPushButton:focus, QToolButton:focus {{ border: 2px solid {text}; padding: 0 13px; min-height: 26px; }}
+QPushButton:disabled, QToolButton:disabled {{ background: transparent; color: {muted}; border-color: {line}; }}
 QPushButton[primary="true"], QToolButton[primary="true"], QDialog QPushButton:default {{
-    background: {accent}; color: {on_accent}; border-color: {accent}; font-weight: 600; }}
-QPushButton[primary="true"]:focus, QToolButton[primary="true"]:focus {{ border-color: {text}; }}
-QToolButton[primary="true"] {{ padding-right: 26px; }}
-QToolButton::menu-button {{ width: 20px; border: none; }}
+    background: {accent}; color: {on_accent}; font-weight: 600; }}
+QPushButton[primary="true"]:hover, QToolButton[primary="true"]:hover, QDialog QPushButton:default:hover {{
+    background: {accent_hover}; }}
+QToolButton[primary="true"] {{ padding-right: 30px; }}
+QToolButton::menu-button {{ width: 24px; border: none; }}
+QToolButton::menu-arrow {{ image: url({chevron}); width: 10px; height: 10px; }}
 QToolButton::menu-indicator {{ image: none; }}
-QLineEdit {{ background: {surface}; border: 1px solid {border}; border-radius: 4px; padding: 5px 8px; }}
-QLineEdit:focus {{ border-color: {accent}; }}
-QHeaderView::section {{ background: {raised}; color: {text}; border: none; border-bottom: 1px solid {border};
-    padding: 6px 4px; font-weight: 600; }}
-QTableWidget {{ border: 1px solid {border}; gridline-color: {raised}; }}
-QListWidget#navigation {{ background: {surface}; border: none; border-right: 1px solid {border}; padding: 4px 0; outline: 0; }}
-QListWidget#navigation::item {{ padding: 0 10px 0 16px; border-left: 3px solid transparent; }}
+QMenu {{ background: {surface}; border: 1px solid {border}; padding: 6px 0; }}
+QMenu::item {{ padding: 7px 22px; }}
+QMenu::item:selected {{ background: {selection}; color: {text}; }}
+QMenu::separator {{ height: 1px; background: {line}; margin: 5px 0; }}
+QLineEdit {{ background: {surface}; border: 1px solid {border}; border-radius: 8px; padding: 0 10px; min-height: 28px; }}
+QLineEdit:focus {{ border: 2px solid {text}; padding: 0 9px; min-height: 26px; }}
+QAbstractSpinBox QLineEdit, QComboBox QLineEdit {{ border: none; padding: 0; min-height: 0; background: transparent; }}
+QAbstractSpinBox {{ min-height: 26px; }}
+QTableWidget QAbstractSpinBox {{ min-height: 0; }}
+QComboBox {{ background: {surface}; border: 1px solid {border}; border-radius: 8px; padding: 0 10px; min-height: 28px; }}
+QComboBox:focus {{ border: 2px solid {text}; padding: 0 9px; min-height: 26px; }}
+QComboBox:disabled, QLineEdit:disabled {{ background: {window}; color: {muted}; border-color: {line}; }}
+QComboBox::drop-down {{ border: none; width: 26px; }}
+QComboBox::down-arrow {{ image: url({chevron}); width: 10px; height: 10px; }}
+QTableWidget {{ gridline-color: {line}; background: {surface}; border: 1px solid {line}; border-radius: 10px;
+    selection-background-color: {selection}; selection-color: {text}; outline: 0; }}
+QHeaderView {{ background: transparent; }}
+QHeaderView::section {{ background: {header}; color: {text}; border: none; padding: 9px 6px; font-weight: 600; }}
+QHeaderView[rounded="true"]::section:horizontal:first {{ border-top-left-radius: 9px; }}
+QHeaderView::section:horizontal:last {{ border-top-right-radius: 9px; }}
+QHeaderView[rounded="true"]::section:horizontal:only-one {{ border-top-left-radius: 9px; border-top-right-radius: 9px; }}
+QHeaderView::section:vertical {{ background: {sidebar}; color: {muted}; padding: 0 6px; font-weight: 400; }}
+QTableCornerButton::section {{ background: {header}; border: none; border-top-left-radius: 9px; }}
+QWidget#sidebar, QListWidget#navigation {{ background: {sidebar}; border: none; outline: 0; }}
+QListWidget#navigation::item {{ padding: 0 12px; margin: 1px 10px; border-radius: 8px; }}
 QListWidget#navigation::item:hover:enabled {{ background: {raised}; }}
-QListWidget#navigation::item:selected {{ background: {selection}; color: {text}; border-left: 3px solid {accent}; }}
-QListWidget#navigation::item:disabled {{ color: {muted}; padding: 12px 10px 0 8px; }}
-QTabWidget::pane {{ border: 1px solid {border}; top: -1px; }}
-QTabBar::tab {{ background: {window}; color: {muted}; border: 1px solid {border}; padding: 6px 12px; margin-right: 2px; }}
-QTabBar::tab:selected {{ color: {text}; border-bottom: 2px solid {accent}; font-weight: 600; }}
+QListWidget#navigation::item:selected {{ background: {selected}; color: {text}; }}
+QListWidget#navigation::item:disabled {{ color: {muted}; }}
+QTabWidget::pane {{ border: 1px solid {line}; border-radius: 8px; top: -1px; }}
+QTabBar::tab {{ background: transparent; color: {muted}; border: none; border-bottom: 3px solid transparent;
+    padding: 7px 14px; }}
+QTabBar::tab:selected {{ color: {text}; border-bottom-color: {accent}; font-weight: 600; }}
 QTabBar::tab:hover, QTabBar::tab:focus {{ color: {text}; background: {raised}; }}
-QLabel[role="notice"] {{ background: {notice}; color: {on_notice}; border: 1px solid {border}; padding: 6px; }}
+QLabel[role="notice"] {{ background: {notice}; color: {on_notice}; border: 1px solid {border}; border-radius: 8px;
+    padding: 8px 10px; }}
 QLabel[role="error"] {{ color: {danger}; }}
 """
 
@@ -85,15 +110,13 @@ def translate(app: QApplication) -> bool:
             and app.installTranslator(translator))
 
 
-def apply(app: QApplication, scheme: str | None = None) -> None:
-    """Aplica el tema. Sin `scheme` ("light" o "dark"), sigue el modo claro u oscuro de Windows."""
-    global _current
-    if scheme is None:
-        if not app.property("themed"):
-            app.setProperty("themed", True)
-            app.styleHints().colorSchemeChanged.connect(lambda _: apply(app))
-        scheme = "dark" if app.styleHints().colorScheme() == Qt.ColorScheme.Dark else "light"
-    _current = DARK if scheme == "dark" else LIGHT
+def apply(app: QApplication) -> None:
+    app.styleHints().setColorScheme(Qt.ColorScheme.Light)      # también la barra de título, con Windows en oscuro
     app.setStyle("Fusion")                    # igual en Windows 10, Windows 11 y las pruebas
-    app.setPalette(_palette(_current))
-    app.setStyleSheet(_QSS.format(**_current))
+    for f in sorted((HERE / "fonts").glob("*.ttf")):
+        QFontDatabase.addApplicationFont(str(f))
+    font = QFont("Figtree", 10)
+    font.setFeature(QFont.Tag("tnum"), 1)     # cifras del mismo ancho: los importes quedan en columna
+    app.setFont(font)
+    app.setPalette(_palette())
+    app.setStyleSheet(_QSS.format(chevron=(HERE / "chevron.png").as_posix(), **TOKENS))

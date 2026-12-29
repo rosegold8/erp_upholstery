@@ -257,7 +257,7 @@ class ReservationsTab(QWidget):
         self.table = table(self.COLS)
         lay = QVBoxLayout(self)
         lay.addWidget(note("Material de los pedidos emitidos y sin facturar. Se libera al facturar o anular el pedido. En "
-                           "rojo, lo que no alcanza para todos los pedidos."))
+                           "naranja, lo que no alcanza para todos los pedidos."))
         lay.addWidget(self.table)
 
     def refresh(self) -> None:

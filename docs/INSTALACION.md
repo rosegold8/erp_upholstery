@@ -177,7 +177,7 @@ En el desplegable de estados, «Presupuestos sin respuesta» muestra los que lle
    como menos metros de tela.
 4. «Recontar…» corrige los metros de un rollo cuando no coinciden con los reales.
 
-Al emitir un pedido, su material queda reservado y deja de estar disponible. «Material reservado» muestra en rojo lo que falta
+Al emitir un pedido, su material queda reservado y deja de estar disponible. «Material reservado» muestra en naranja lo que falta
 comprar. Si va a gastar lo que está reservado para otro pedido, el programa lo pregunta antes.
 
 ## 11. Muebles y fotos
@@ -191,7 +191,7 @@ comprar. Si va a gastar lo que está reservado para otro pedido, el programa lo 
 Al emitir un pedido se crea una orden por cada línea con trabajo de tapicería o con mueble. No hay que darlas de alta.
 
 1. «Órdenes de trabajo» muestra un tablero con los encargos en la fase en que están. Pulse dos veces uno para abrirlo.
-2. Marque «Prometido para el» y ponga la fecha. Si se pasa, el encargo sale en rojo.
+2. Marque «Prometido para el» y ponga la fecha. Si se pasa, el encargo sale en naranja.
 3. Al acabar cada fase, pulse «Terminar». Si una no hace falta, «Omitir fase…» le pide el motivo.
 4. Para medir el tiempo, elija la fase y pulse «Iniciar contador». Puede cerrar la ventana: sigue contando hasta que lo detenga,
    termine la fase o empiece otra. «Corregir tiempo…» y «Anotar tiempo a mano…» piden un motivo. El tiempo no cambia el precio.
@@ -300,7 +300,7 @@ $env:TAPICERIA_TEST_PASSWORD = "..."; pytest   # + integración contra la BD tap
 | Ctrl+F · F5 | Buscar · refrescar |
 | Ctrl+Intro | Emitir (ventas) o enviar (compras) |
 | Ctrl+P · Ctrl+E | PDF · Excel (en Informes; Ctrl+P también en Ventas) |
-| F2 / F3 / F4 | Entrada, salida, ajuste de stock · en Contabilidad, F2 registra cobro/pago |
+| F2 / F3 / F4 | Entrada, salida, ajuste de stock · en Cobros y pagos, F2 registra cobro/pago |
 | Ctrl+R · Ctrl+G | Recibir mercancía · categorías |
 | F9 · Ins | Generar informe · añadir línea |
 | Ctrl+Q | Salir |

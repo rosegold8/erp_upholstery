@@ -22,6 +22,8 @@ terceros**. Datos extraídos de los metadatos de los paquetes instalados (versio
 | et_xmlfile | 2.0.0 | Requerido por openpyxl | MIT |
 | Chivo Mono (fuente) | peso 850 | Títulos de presupuestos, pedidos y facturas | OFL-1.1 |
 | IBM Plex Mono (fuente) | Regular y Bold | Texto de presupuestos, pedidos y facturas | OFL-1.1 |
+| Figtree (fuente) | Regular, SemiBold y Bold | Texto del programa | OFL-1.1 |
+| Outfit (fuente) | SemiBold | Títulos del programa | OFL-1.1 |
 | Python (intérprete incluido) | 3.14 | Lenguaje | PSF-2.0 |
 
 ## Solo para desarrollar y generar el ejecutable (no se distribuyen)
@@ -51,7 +53,8 @@ terceros**. Datos extraídos de los metadatos de los paquetes instalados (versio
 - **GPL (MariaDB, PyInstaller)**: MariaDB se usa como programa independiente a través de la red y de la línea de
   comandos (no se enlaza con el código). PyInstaller solo se usa para compilar; su excepción de bootloader permite
   distribuir el resultado sin condiciones GPL.
-- **OFL (fuentes)**: están en `src/tapiceria/reports/fonts` con su licencia. Se pueden distribuir con el programa e
-  incrustar en los PDF. `ChivoMono-ExtraBold.ttf` se obtuvo de la fuente variable de Google Fonts fijando el peso en 850.
+- **OFL (fuentes)**: están en `src/tapiceria/reports/fonts` y `src/tapiceria/ui/fonts` con su licencia. Se pueden distribuir con el programa e
+  incrustar en los PDF. `ChivoMono-ExtraBold.ttf` se obtuvo de la fuente variable de Google Fonts fijando el peso en 850,
+  y las de Figtree y Outfit, igual, en 400, 600 y 700.
 - Los textos completos de las licencias de las dependencias incluidas se copian en `licenses\` dentro del paquete,
   junto con `THIRD_PARTY_NOTICES.txt`.

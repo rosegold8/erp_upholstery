@@ -385,7 +385,7 @@ class WorkView(QWidget):
         self.pages = QStackedWidget()
         self.pages.addWidget(scroll)
         self.pages.addWidget(self.table)
-        self.help = note("Cada trabajo de un pedido emitido tiene su orden. Pulse dos veces una para abrirla. En rojo, las "
+        self.help = note("Cada trabajo de un pedido emitido tiene su orden. Pulse dos veces una para abrirla. En naranja, las "
                          "que superan su fecha prometida.")
         lay = QVBoxLayout(self)
         lay.addLayout(row_of(self.search, self.status, self.late))
