@@ -22,6 +22,7 @@ from ..services.company import CompanyService
 from ..services.estimates import EstimatesService
 from ..services.expenses import ExpensesService
 from ..services.furniture import FurnitureService
+from ..services.home import HomeService
 from ..services.inventory import InventoryService
 from ..services.ledger import LedgerService
 from ..services.parties import PartiesService
@@ -38,6 +39,7 @@ from .expenses_view import ExpensesView
 from .furniture_view import FurnitureView
 from .inventory_view import InventoryView
 from .header import Header
+from .home_view import HomeView
 from .ledger_view import LedgerView
 from .login import ChangePasswordDialog
 from .parties_view import PartiesView
@@ -62,7 +64,7 @@ def _column(*widgets: QWidget) -> QWidget:
 
 class MainWindow(QMainWindow):
     # primera sección de cada grupo del menú
-    GROUPS = {"Clientes": "Encargos", "Productos": "Almacén y compras", "Gastos": "Dinero",
+    GROUPS = {"Inicio": "", "Clientes": "Encargos", "Productos": "Almacén y compras", "Gastos": "Dinero",
               "Datos de la empresa": "Ajustes"}
 
     def __init__(self, auth: AuthService, user: User, uow_factory,
@@ -82,7 +84,7 @@ class MainWindow(QMainWindow):
             group = self.GROUPS.get(title, group)
             if not permissions.can(user.role, permission):
                 continue
-            if group != shown:
+            if group and group != shown:
                 head = QListWidgetItem(group)
                 head.setFlags(Qt.ItemFlag.NoItemFlags)
                 head.setSizeHint(QSize(0, 31))
@@ -100,7 +102,7 @@ class MainWindow(QMainWindow):
         self.header = Header()
         self.title = self.header.title
         self.menu.currentItemChanged.connect(self._show_section)
-        self.menu.setCurrentRow(1)                       # la fila 0 es el nombre del primer grupo
+        self.menu.setCurrentRow(0)
         brand = QLabel(APP_NAME)
         brand.setFont(theme.title_font())
         brand.setStyleSheet("font-size: 13pt;")
@@ -132,6 +134,7 @@ class MainWindow(QMainWindow):
             self.stack.setCurrentIndex(index)
             view = self.stack.currentWidget()
             sunset = isinstance(view, SalesView)
+            self.header.setHidden(isinstance(view, HomeView))        # Inicio lleva su propio atardecer
             self.header.show_section(item.text(), view.summary if sunset else "", sunset)
             # la cabecera alta no se suma al alto mínimo de la pantalla más alta: la ventana cabe en 768 píxeles
             self.stack.setMinimumHeight(view.minimumSizeHint().height() if sunset else 0)
@@ -139,6 +142,25 @@ class MainWindow(QMainWindow):
     def open_section(self, title: str) -> None:
         """Abre una sección por su nombre."""
         self.menu.setCurrentItem(self.menu.findItems(title, Qt.MatchFlag.MatchExactly)[0])
+
+    def go(self, place: str, order_id: int | None = None) -> None:
+        """Abre lo que se elige en Inicio: la lista de la que sale una cifra, un acceso o un trabajo."""
+        title, prepare = {
+            "presupuestos": ("Ventas y facturación", lambda v: v.show_quotes()),
+            "sin_respuesta": ("Ventas y facturación", lambda v: v.show_quotes(unanswered=True)),
+            "nuevo_presupuesto": ("Ventas y facturación", lambda v: v.new("presupuesto")),
+            "taller": ("Órdenes de trabajo", lambda v: v.show_board()),
+            "entregas": ("Órdenes de trabajo", lambda v: v.show_board(soon=True)),
+            "trabajo": ("Órdenes de trabajo", lambda v: v.show_order(order_id)),
+            "inventario": ("Inventario", lambda v: v.show_stock()),
+            "stock_bajo": ("Inventario", lambda v: v.show_stock(low=True)),
+            "compras": ("Compras", lambda v: v.refresh()),
+            "cobros": ("Cobros y pagos", lambda v: v.show_receivable()),
+            "informes": ("Informes", lambda v: None),
+            "copias": ("Copias de seguridad", lambda v: v.refresh()),
+        }[place]
+        self.open_section(title)
+        prepare(self.stack.currentWidget())
 
     def _sections(self, auth, user, factory, backups, backup_hours) -> list[tuple[str, str, Callable]]:
         """(título, permiso necesario, cómo se construye la pantalla)."""
@@ -156,7 +178,13 @@ class MainWindow(QMainWindow):
             view.restored.connect(self._on_restored)
             return view
 
+        def home():
+            care = ((lambda: backups.pending_care(backup_hours))
+                    if backups and permissions.can(user.role, "copias.gestionar") else None)
+            return HomeView(HomeService(factory), user, self.go, care)
+
         sections = [
+            ("Inicio", "inicio.ver", home),
             ("Clientes", "clientes.ver", people("customer", "cliente", "clientes")),
             ("Muebles", "trabajos.ver",
              lambda: FurnitureView(FurnitureService(factory), lambda: parties("customer").search(user), user)),

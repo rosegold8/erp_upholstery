@@ -512,6 +512,13 @@ class SalesView(QWidget):
         return more_button(groups)
 
     # ---------- utilidades ----------
+    def show_quotes(self, unanswered: bool = False) -> None:
+        """Solo los presupuestos: todos o los que nadie ha contestado."""
+        self.search.clear()
+        self.type.setCurrentIndex(self.type.findData("presupuesto"))
+        self.status.setCurrentIndex(self.status.findData(self.UNANSWERED) if unanswered else 0)
+        self.refresh()
+
     @guarded("Ventas")
     def refresh(self) -> None:
         """Vuelve a leer la lista. Sigue elegido el mismo documento."""

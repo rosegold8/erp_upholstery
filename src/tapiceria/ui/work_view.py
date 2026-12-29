@@ -342,14 +342,18 @@ class WorkView(QWidget):
         self.search = QLineEdit()
         self.search.setPlaceholderText("Buscar por cliente, trabajo, mueble o pedido (Ctrl+F)…")
         self.search.setClearButtonEnabled(True)
-        self.search.setMinimumWidth(360)
+        self.search.setMinimumWidth(300)
         self.status = QComboBox()
         for text, value in (("En el taller", "abierta"), ("Entregadas", "entregada"), ("Anuladas", "anulada")):
             self.status.addItem(text, value)
         self.late = QCheckBox("Solo las atrasadas")
+        self.soon = QCheckBox("Solo las de los próximos 7 días")
+        self.late.toggled.connect(lambda on: on and self.soon.setChecked(False))
+        self.soon.toggled.connect(lambda on: on and self.late.setChecked(False))
         self.search.textChanged.connect(self.refresh)
         self.status.currentIndexChanged.connect(self.refresh)
         self.late.toggled.connect(self.refresh)
+        self.soon.toggled.connect(self.refresh)
         self.timer = note("")
         self.stop_b = button("Detener contador", self.stop)
 
@@ -386,7 +390,7 @@ class WorkView(QWidget):
         self.help = note("Cada trabajo de un pedido emitido tiene su orden. Pulse dos veces una para abrirla. En naranja, las "
                          "que superan su fecha prometida.")
         lay = QVBoxLayout(self)
-        lay.addLayout(row_of(self.search, self.status, self.late))
+        lay.addLayout(row_of(self.search, self.status, self.late, self.soon))
         timer = QHBoxLayout()
         timer.addWidget(self.timer, 1)
         timer.addWidget(self.stop_b)
@@ -401,18 +405,27 @@ class WorkView(QWidget):
         super().showEvent(event)
         self.refresh()                                   # los pedidos emitidos mientras tanto
 
+    def show_board(self, soon: bool = False) -> None:
+        """Todo el taller, sin más filtro que el de las entregas próximas."""
+        self.search.clear()
+        self.status.setCurrentIndex(0)
+        self.late.setChecked(False)
+        self.soon.setChecked(soon)
+
     @guarded(TITLE)
     def refresh(self) -> None:
         status = self.status.currentData()
         self.late.setEnabled(status == "abierta")
+        self.soon.setEnabled(status == "abierta")
         self.pages.setCurrentIndex(0 if status == "abierta" else 1)
         mine = self._svc.running(self._actor)
         if status == "abierta":
-            board = self._svc.board(self._actor, self.search.text(), self.late.isChecked())
+            board = self._svc.board(self._actor, self.search.text(), self.late.isChecked(), self.soon.isChecked())
             self._show_board(board)
             if not any(board.values()):
-                late = self.late.isChecked() and not self.search.text()
-                self.empty_board.explain(bool(self.search.text()), "Ningún trabajo va con retraso." if late else "")
+                why = ("Ningún trabajo va con retraso." if self.late.isChecked() else
+                       "No hay entregas en los próximos 7 días." if self.soon.isChecked() else "")
+                self.empty_board.explain(bool(self.search.text()), "" if self.search.text() else why)
                 self.pages.setCurrentIndex(2)
         else:
             self._closed = self._svc.search(self._actor, self.search.text(), status)

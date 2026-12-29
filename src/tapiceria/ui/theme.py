@@ -114,6 +114,14 @@ QLabel[role="empty"] {{ color: {muted}; }}
 QFrame#nextStep {{ background: {strip}; border-radius: 12px; }}
 QFrame#nextStep QLabel {{ color: {on_strip}; }}
 QFrame#nextStep QPushButton:focus {{ border-color: {on_strip}; }}
+QPushButton#tile, QPushButton#lateTile {{ background: {surface}; border: 1px solid {line}; border-radius: 12px; padding: 0;
+    text-align: left; }}
+QPushButton#lateTile {{ background: {alert}; border-color: {border}; }}
+QPushButton#tile:hover, QPushButton#lateTile:hover {{ background: {raised}; border-color: {border}; }}
+QPushButton#tile:focus, QPushButton#lateTile:focus {{ border: 2px solid {text}; }}
+QPushButton#tile QLabel[role="small"] {{ color: {muted}; }}
+QPushButton#lateTile QLabel[role="small"] {{ color: {on_alert}; }}
+QScrollArea#home, QWidget#homePage {{ background: {window}; border: none; }}
 QLabel[role="error"] {{ color: {danger}; }}
 """
 
