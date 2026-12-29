@@ -3,10 +3,10 @@ from __future__ import annotations
 
 from decimal import Decimal
 
-from PySide6.QtCore import QDate, Qt
+from PySide6.QtCore import QDate
 from PySide6.QtGui import QKeySequence, QShortcut
-from PySide6.QtWidgets import (QAbstractItemView, QCheckBox, QComboBox, QCompleter, QDateEdit, QDialog,
-                               QDialogButtonBox, QDoubleSpinBox, QFormLayout, QHBoxLayout, QLabel, QLineEdit,
+from PySide6.QtWidgets import (QAbstractItemView, QCheckBox, QComboBox, QDateEdit, QDialog,
+                               QDialogButtonBox, QFormLayout, QHBoxLayout, QLabel, QLineEdit,
                                QMessageBox, QPlainTextEdit, QPushButton, QTableWidget, QTableWidgetItem, QVBoxLayout,
                                QWidget)
 
@@ -20,8 +20,8 @@ from ..domain.tax import compute_totals
 from ..services.catalog import CatalogService
 from ..services.parties import PartiesService
 from ..services.purchases import PurchasesService
-from .widgets import (EmptyTable, NextStep, VatCombo, allow_actions, button, chip, guarded, layout_columns, more_button, primary,
-                      save_loop, select_row)
+from .widgets import (EmptyTable, FormDialog, Group, NextStep, NumberEdit, SearchCombo, TotalBox, VatCombo, allow_actions, button, chip, guarded, layout_columns, more_button, party_labels, primary,
+                      save_loop, select_row, spin)
 
 
 class PurchaseLineDialog(QDialog):
@@ -31,23 +31,15 @@ class PurchaseLineDialog(QDialog):
         self.setMinimumWidth(440)
         ln = line or PurchaseLine()
         self._products = {p.id: p for p in products}
-        self.product = QComboBox()
+        self.product = SearchCombo("Escriba la referencia o el nombre")
         for p in products:
             self.product.addItem(f"{p.reference} — {p.name}", p.id)
-        self.product.setCurrentIndex(max(0, self.product.findData(ln.product_id)))
-        self.qty = QDoubleSpinBox()
-        self.qty.setDecimals(3)
-        self.qty.setRange(0, 999999)
-        self.qty.setValue(float(ln.quantity))
-        self.cost = QDoubleSpinBox()
-        self.cost.setDecimals(2)
-        self.cost.setRange(0, 9999999.99)
-        self.cost.setSuffix(" €")
-        self.cost.setValue(float(ln.unit_cost))
+        self.product.setCurrentIndex(self.product.findData(ln.product_id))
+        self.qty = spin(ln.quantity, 3, 999999, "")
+        self.cost = spin(ln.unit_cost)
         self.vat = VatCombo(ln.vat_rate)
         if line is None:
             self.product.currentIndexChanged.connect(self._defaults)
-            self._defaults()
         form = QFormLayout()
         form.addRow("&Producto:", self.product)
         form.addRow("&Cantidad:", self.qty)
@@ -60,6 +52,14 @@ class PurchaseLineDialog(QDialog):
         lay = QVBoxLayout(self)
         lay.addLayout(form)
         lay.addWidget(bb)
+
+    @guarded("Línea del pedido")
+    def accept(self) -> None:
+        try:
+            clean_purchase_line(self.value(), 1)
+        except AppError as exc:
+            raise AppError(str(exc).removeprefix("Línea 1: ").capitalize()) from exc
+        super().accept()
 
     def _defaults(self) -> None:
         p = self._products.get(self.product.currentData())
@@ -74,7 +74,7 @@ class PurchaseLineDialog(QDialog):
             unit_cost=Decimal(f"{self.cost.value():.2f}"), vat_rate=self.vat.currentData())
 
 
-class PurchaseDialog(QDialog):
+class PurchaseDialog(FormDialog):
     COLS = ("Producto", "Cantidad", "Recibido", "Coste", "IVA", "Importe")
 
     def __init__(self, order: PurchaseOrder, suppliers, products, receipts=None,
@@ -84,16 +84,16 @@ class PurchaseDialog(QDialog):
         self._names = {p.id: f"{p.reference} — {p.name}" for p in products}
         self.lines: list[PurchaseLine] = list(order.lines)
         self.setWindowTitle(f"Pedido de compra {order.display_number}")
-        self.resize(780, 580)
-        self.supplier = QComboBox()
-        for s in suppliers:
-            self.supplier.addItem(s.name, s.id)
+        self.resize(820, 620)
+        self.supplier = SearchCombo("Escriba el nombre del proveedor")
+        for s, text in zip(suppliers, party_labels(suppliers)):
+            self.supplier.addItem(text, s.id)
         idx = self.supplier.findData(order.supplier_id)
         if idx < 0 and order.supplier_id and order.supplier_name:
             self.supplier.addItem(order.supplier_name, order.supplier_id)
             idx = self.supplier.count() - 1
-        self.supplier.setCurrentIndex(max(0, idx))
-        self.has_expected = QCheckBox("Fecha prevista de entrega:")
+        self.supplier.setCurrentIndex(idx)             # en uno nuevo hay que elegirlo: ninguno sale puesto
+        self.has_expected = QCheckBox("Se espera el")
         self.expected = QDateEdit(QDate.currentDate().addDays(7))
         self.expected.setCalendarPopup(True)
         self.expected.setDisplayFormat("dd/MM/yyyy")
@@ -104,29 +104,32 @@ class PurchaseDialog(QDialog):
         self.has_expected.toggled.connect(self.expected.setEnabled)
         self.notes = QPlainTextEdit(order.notes or "")
         self.notes.setFixedHeight(54)
+        self.notes.setTabChangesFocus(True)
         self.table = QTableWidget(0, len(self.COLS))
         self.table.setHorizontalHeaderLabels(self.COLS)
         self.table.setSelectionBehavior(QAbstractItemView.SelectionBehavior.SelectRows)
         self.table.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
-        self.table.horizontalHeader().setStretchLastSection(True)
-        self.totals = QLabel()
-        self.totals.setStyleSheet("font-weight:bold; padding:4px;")
+        layout_columns(self.table, 0, (1, 2, 3, 4, 5))
+        self.empty = EmptyTable(self.table, "Todavía no hay líneas. Pulse Ins para añadir la primera.")
+        self.totals = TotalBox()
         form = QFormLayout()
         form.addRow("&Proveedor:", self.supplier)
         row = QHBoxLayout()
         row.addWidget(self.has_expected)
         row.addWidget(self.expected)
         row.addStretch()
-        form.addRow(row)
+        form.addRow("Entrega:", row)
         form.addRow("&Notas:", self.notes)
         lay = QVBoxLayout(self)
-        lay.addLayout(form)
+        lay.setSpacing(10)
+        lay.addWidget(Group("A quién se compra", form))
         if not readonly:
             btns = QHBoxLayout()
             for text, slot, key in (("Añadir línea (Ins)", self.add_line, "Ins"),
                                     ("Editar línea", self.edit_line, None),
                                     ("Quitar línea (Supr)", self.remove_line, "Del")):
                 b = QPushButton(text)
+                b.setAutoDefault(False)
                 b.clicked.connect(slot)
                 if key:
                     QShortcut(QKeySequence(key), self, activated=slot)
@@ -134,7 +137,7 @@ class PurchaseDialog(QDialog):
             btns.addStretch()
             lay.addLayout(btns)
             self.table.doubleClicked.connect(self.edit_line)
-        lay.addWidget(self.table)
+        lay.addWidget(self.table, 1)
         lay.addWidget(self.totals)
         if readonly and receipts is not None:
             hist = QPlainTextEdit()
@@ -159,6 +162,7 @@ class PurchaseDialog(QDialog):
                 w.setEnabled(False)
             self.notes.setReadOnly(True)
         else:
+            bb.button(QDialogButtonBox.StandardButton.Save).setText("Guardar (Ctrl+S)")
             QShortcut(QKeySequence("Ctrl+S"), self, activated=self.accept)
         self._fill()
 
@@ -178,8 +182,8 @@ class PurchaseDialog(QDialog):
             for j, v in enumerate(vals):
                 self.table.setItem(i, j, QTableWidgetItem(v))
         t = compute_totals(cleaned)
-        self.totals.setText(f"Subtotal {money(t.subtotal)}   IVA {money(t.vat_total)}   "
-                            f"TOTAL {money(t.total)}")
+        self.totals.show_total([("Base", money(t.subtotal)), ("IVA", money(t.vat_total))], "TOTAL", money(t.total))
+        self.empty.explain()
 
     def add_line(self) -> None:
         dlg = PurchaseLineDialog(self._products, parent=self)
@@ -220,18 +224,15 @@ class ReceiveDialog(QDialog):
         self.table = QTableWidget(len(pending), 5)
         self.table.setHorizontalHeaderLabels(("Producto", "Pedido", "Ya recibido", "Pendiente",
                                               "Recibir ahora"))
-        self.spins: list[QDoubleSpinBox] = []
+        self.spins: list[NumberEdit] = []
         for i, ln in enumerate(pending):
             for j, v in enumerate((f"{ln.product_reference} — {ln.product_name}",
                                    qty(ln.quantity), qty(ln.received_qty), qty(ln.pending))):
                 self.table.setItem(i, j, QTableWidgetItem(v))
-            sp = QDoubleSpinBox()
-            sp.setDecimals(3)
-            sp.setRange(0, float(ln.pending))
-            sp.setValue(float(ln.pending))
+            sp = spin(ln.pending, 3, float(ln.pending), "")
             self.table.setCellWidget(i, 4, sp)
             self.spins.append(sp)
-        self.table.horizontalHeader().setStretchLastSection(True)
+        layout_columns(self.table, 0, (1, 2, 3))
         self.notes = QLineEdit()
         self.notes.setPlaceholderText("Observaciones (p. ej. nº de albarán)")
         bb = QDialogButtonBox(QDialogButtonBox.StandardButton.Save |
@@ -257,11 +258,7 @@ class PricesDialog(QDialog):
         self._svc, self._actor = purchases, actor
         self.setWindowTitle("Comparar precios")
         self.resize(620, 360)
-        self.product = QComboBox()
-        self.product.setEditable(True)                     # se puede teclear para buscar
-        self.product.setInsertPolicy(QComboBox.InsertPolicy.NoInsert)
-        self.product.completer().setFilterMode(Qt.MatchFlag.MatchContains)
-        self.product.completer().setCompletionMode(QCompleter.CompletionMode.PopupCompletion)
+        self.product = SearchCombo("Escriba la referencia o el nombre")
         for p in products:
             self.product.addItem(f"{p.reference} — {p.name}", p.id)
         self.table = QTableWidget(0, 4)

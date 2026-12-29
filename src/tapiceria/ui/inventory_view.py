@@ -5,7 +5,7 @@ from decimal import Decimal
 
 from PySide6.QtCore import QDate
 from PySide6.QtGui import QKeySequence, QShortcut
-from PySide6.QtWidgets import (QCheckBox, QComboBox, QDateEdit, QDialog, QDialogButtonBox, QDoubleSpinBox, QFormLayout,
+from PySide6.QtWidgets import (QCheckBox, QComboBox, QDateEdit, QDialog, QDialogButtonBox, QFormLayout,
                                QHBoxLayout, QLabel, QLineEdit, QMessageBox, QPushButton, QTableWidgetItem, QTabWidget,
                                QVBoxLayout, QWidget)
 
@@ -16,7 +16,7 @@ from ..domain.reports import qty
 from ..services.inventory import InventoryService
 from . import theme
 from .rolls_view import LotFields, ReservationsTab, RollsTab, run_confirming
-from .widgets import EmptyTable, guarded, layout_columns, table
+from .widgets import NumberEdit, EmptyTable, guarded, layout_columns, table
 
 TITLES = {"entrada": "Entrada de mercancía", "salida": "Salida de mercancía",
           "ajuste": "Ajuste de inventario"}
@@ -28,12 +28,12 @@ class MovementDialog(QDialog):
         self.kind = kind
         self.setWindowTitle(f"{TITLES[kind]} — {product.reference}")
         self.setMinimumWidth(400)
-        self.qty = QDoubleSpinBox()
+        self.qty = NumberEdit()
         self.qty.setDecimals(3)
         self.qty.setRange(0, 999999999)
         self.qty.setSuffix(f" {product.unit}")
         self.reason = QLineEdit()
-        self.cost = QDoubleSpinBox()
+        self.cost = NumberEdit()
         self.cost.setDecimals(2)
         self.cost.setRange(0, 9999999.99)
         self.cost.setSuffix(" €")

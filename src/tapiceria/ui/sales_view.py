@@ -8,7 +8,7 @@ from typing import Callable
 from PySide6.QtCore import QDate, Signal
 from PySide6.QtGui import QAction, QKeySequence, QShortcut
 from PySide6.QtWidgets import (QAbstractItemView, QCheckBox, QComboBox, QDateEdit, QDialog, QDialogButtonBox,
-                               QDoubleSpinBox, QFileDialog, QFormLayout, QHBoxLayout, QInputDialog, QLabel, QLineEdit,
+                               QFileDialog, QFormLayout, QHBoxLayout, QInputDialog, QLabel, QLineEdit,
                                QMenu, QMessageBox, QPlainTextEdit, QPushButton, QTableWidget, QTableWidgetItem,
                                QToolButton, QVBoxLayout, QWidget)
 
@@ -28,8 +28,8 @@ from ..services.parties import PartiesService
 from ..services.sales import SalesService
 from .estimate_dialog import EstimateDialog, PieceTypesDialog
 from .furniture_view import create_furniture
-from .widgets import (EmptyTable, NextStep, VatCombo, allow_actions, button, chip, guarded, layout_columns, more_button, primary,
-                      save_loop, select_row)
+from .widgets import (EmptyTable, FormDialog, Group, NextStep, NumberEdit, SearchCombo, TotalBox, VatCombo, allow_actions, button, chip, guarded, layout_columns, more_button, party_labels, primary,
+                      save_loop, select_row, spin)
 
 
 class LineDialog(QDialog):
@@ -39,26 +39,15 @@ class LineDialog(QDialog):
         self.setMinimumWidth(460)
         ln = line or DocLine()
         self._products = {p.id: p for p in products}
-        self.product = QComboBox()
+        self.product = SearchCombo("Escriba la referencia o el nombre")
         self.product.addItem("(línea libre, sin producto)", None)
         for p in products:
             self.product.addItem(f"{p.reference} — {p.name}", p.id)
         self.product.setCurrentIndex(max(0, self.product.findData(ln.product_id)))
         self.description = QLineEdit(ln.description)
-        self.qty = QDoubleSpinBox()
-        self.qty.setDecimals(3)
-        self.qty.setRange(0, 999999)
-        self.qty.setValue(float(ln.quantity))
-        self.price = QDoubleSpinBox()
-        self.price.setDecimals(2)
-        self.price.setRange(0, 9999999.99)
-        self.price.setSuffix(" €")
-        self.price.setValue(float(ln.unit_price))
-        self.discount = QDoubleSpinBox()
-        self.discount.setDecimals(2)
-        self.discount.setRange(0, 100)
-        self.discount.setSuffix(" %")
-        self.discount.setValue(float(ln.discount_pct))
+        self.qty = spin(ln.quantity, 3, 999999, "")
+        self.price = spin(ln.unit_price)
+        self.discount = spin(ln.discount_pct, maximum=100, suffix=" %")
         self.vat = VatCombo(ln.vat_rate)
         self.product.currentIndexChanged.connect(self._on_product)
         form = QFormLayout()
@@ -75,6 +64,14 @@ class LineDialog(QDialog):
         lay = QVBoxLayout(self)
         lay.addLayout(form)
         lay.addWidget(bb)
+
+    @guarded("Línea del documento")
+    def accept(self) -> None:
+        try:
+            clean_line(self.value(), 1)
+        except AppError as exc:
+            raise AppError(str(exc).removeprefix("Línea 1: ").capitalize()) from exc
+        super().accept()
 
     def _on_product(self) -> None:
         p = self._products.get(self.product.currentData())
@@ -93,7 +90,7 @@ class LineDialog(QDialog):
             vat_rate=self.vat.currentData(), product_id=self.product.currentData())
 
 
-class DocumentDialog(QDialog):
+class DocumentDialog(FormDialog):
     COLS = ("Descripción", "Mueble", "Cantidad", "Precio", "Dto.", "IVA", "Importe")
     NEW_FURNITURE = "Crear un mueble nuevo…"
 
@@ -106,28 +103,26 @@ class DocumentDialog(QDialog):
         self._doc, self._products, self._readonly = doc, products, readonly
         self.lines: list[DocLine] = list(doc.lines)
         self.setWindowTitle(f"{doc.label} {doc.display_number}")
-        self.resize(900, 560)
-        self.customer = QComboBox()
-        for c in customers:
-            self.customer.addItem(f"{c.name}" + (f"  ({c.tax_id})" if c.tax_id else ""), c.id)
+        self.resize(900, 640)
+        self.customer = SearchCombo("Escriba el nombre o el NIF del cliente")
+        for c, text in zip(customers, party_labels(customers)):
+            self.customer.addItem(text, c.id)
         idx = self.customer.findData(doc.customer_id)
         if idx < 0 and doc.customer_id and doc.customer_name:   # cliente dado de baja
             self.customer.addItem(doc.customer_name, doc.customer_id)
             idx = self.customer.count() - 1
-        self.customer.setCurrentIndex(max(0, idx))
-        self.customer.setEditable(True)
-        self.customer.setInsertPolicy(QComboBox.InsertPolicy.NoInsert)
+        self.customer.setCurrentIndex(idx)             # en uno nuevo hay que elegirlo: ninguno sale puesto
         self.notes = QPlainTextEdit(doc.notes or "")
         self.notes.setFixedHeight(54)
+        self.notes.setTabChangesFocus(True)
         self.table = QTableWidget(0, len(self.COLS))
         self.table.setHorizontalHeaderLabels(self.COLS)
         self.table.setSelectionBehavior(QAbstractItemView.SelectionBehavior.SelectRows)
         self.table.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
-        self.table.horizontalHeader().setStretchLastSection(True)
-        for j, w in enumerate((300, 160, 80, 90, 60, 60)):
-            self.table.setColumnWidth(j, w)
-        self.totals = QLabel()
-        self.totals.setStyleSheet("font-weight:bold; padding:4px;")
+        layout_columns(self.table, 0, (2, 3, 4, 5, 6))
+        self.empty = EmptyTable(self.table, "Todavía no hay líneas. Pulse Ctrl+T para un trabajo de tapicería o Ins para "
+                                "una línea suelta.")
+        self.totals = TotalBox()
         form = QFormLayout()
         form.addRow("&Cliente:", self.customer)
         form.addRow("&Notas:", self.notes)
@@ -146,7 +141,8 @@ class DocumentDialog(QDialog):
             row.addStretch()
             form.addRow("Entrega:", row)
         lay = QVBoxLayout(self)
-        lay.addLayout(form)
+        lay.setSpacing(10)
+        lay.addWidget(Group("Para quién", form))
         if not readonly:
             row = QHBoxLayout()
             for text, slot, key in (("Añadir trabajo de tapicería (Ctrl+T)", self.add_work, "Ctrl+T"),
@@ -155,6 +151,7 @@ class DocumentDialog(QDialog):
                                     ("Mueble de la línea…", self.pick_furniture, None),
                                     ("Quitar línea (Supr)", self.remove_line, "Del")):
                 b = QPushButton(text)
+                b.setAutoDefault(False)
                 b.clicked.connect(slot)
                 if key:
                     QShortcut(QKeySequence(key), self, activated=slot)
@@ -184,11 +181,12 @@ class DocumentDialog(QDialog):
             self.delivered.setEnabled(False)
             self.delivery.setEnabled(False)
         else:
+            bb.button(QDialogButtonBox.StandardButton.Save).setText("Guardar (Ctrl+S)")
             QShortcut(QKeySequence("Ctrl+S"), self, activated=self.accept)
         self._fill()
 
     def _fill(self) -> None:
-        cleaned, _errors = [], False
+        cleaned = []
         for i, ln in enumerate(self.lines, start=1):
             if self._readonly or ln.advance_id:         # importes ya fijados: no se recalculan
                 cleaned.append(ln)
@@ -205,9 +203,11 @@ class DocumentDialog(QDialog):
             for j, v in enumerate(vals):
                 self.table.setItem(i, j, QTableWidgetItem(v))
         t = compute_totals(cleaned)
-        parts = [f"Base {money(b)} → IVA {rate:.0f} % {money(v)}" for rate, (b, v) in t.breakdown.items()]
-        self.totals.setText(f"{'   |   '.join(parts)}\nSubtotal {money(t.subtotal)}   "
-                            f"IVA {money(t.vat_total)}   TOTAL {money(t.total)}")
+        several = len(t.breakdown) > 1
+        parts = [part for rate, (b, v) in t.breakdown.items()
+                 for part in ((f"Base al {rate:.0f} %" if several else "Base", money(b)), (f"IVA {rate:.0f} %", money(v)))]
+        self.totals.show_total(parts, "TOTAL", money(t.total))
+        self.empty.explain()
 
     def add_line(self) -> None:
         dlg = LineDialog(self._products, parent=self)
@@ -317,7 +317,7 @@ class AdvanceDialog(QDialog):
         text = f"{order.customer_name}\nTotal del pedido: {money(order.total)}"
         if done:
             text += f"\nYa facturado en adelantos: {money(done)}"
-        self.pct = QDoubleSpinBox()
+        self.pct = NumberEdit()
         self.pct.setDecimals(2)
         self.pct.setRange(0.01, 100)
         self.pct.setSuffix(" %")
@@ -365,7 +365,7 @@ class RectifyDialog(QDialog):
         super().__init__(parent)
         self.setWindowTitle(f"Rectificar {invoice.full_number}")
         self.resize(680, 420)
-        self.inputs: dict[int, QDoubleSpinBox] = {}
+        self.inputs: dict[int, NumberEdit] = {}
         lines = [ln for ln in invoice.lines if pending[ln.id] > 0]
         table = QTableWidget(len(lines), 4)
         table.setHorizontalHeaderLabels(("Descripción", "Precio", "Pendiente", "Rectificar"))
@@ -373,15 +373,10 @@ class RectifyDialog(QDialog):
         for i, ln in enumerate(lines):
             for j, v in enumerate((ln.description, money(ln.unit_price), qty(pending[ln.id]))):
                 table.setItem(i, j, QTableWidgetItem(v))
-            spin = QDoubleSpinBox()
-            spin.setDecimals(3)
-            spin.setRange(0, float(pending[ln.id]))
-            spin.setValue(float(pending[ln.id]))
-            self.inputs[ln.id] = spin
-            table.setCellWidget(i, 3, spin)
-        table.resizeColumnsToContents()
-        table.setColumnWidth(0, 300)
-        table.setColumnWidth(3, 130)
+            field = spin(pending[ln.id], 3, float(pending[ln.id]), "")
+            self.inputs[ln.id] = field
+            table.setCellWidget(i, 3, field)
+        layout_columns(table, 0, (1, 2))
         self.restock = QCheckBox("El &material vuelve al almacén")
         self.restock.setChecked(True)
         self.reason = QLineEdit()
@@ -462,13 +457,14 @@ class SalesView(QWidget):
             new.setPopupMode(QToolButton.ToolButtonPopupMode.MenuButtonPopup)
             menu = QMenu(new)
             for t in ("factura", "presupuesto", "pedido"):
-                act = QAction(f"Nuevo {LABELS[t].lower()}", self)
+                act = QAction(f"Nuevo {LABELS[t].lower()}" + (" (Ctrl+Mayús+N)" if t == "presupuesto" else ""), self)
                 act.triggered.connect(lambda _=False, tt=t: self.new(tt))
                 menu.addAction(act)
             new.setMenu(menu)
             new.clicked.connect(lambda: self.new("factura"))
             row.addWidget(primary(new))
             QShortcut(QKeySequence("Ctrl+N"), self, activated=lambda: self.new("factura"))
+            QShortcut(QKeySequence("Ctrl+Shift+N"), self, activated=lambda: self.new("presupuesto"))
             QShortcut(QKeySequence("Ctrl+Return"), self, activated=self.issue)
         QShortcut(QKeySequence("Ctrl+E"), self, activated=self.open)
         QShortcut(QKeySequence("Ctrl+P"), self, activated=self.export_pdf)

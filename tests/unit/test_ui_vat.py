@@ -27,7 +27,9 @@ def test_los_formularios_conservan_el_iva(app, rate):
     assert ProductDialog([], p).vat.currentData() == rate
     assert LineDialog([p], DocLine("Tela", D(1), D(10), vat_rate=rate)).vat.currentData() == rate
     assert PurchaseLineDialog([p], PurchaseLine(1, D(1), D(1), rate)).vat.currentData() == rate
-    assert PurchaseLineDialog([p]).vat.currentData() == rate           # lo toma del producto
+    new = PurchaseLineDialog([p])
+    new.product.setCurrentIndex(0)
+    assert new.vat.currentData() == rate                                # lo toma del producto
 
 
 def test_los_nuevos_proponen_el_21(app):

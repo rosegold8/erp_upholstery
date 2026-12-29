@@ -7,7 +7,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from PySide6.QtCore import QLibraryInfo, Qt, QTranslator
+from PySide6.QtCore import QLibraryInfo, QLocale, Qt, QTranslator
 from PySide6.QtGui import QBrush, QColor, QFont, QFontDatabase, QPalette
 from PySide6.QtWidgets import QApplication, QTableWidgetItem
 
@@ -78,7 +78,10 @@ QLineEdit {{ background: {surface}; border: 1px solid {border}; border-radius: 8
 QLineEdit:focus {{ border: 2px solid {text}; padding: 0 9px; min-height: 26px; }}
 QAbstractSpinBox QLineEdit, QComboBox QLineEdit {{ border: none; padding: 0; min-height: 0; background: transparent; }}
 QAbstractSpinBox {{ min-height: 26px; }}
-QTableWidget QAbstractSpinBox {{ min-height: 0; }}
+QDoubleSpinBox {{ background: {surface}; border: 1px solid {border}; border-radius: 8px; padding: 0 10px; min-height: 28px; }}
+QDoubleSpinBox:focus {{ border: 2px solid {text}; padding: 0 9px; min-height: 26px; }}
+QDoubleSpinBox:disabled {{ background: {window}; color: {muted}; border-color: {line}; }}
+QTableWidget QAbstractSpinBox, QTableWidget QDoubleSpinBox:focus {{ min-height: 0; }}
 QComboBox {{ background: {surface}; border: 1px solid {border}; border-radius: 8px; padding: 0 10px; min-height: 28px; }}
 QComboBox:focus {{ border: 2px solid {text}; padding: 0 9px; min-height: 26px; }}
 QComboBox:disabled, QLineEdit:disabled {{ background: {window}; color: {muted}; border-color: {line}; }}
@@ -110,6 +113,11 @@ QFrame[role="notice"] {{ background: {notice}; }}
 QFrame[role="alert"] {{ background: {alert}; }}
 QFrame[role="notice"] QLabel {{ color: {on_notice}; }}
 QFrame[role="alert"] QLabel {{ color: {on_alert}; }}
+QFrame[role="group"] {{ background: {sidebar}; border: 1px solid {line}; border-radius: 10px; }}
+QFrame[role="total"] {{ background: {raised}; border: 1px solid {border}; border-radius: 10px; }}
+QPlainTextEdit, QListWidget {{ background: {surface}; border: 1px solid {border}; border-radius: 8px; }}
+QPlainTextEdit:focus, QListWidget:focus {{ border: 2px solid {text}; }}
+QListWidget#navigation:focus {{ border: none; }}
 QLabel[role="empty"] {{ color: {muted}; }}
 QFrame#nextStep {{ background: {strip}; border-radius: 12px; }}
 QFrame#nextStep QLabel {{ color: {on_strip}; }}
@@ -134,6 +142,7 @@ def translate(app: QApplication) -> bool:
 
 
 def apply(app: QApplication) -> None:
+    QLocale.setDefault(QLocale("es_ES"))      # importes y fechas se escriben igual en cualquier Windows
     app.styleHints().setColorScheme(Qt.ColorScheme.Light)      # también la barra de título, con Windows en oscuro
     app.setStyle("Fusion")                    # igual en Windows 10, Windows 11 y las pruebas
     for f in sorted((HERE / "fonts").glob("*.ttf")):

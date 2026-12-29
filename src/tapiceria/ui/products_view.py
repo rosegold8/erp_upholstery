@@ -16,7 +16,7 @@ from ..domain.product import UNITS, Product
 from ..domain.reports import money, qty
 from ..services.catalog import CatalogService
 from . import theme
-from .widgets import (EmptyTable, VatCombo, attempt, cm, dec, follow_state, guarded, layout_columns, primary, save_loop, spin)
+from .widgets import (NumberEdit, EmptyTable, VatCombo, attempt, cm, dec, follow_state, guarded, layout_columns, primary, save_loop, spin)
 
 
 def optional_cm(value) -> QDoubleSpinBox:
@@ -49,7 +49,7 @@ class ProductDialog(QDialog):
         self.sale = spin(p.sale_price)
         self.cost = spin(p.cost_price)
         self.vat = VatCombo(p.vat_rate)
-        self.min_stock = QDoubleSpinBox()
+        self.min_stock = NumberEdit()
         self.min_stock.setDecimals(3)
         self.min_stock.setRange(0, 999999999)
         self.min_stock.setValue(float(p.min_stock))

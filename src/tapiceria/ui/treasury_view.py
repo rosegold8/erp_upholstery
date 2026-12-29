@@ -5,7 +5,7 @@ from decimal import Decimal
 from pathlib import Path
 
 from PySide6.QtCore import Qt
-from PySide6.QtWidgets import (QAbstractItemView, QCheckBox, QComboBox, QDialog, QDialogButtonBox, QDoubleSpinBox,
+from PySide6.QtWidgets import (QAbstractItemView, QCheckBox, QComboBox, QDialog, QDialogButtonBox,
                                QFileDialog, QFormLayout, QInputDialog, QLabel, QLineEdit, QMessageBox, QSplitter,
                                QTabWidget, QVBoxLayout, QWidget)
 
@@ -17,7 +17,7 @@ from ..domain.bank import PENDING, STATUS_LABELS, BankAccount, BankTransaction, 
 from ..domain.reports import Report, money
 from ..services.treasury import TreasuryService
 from . import theme
-from .widgets import EmptyTable, button, export_report, fill, layout_columns, note, primary, row_of, show_report, table
+from .widgets import NumberEdit, EmptyTable, button, export_report, fill, layout_columns, note, primary, row_of, show_report, table
 
 TITLE = "Tesorería"
 
@@ -125,6 +125,7 @@ class TreasuryView(QWidget):
         split.addWidget(bottom)
         self.account.currentIndexChanged.connect(self.refresh)
         self.pending_only.toggled.connect(self.refresh)
+        self.table.setSelectionMode(QAbstractItemView.SelectionMode.SingleSelection)   # las propuestas son de uno solo
         self.table.itemSelectionChanged.connect(self._load_options)
         return split
 
@@ -246,7 +247,7 @@ class TreasuryView(QWidget):
     # ---------- previsión ----------
     def _forecast_tab(self) -> QWidget:
         self.own_balance = QCheckBox("Escribir yo el saldo de partida:")
-        self.opening = QDoubleSpinBox()
+        self.opening = NumberEdit()
         self.opening.setDecimals(2)
         self.opening.setRange(-9999999.99, 9999999.99)
         self.opening.setSuffix(" €")
