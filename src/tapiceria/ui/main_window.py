@@ -1,6 +1,7 @@
 """Ventana principal: menú lateral filtrado por rol y área de trabajo."""
 from __future__ import annotations
 
+from decimal import Decimal
 from typing import Callable
 
 from PySide6.QtCore import QSize, Qt
@@ -36,6 +37,7 @@ from .company_view import CompanyView
 from .expenses_view import ExpensesView
 from .furniture_view import FurnitureView
 from .inventory_view import InventoryView
+from .header import Header
 from .ledger_view import LedgerView
 from .login import ChangePasswordDialog
 from .parties_view import PartiesView
@@ -90,10 +92,13 @@ class MainWindow(QMainWindow):
             item.setData(Qt.ItemDataRole.UserRole, self.stack.count())
             item.setSizeHint(QSize(0, 28))
             self.menu.addItem(item)
-            self.stack.addWidget(build())
-        self.title = QLabel()
-        self.title.setFont(theme.title_font())
-        self.title.setContentsMargins(11, 12, 11, 0)
+            view = build()
+            if isinstance(view, SalesView):
+                view.summary_changed.connect(lambda text, v=view: self.stack.currentWidget() is v
+                                             and self.header.set_summary(text))
+            self.stack.addWidget(view)
+        self.header = Header()
+        self.title = self.header.title
         self.menu.currentItemChanged.connect(self._show_section)
         self.menu.setCurrentRow(1)                       # la fila 0 es el nombre del primer grupo
         brand = QLabel(APP_NAME)
@@ -106,7 +111,7 @@ class MainWindow(QMainWindow):
         side.setMaximumWidth(240)
         split = QSplitter()
         split.addWidget(side)
-        split.addWidget(_column(self.title, self.stack))
+        split.addWidget(_column(self.header, self.stack))
         split.setStretchFactor(1, 1)
         split.setSizes([210, 890])
         self.setCentralWidget(split)
@@ -125,7 +130,11 @@ class MainWindow(QMainWindow):
         index = item.data(Qt.ItemDataRole.UserRole) if item else None
         if index is not None:
             self.stack.setCurrentIndex(index)
-            self.title.setText(item.text())
+            view = self.stack.currentWidget()
+            sunset = isinstance(view, SalesView)
+            self.header.show_section(item.text(), getattr(view, "summary", ""), sunset)
+            # la cabecera alta no se suma al alto mínimo de la pantalla más alta: la ventana cabe en 768 píxeles
+            self.stack.setMinimumHeight(view.minimumSizeHint().height() if sunset else 0)
 
     def open_section(self, title: str) -> None:
         """Abre una sección por su nombre."""
@@ -139,6 +148,9 @@ class MainWindow(QMainWindow):
         def people(kind, singular, plural):
             return lambda: PartiesView(parties(kind), user, singular, plural, plural)
 
+        def pending():
+            return sum((i.pending for i in AccountingService(factory).open_invoices(user)), Decimal("0"))
+
         def backups_view():
             view = BackupsView(backups, user, backup_hours)
             view.restored.connect(self._on_restored)
@@ -150,7 +162,8 @@ class MainWindow(QMainWindow):
              lambda: FurnitureView(FurnitureService(factory), lambda: parties("customer").search(user), user)),
             ("Ventas y facturación", "ventas.ver", lambda: SalesView(
                 SalesService(factory), parties("customer"), CatalogService(factory), BillingService(factory),
-                EstimatesService(factory), FurnitureService(factory), user)),
+                EstimatesService(factory), FurnitureService(factory), user,
+                pending if permissions.can(user.role, "contabilidad.ver") else None)),
             ("Órdenes de trabajo", "trabajos.ver", lambda: WorkView(WorkOrdersService(factory), user)),
             ("Productos", "productos.ver", lambda: ProductsView(CatalogService(factory), user)),
             ("Inventario", "stock.ver", lambda: InventoryView(InventoryService(factory), user)),

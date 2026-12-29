@@ -111,6 +111,38 @@ class SalesDocument:
         return base + " simplificada" if self.fiscal_type in (SIMPLIFIED, "R5") else base
 
 
+def allowed_actions(doc: SalesDocument, derived: list[SalesDocument], discounted: bool = False) -> frozenset[str]:
+    """Lo que admite un documento en su estado. `derived`: los que han salido de él. `discounted`: es un adelanto
+    que ya se descontó en la factura final. Los servicios vuelven a comprobarlo al hacer cada cosa."""
+    out, live = set(), [d for d in derived if d.status != "anulado"]
+    next_type = {"presupuesto": "pedido", "pedido": "factura"}.get(doc.doc_type)
+    continued = any(d.doc_type == next_type and not d.is_advance for d in live)
+    if doc.status == "borrador":
+        out |= {"emitir", "eliminar"}
+    if doc.doc_type == "presupuesto" and doc.status == "emitido":
+        out.add("aceptar")
+    if not continued and (doc.doc_type, doc.status) in (("presupuesto", "emitido"), ("presupuesto", "aceptado"),
+                                                        ("pedido", "emitido")):
+        out.add("convertir")
+        if doc.doc_type == "pedido":
+            out.add("adelanto")
+    if next_type and doc.status in ("borrador", "emitido", "aceptado") and not live:
+        out.add("anular")
+    if doc.doc_type == "factura" and doc.status == "emitido" and not discounted:
+        out.add("rectificar")
+    return frozenset(out)
+
+
+def next_step(doc: SalesDocument, derived: list[SalesDocument]) -> str | None:
+    """La acción con la que sigue el encargo, o None si no queda ninguna desde este documento."""
+    if doc.doc_type in FISCAL_TYPES and doc.status == "emitido":
+        return "pdf"
+    allowed = allowed_actions(doc, derived)
+    advanced = any(d.is_advance and d.status == "emitido" for d in derived)
+    order = ("emitir", "aceptar", "convertir" if advanced or doc.doc_type == "presupuesto" else "adelanto")
+    return next((a for a in order if a in allowed), None)
+
+
 def _dec(value, label: str, places: str, maximum: Decimal) -> Decimal:
     try:
         d = Decimal(str(value))

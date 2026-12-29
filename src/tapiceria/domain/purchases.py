@@ -93,6 +93,21 @@ class GoodsReceipt:
     lines: list[tuple[str, str, Decimal]] = field(default_factory=list)  # (ref, nombre, cantidad)
 
 
+_ACTIONS = {"borrador": ("enviar", "eliminar"), "enviado": ("recibir", "cancelar"),
+            "parcial": ("recibir", "cerrar", "factura"), "recibido": ("factura",), "cancelado": ()}
+
+
+def allowed_actions(order: PurchaseOrder) -> frozenset[str]:
+    """Lo que admite un pedido en su estado. El servicio vuelve a comprobarlo al hacer cada cosa."""
+    return frozenset(_ACTIONS[order.status])
+
+
+def next_step(order: PurchaseOrder) -> str | None:
+    """La acción con la que sigue el pedido, o None si no queda ninguna."""
+    step = next(iter(_ACTIONS[order.status]), None)
+    return None if step == "factura" and (order.invoices or order.supplier_invoice_ref) else step
+
+
 def clean_purchase_line(ln: PurchaseLine, position: int) -> PurchaseLine:
     where = f"Línea {position}: "
     if not ln.product_id:

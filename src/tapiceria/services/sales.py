@@ -25,7 +25,7 @@ from ..core.errors import ConflictError, NotFoundError, ValidationError
 from ..core.models import User
 from ..domain.accounting import Payment, clean_payment
 from ..domain.changes import diff
-from ..domain.sales import (COMPLETE, FISCAL_TYPES, LABELS, RECTIFIES, SERIES, SIMPLIFIED, SIMPLIFIED_SERIES, DocLine,
+from ..domain.sales import (allowed_actions, next_step, COMPLETE, FISCAL_TYPES, LABELS, RECTIFIES, SERIES, SIMPLIFIED, SIMPLIFIED_SERIES, DocLine,
                             SalesDocument, advance_lines, clean_document, clean_pct, deduction_lines, format_number,
                             invoice_type, missing_data, pending_quantities, rectification_lines, with_lines)
 from ..domain.tax import compute_totals
@@ -74,6 +74,17 @@ class SalesService(Service):
                 doc.customer_name = doc.recipient.name
                 doc.customer_tax_id = doc.recipient.tax_id or None
             return doc
+
+    def options(self, actor: User, doc_id: int) -> tuple[frozenset[str], str | None]:
+        """(acciones que admite el documento y permite el rol, paso siguiente o None)."""
+        with self._tx(actor, "ventas.ver") as uow:
+            doc = self._must_get(uow, doc_id)
+            derived = uow.sales.children(doc_id)
+            discounted = doc.is_advance and self._final_invoice(uow, doc) is not None
+        allowed = frozenset(a for a in allowed_actions(doc, derived, discounted) if permissions.can(
+            actor.role, "ventas.rectificar" if a == "rectificar" else "ventas.editar"))
+        step = next_step(doc, derived)
+        return allowed, step if step == "pdf" or step in allowed else None
 
     def for_pdf(self, actor: User, doc_id: int) -> tuple[SalesDocument, dict]:
         """Documento y cabecera para imprimir. Lo ya emitido usa los datos fijados al emitirlo;
@@ -411,12 +422,17 @@ class SalesService(Service):
             return rect_id
 
     @staticmethod
+    def _final_invoice(uow, advance: SalesDocument) -> SalesDocument | None:
+        """Factura final ya emitida que descuenta este adelanto."""
+        return next((c for c in uow.sales.children(advance.parent_id) if c.doc_type == "factura"
+                     and not c.is_advance and c.status == "emitido"), None)
+
+    @staticmethod
     def _check_rectifiable(uow, inv: SalesDocument) -> None:
         if inv.doc_type != "factura" or inv.status != "emitido":
             raise ConflictError("Solo se puede rectificar una factura emitida que no esté ya anulada.")
         if inv.is_advance:
-            final = next((c for c in uow.sales.children(inv.parent_id) if c.doc_type == "factura"
-                          and not c.is_advance and c.status == "emitido"), None)
+            final = SalesService._final_invoice(uow, inv)
             if final:
                 raise ConflictError(f"Este adelanto ya se descontó en la factura {final.full_number}. "
                                     "Rectifique primero esa factura.")

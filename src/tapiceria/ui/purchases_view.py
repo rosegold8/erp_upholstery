@@ -13,14 +13,15 @@ from PySide6.QtWidgets import (QAbstractItemView, QCheckBox, QComboBox, QComplet
 from ..core import permissions
 from ..core.errors import AppError
 from ..core.models import User
-from ..domain.purchases import STATUS_LABELS, PurchaseLine, PurchaseOrder, clean_purchase_line
+from ..domain.purchases import (STATUS_LABELS, PurchaseLine, PurchaseOrder, allowed_actions, clean_purchase_line,
+                                next_step)
 from ..domain.reports import money, qty
 from ..domain.tax import compute_totals
 from ..services.catalog import CatalogService
 from ..services.parties import PartiesService
 from ..services.purchases import PurchasesService
-from . import theme
-from .widgets import VatCombo, guarded, layout_columns, more_button, primary, save_loop
+from .widgets import (NextStep, VatCombo, allow_actions, button, chip, guarded, layout_columns, more_button, primary,
+                      save_loop, select_row)
 
 
 class PurchaseLineDialog(QDialog):
@@ -296,13 +297,14 @@ class PurchasesView(QWidget):
     COLUMNS = ("Número", "Fecha", "Proveedor", "Total", "Recibido", "Estado", "Factura prov.",
                "Vencimiento")
     PENDING = ("enviado", "parcial")
+    CHIPS = {"borrador": "draft", "enviado": "open", "parcial": "open", "recibido": "done", "cancelado": "void"}
 
     def __init__(self, purchases: PurchasesService, suppliers: PartiesService,
                  catalog: CatalogService, actor: User, parent=None):
         super().__init__(parent)
         self._svc, self._suppliers, self._catalog, self._actor = purchases, suppliers, catalog, actor
         self._orders: list[PurchaseOrder] = []
-        can_edit = permissions.can(actor.role, "compras.editar")
+        self._can_edit = can_edit = permissions.can(actor.role, "compras.editar")
 
         self.search = QLineEdit()
         self.search.setPlaceholderText("Buscar por número, proveedor o factura (Ctrl+F)…")
@@ -318,7 +320,8 @@ class PurchasesView(QWidget):
         self.table.setHorizontalHeaderLabels(self.COLUMNS)
         self.table.setSelectionBehavior(QAbstractItemView.SelectionBehavior.SelectRows)
         self.table.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
-        layout_columns(self.table, 2, (3, 4))
+        layout_columns(self.table, 2, (3, 4), chips=5)
+        self.table.itemSelectionChanged.connect(self._show_step)
         self.table.doubleClicked.connect(self.open)
 
         top = QHBoxLayout()
@@ -330,27 +333,25 @@ class PurchasesView(QWidget):
             prices.clicked.connect(self.compare_prices)
             top.addWidget(prices)
         lay.addLayout(top)
+        self.open_button = button("Abrir (Ctrl+E)", self.open)
+        QShortcut(QKeySequence("Ctrl+E"), self, activated=self.open)
+        row = QHBoxLayout()
         if can_edit:
-            row = QHBoxLayout()
-            for text, slot, key in (
-                ("Nuevo pedido (Ctrl+N)", self.new, "Ctrl+N"),
-                ("Abrir / editar (Ctrl+E)", self.open, "Ctrl+E"),
-                ("Enviar (Ctrl+Enter)", self.send, "Ctrl+Return"),
-                ("Recibir mercancía (Ctrl+R)", self.receive, "Ctrl+R"),
-            ):
-                b = QPushButton(text)
-                b.clicked.connect(slot)
-                if key == "Ctrl+N":
-                    primary(b)
+            row.addWidget(primary(button("Nuevo pedido (Ctrl+N)", self.new)))
+            for slot, key in ((self.new, "Ctrl+N"), (self.send, "Ctrl+Return"), (self.receive, "Ctrl+R"),
+                              (self.delete_draft, "Del")):
                 QShortcut(QKeySequence(key), self, activated=slot)
-                row.addWidget(b)
-            QShortcut(QKeySequence("Del"), self, activated=self.delete_draft)
-            row.addStretch()
-            row.addWidget(more_button([
-                [("Nº de factura y vencimiento…", self.supplier_invoice)],
-                [("Cerrar parcial", self.close_partial), ("Cancelar pedido", self.cancel),
-                 ("Eliminar borrador (Supr)", self.delete_draft)]]))
-            lay.addLayout(row)
+        row.addWidget(self.open_button)
+        row.addStretch()
+        self.more = more_button([
+            [("Nº de factura y vencimiento…", self.supplier_invoice, "factura")],
+            [("Cerrar parcial", self.close_partial, "cerrar"), ("Cancelar pedido", self.cancel, "cancelar"),
+             ("Eliminar borrador (Supr)", self.delete_draft, "eliminar")]])
+        if can_edit:
+            row.addWidget(self.more)
+        lay.addLayout(row)
+        self.next = NextStep("Elija un pedido de la lista para ver el paso siguiente.")
+        lay.addWidget(self.next)
         lay.addWidget(self.table)
         QShortcut(QKeySequence("Ctrl+F"), self, activated=self.search.setFocus)
         QShortcut(QKeySequence("F5"), self, activated=self.refresh)
@@ -359,8 +360,11 @@ class PurchasesView(QWidget):
     # ---------- utilidades ----------
     @guarded("Compras")
     def refresh(self) -> None:
+        """Vuelve a leer la lista. Sigue elegido el mismo pedido."""
+        chosen = self._current().id if self._current() else None
         self._orders = self._svc.search(self._actor, self.status.currentData(), None,
                                         self.search.text())
+        self.table.blockSignals(True)
         self.table.setRowCount(len(self._orders))
         for i, o in enumerate(self._orders):
             vals = (o.display_number, f"{o.order_date:%d/%m/%Y}" if o.order_date else "",
@@ -368,12 +372,34 @@ class PurchasesView(QWidget):
                     STATUS_LABELS[o.status], o.invoices or o.supplier_invoice_ref or "",
                     f"{o.due_date:%d/%m/%Y}" if o.due_date else "")
             for j, v in enumerate(vals):
-                item = QTableWidgetItem(v)
-                if o.status == "borrador":
-                    item.setForeground(theme.color("muted"))
-                elif o.status == "cancelado":
-                    item.setForeground(theme.color("danger"))
-                self.table.setItem(i, j, item)
+                self.table.setItem(i, j, chip(v, self.CHIPS[o.status]) if j == 5 else QTableWidgetItem(v))
+        select_row(self.table, next((i for i, o in enumerate(self._orders) if o.id == chosen), None))
+        self.table.blockSignals(False)
+        self._show_step()
+
+    def _current(self) -> PurchaseOrder | None:
+        r = self.table.currentRow()
+        return self._orders[r] if 0 <= r < len(self._orders) else None
+
+    def _show_step(self) -> None:
+        """Ajusta la franja y las acciones al pedido elegido."""
+        o = self._current()
+        self.open_button.setEnabled(o is not None)
+        allow_actions(self.more, allowed_actions(o) if o else ())
+        if o is None:
+            self.next.show_step()
+            return
+        step = next_step(o) if self._can_edit else None
+        receive = ("Recibir mercancía (Ctrl+R)", self.receive)
+        text = {
+            "enviar": ("Borrador. Al enviarlo recibe su número y ya no se puede modificar.",
+                       "Enviar (Ctrl+Enter)", self.send),
+            "recibir": (("Enviado al proveedor. Cuando llegue la mercancía, anótela." if o.status == "enviado"
+                         else "Falta mercancía por llegar. Si no va a venir, ciérrelo en «Más acciones»."), *receive),
+            "factura": ("Recibido. Falta anotar la factura del proveedor.",
+                        "Nº de factura y vencimiento…", self.supplier_invoice),
+        }.get(step, (f"{STATUS_LABELS[o.status]}. No tiene más pasos pendientes para usted.",))
+        self.next.show_step(f"{o.display_number}, {o.supplier_name or ''}", *text)
 
     def _selected(self) -> PurchaseOrder | None:
         r = self.table.currentRow()

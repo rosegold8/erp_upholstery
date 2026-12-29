@@ -7,11 +7,11 @@ from functools import wraps
 from typing import Callable
 
 from PySide6.QtCore import QDate, QSize, Qt
-from PySide6.QtGui import QKeySequence, QShortcut
+from PySide6.QtGui import QKeySequence, QPainter, QShortcut
 from PySide6.QtWidgets import (QAbstractItemView, QComboBox, QDateEdit, QDialog, QDialogButtonBox, QDoubleSpinBox,
-                               QFileDialog, QHBoxLayout, QLabel, QMenu, QMessageBox, QPushButton, QStyle,
-                               QStyledItemDelegate, QStyleOptionViewItem, QTableWidget,
-                               QTableWidgetItem, QToolButton, QWidget)
+                               QFileDialog, QFrame, QHBoxLayout, QLabel, QMenu, QMessageBox, QPushButton,
+                               QSizePolicy, QStyle, QStyledItemDelegate, QStyleOptionViewItem, QTableWidget,
+                               QTableWidgetItem, QToolButton, QVBoxLayout, QWidget)
 
 from ..core.errors import AppError
 from ..domain.product import VAT_RATES
@@ -65,7 +65,7 @@ def note(text: str) -> QLabel:
 
 
 def primary(b):
-    """Marca la acción principal de una pantalla. Solo debe haber una."""
+    """Marca la acción principal de una pantalla: una por barra, aparte de la del paso siguiente."""
     b.setProperty("primary", True)
     return b
 
@@ -82,8 +82,9 @@ def follow_state(view, b: QPushButton, is_active: Callable[[], bool], key: str =
     update()
 
 
-def more_button(groups: list[list[tuple[str, Callable]]]) -> QToolButton:
-    """Botón con las acciones menos frecuentes. Cada grupo de (texto, función) va separado por una línea."""
+def more_button(groups: list[list[tuple]]) -> QToolButton:
+    """Botón con las acciones menos frecuentes. Cada grupo de (texto, función) va separado por una línea. Las que
+    dependen del documento llevan además su nombre, y las activa `allow_actions`."""
     b = QToolButton()
     b.setText("Más acciones ▾")
     b.setPopupMode(QToolButton.ToolButtonPopupMode.InstantPopup)
@@ -91,10 +92,62 @@ def more_button(groups: list[list[tuple[str, Callable]]]) -> QToolButton:
     for i, group in enumerate(groups):
         if i:
             menu.addSeparator()
-        for text, slot in group:
-            menu.addAction(text).triggered.connect(lambda _=False, s=slot: s())
+        for text, slot, *name in group:
+            act = menu.addAction(text)
+            act.setData(name[0] if name else None)
+            act.triggered.connect(lambda _=False, s=slot: s())
     b.setMenu(menu)
     return b
+
+
+def allow_actions(more: QToolButton, allowed) -> None:
+    for act in more.menu().actions():
+        if act.data():
+            act.setEnabled(act.data() in allowed)
+
+
+class NextStep(QFrame):
+    """Franja con el documento elegido, su situación y la acción con la que sigue."""
+
+    def __init__(self, hint: str):
+        super().__init__()
+        self.setObjectName("nextStep")
+        self.setFixedHeight(56)               # siempre igual: la tabla no salta al cambiar de fila
+        self._hint, self._slot = hint, None
+        self.title, self.text = QLabel(), QLabel()
+        font = theme.title_font()
+        font.setPointSize(12)
+        self.title.setFont(font)
+        for w in (self.title, self.text):     # un nombre muy largo no ensancha la ventana
+            w.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Preferred)
+        self.button = primary(button("", lambda: self._slot()))
+        texts = QVBoxLayout()
+        texts.setSpacing(0)
+        texts.addWidget(self.title)
+        texts.addWidget(self.text)
+        lay = QHBoxLayout(self)
+        lay.setContentsMargins(16, 6, 12, 6)
+        lay.addLayout(texts, 1)
+        lay.addWidget(self.button)
+        self.show_step()
+
+    def show_step(self, title: str = "", text: str = "", action: str = "", slot: Callable | None = None) -> None:
+        self.title.setText(title)
+        self.title.setVisible(bool(title))
+        self.text.setText(text or self._hint)
+        self.text.setToolTip(text)
+        self._slot = slot
+        self.button.setText(action)
+        self.button.setVisible(bool(action))
+
+
+def select_row(t: QTableWidget, row: int | None) -> None:
+    """Elige una fila, o ninguna si `row` es None."""
+    if row is None:
+        t.setCurrentItem(None)
+        t.clearSelection()
+    else:
+        t.setCurrentCell(row, 0)
 
 
 class _Cell(QStyledItemDelegate):
@@ -124,8 +177,47 @@ class _Cell(QStyledItemDelegate):
         painter.drawLine(option.rect.bottomLeft(), option.rect.bottomRight())
 
 
-def layout_columns(t: QTableWidget, main: int, right: tuple[int, ...] = ()) -> None:
-    """La columna `main` ocupa el espacio libre; las demás, lo que mide su contenido. `right`: importes y cantidades."""
+CHIP = Qt.ItemDataRole.UserRole
+
+
+def chip(text: str, kind: str) -> QTableWidgetItem:
+    """Celda de estado para una columna `chips` de `layout_columns`. `kind`: una de `theme.CHIPS`."""
+    item = QTableWidgetItem(text)
+    item.setData(CHIP, kind)
+    return item
+
+
+class _Chip(_Cell):
+    """Estado escrito en una etiqueta de color."""
+    PAD = 10
+
+    def sizeHint(self, option, index) -> QSize:
+        return super().sizeHint(option, index) + QSize(2 * self.PAD, 0)
+
+    def paint(self, painter, option, index) -> None:
+        full = QStyleOptionViewItem(option)
+        self.initStyleOption(full, index)
+        text, full.text = full.text, ""
+        back, fore = (theme.color(t) for t in theme.CHIPS[index.data(CHIP)])
+        full.widget.style().drawControl(QStyle.ControlElement.CE_ItemViewItem, full, painter, full.widget)
+        pill = option.rect.adjusted(self.MARGIN, 7, -self.MARGIN, -7)
+        pill.setWidth(min(pill.width(), full.fontMetrics.horizontalAdvance(text) + 2 * self.PAD))
+        painter.save()
+        painter.setRenderHint(QPainter.RenderHint.Antialiasing)
+        painter.setPen(Qt.PenStyle.NoPen)
+        painter.setBrush(back)
+        painter.drawRoundedRect(pill, pill.height() / 2, pill.height() / 2)
+        painter.setFont(full.font)
+        painter.setPen(fore)
+        painter.drawText(pill, Qt.AlignmentFlag.AlignCenter, text)
+        painter.restore()
+        painter.setPen(theme.color("line"))
+        painter.drawLine(option.rect.bottomLeft(), option.rect.bottomRight())
+
+
+def layout_columns(t: QTableWidget, main: int, right: tuple[int, ...] = (), chips: int = -1) -> None:
+    """La columna `main` ocupa el espacio libre; las demás, lo que mide su contenido. `right`: importes y
+    cantidades. `chips`: la columna de estado, hecha con `chip`."""
     header = t.horizontalHeader()
     header.setStretchLastSection(False)
     header.setProperty("rounded", True)
@@ -133,10 +225,10 @@ def layout_columns(t: QTableWidget, main: int, right: tuple[int, ...] = ()) -> N
     t.verticalHeader().hide()
     t.verticalHeader().setDefaultSectionSize(36)
     t.setShowGrid(False)
-    left_cell, right_cell = _Cell(t), _Cell(t, right=True)
+    left_cell, right_cell, chip_cell = _Cell(t), _Cell(t, right=True), _Chip(t)
     for j in range(t.columnCount()):
         header.setSectionResizeMode(j, header.ResizeMode.Stretch if j == main else header.ResizeMode.ResizeToContents)
-        t.setItemDelegateForColumn(j, right_cell if j in right else left_cell)
+        t.setItemDelegateForColumn(j, chip_cell if j == chips else right_cell if j in right else left_cell)
         t.horizontalHeaderItem(j).setTextAlignment(
             (Qt.AlignmentFlag.AlignRight if j in right else Qt.AlignmentFlag.AlignLeft) | Qt.AlignmentFlag.AlignVCenter)
 
