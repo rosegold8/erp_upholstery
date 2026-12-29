@@ -20,7 +20,7 @@ from ..domain.tax import compute_totals
 from ..services.catalog import CatalogService
 from ..services.parties import PartiesService
 from ..services.purchases import PurchasesService
-from .widgets import (NextStep, VatCombo, allow_actions, button, chip, guarded, layout_columns, more_button, primary,
+from .widgets import (EmptyTable, NextStep, VatCombo, allow_actions, button, chip, guarded, layout_columns, more_button, primary,
                       save_loop, select_row)
 
 
@@ -353,6 +353,9 @@ class PurchasesView(QWidget):
         self.next = NextStep("Elija un pedido de la lista para ver el paso siguiente.")
         lay.addWidget(self.next)
         lay.addWidget(self.table)
+        self.none = EmptyTable(self.table, "Aquí saldrán sus pedidos a proveedores. Antes del primero, cree el "
+                               "proveedor y los productos.",
+                               *(("Nuevo pedido", self.new) if can_edit else ()))
         QShortcut(QKeySequence("Ctrl+F"), self, activated=self.search.setFocus)
         QShortcut(QKeySequence("F5"), self, activated=self.refresh)
         self.refresh()
@@ -373,6 +376,7 @@ class PurchasesView(QWidget):
                     f"{o.due_date:%d/%m/%Y}" if o.due_date else "")
             for j, v in enumerate(vals):
                 self.table.setItem(i, j, chip(v, self.CHIPS[o.status]) if j == 5 else QTableWidgetItem(v))
+        self.none.explain(bool(self.search.text() or self.status.currentData()))
         select_row(self.table, next((i for i, o in enumerate(self._orders) if o.id == chosen), None))
         self.table.blockSignals(False)
         self._show_step()

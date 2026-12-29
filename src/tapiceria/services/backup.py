@@ -126,6 +126,13 @@ class BackupService:
     def last_backup(self, kinds: tuple[str, ...] = ("auto", "manual")) -> BackupInfo | None:
         return next((b for b in self.list_backups() if b.kind in kinds), None)
 
+    def pending_care(self, interval_hours: int) -> tuple[str, ...]:
+        """Lo que falta para que los datos estén a salvo, de más a menos grave: «sin_copia», «sin_automatica»
+        (en este equipo) y «sin_cifrar»."""
+        checks = (("sin_copia", self.last_backup() is None), ("sin_automatica", interval_hours <= 0),
+                  ("sin_cifrar", not self.encryption_enabled()))
+        return tuple(name for name, missing in checks if missing)
+
     # ================================================================ cifrado
     def _key(self) -> str | None:
         """Clave activa o None si el cifrado está desactivado. Si no se puede leer, falla:

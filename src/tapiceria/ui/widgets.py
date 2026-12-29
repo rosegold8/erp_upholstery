@@ -141,6 +141,63 @@ class NextStep(QFrame):
         self.button.setVisible(bool(action))
 
 
+class Notice(QFrame):
+    """Aviso con el botón que lo resuelve. `kind`: «notice» o, si es grave, «alert»."""
+
+    def __init__(self, text: str, kind: str = "notice", action: str = "", slot: Callable | None = None):
+        super().__init__()
+        self.setProperty("role", kind)
+        self.text = note(text)
+        lay = QHBoxLayout(self)
+        lay.setContentsMargins(12, 6, 8, 6)
+        lay.addWidget(self.text, 1)
+        self.button = button(action, slot) if action else None
+        if self.button:
+            lay.addWidget(self.button)
+
+
+class EmptyState(QWidget):
+    """Qué hacer cuando una lista no tiene nada que enseñar."""
+
+    def __init__(self, text: str, action: str = "", slot: Callable | None = None):
+        super().__init__()
+        self._text = text
+        self.label = note(text)
+        self.label.setProperty("role", "empty")
+        self.label.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        self.button = button(action, slot) if action else None
+        lay = QVBoxLayout(self)
+        lay.setSpacing(10)
+        lay.addStretch()
+        lay.addWidget(self.label)
+        if self.button:
+            lay.addWidget(self.button, alignment=Qt.AlignmentFlag.AlignHCenter)
+        lay.addStretch()
+
+    def explain(self, filtered: bool = False, text: str = "") -> None:
+        """`filtered`: hay una búsqueda o un filtro puesto. `text`: en lugar del habitual, y sin botón."""
+        self.label.setText(text or ("Nada coincide con lo que busca. Cambie el texto o los filtros." if filtered
+                                    else self._text))
+        if self.button:
+            self.button.setHidden(bool(text) or filtered)
+
+
+class EmptyTable(EmptyState):
+    """El mismo texto, dentro de una tabla y solo mientras está vacía."""
+
+    def __init__(self, t: QTableWidget, text: str, action: str = "", slot: Callable | None = None):
+        super().__init__(text, action, slot)
+        self._table = t
+        lay = QVBoxLayout(t.viewport())
+        lay.setContentsMargins(20, 0, 20, 0)
+        lay.addWidget(self)
+        self.explain()
+
+    def explain(self, filtered: bool = False, text: str = "") -> None:
+        super().explain(filtered, text)
+        self.setHidden(self._table.rowCount() > 0)
+
+
 def select_row(t: QTableWidget, row: int | None) -> None:
     """Elige una fila, o ninguna si `row` es None."""
     if row is None:
@@ -249,6 +306,8 @@ def show_report(table: QTableWidget, rep: Report) -> None:
                 font.setBold(True)
                 item.setFont(font)
             table.setItem(i, j, item)
+    empty = table.findChild(EmptyTable) or EmptyTable(table, "No hay datos con estas fechas u opciones.")
+    empty.explain()
     texts = [j for j, c in enumerate(rep.columns) if not c.numeric]
     layout_columns(table, texts[-1] if texts else 0, tuple(j for j, c in enumerate(rep.columns) if c.numeric))
 

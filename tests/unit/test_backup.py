@@ -203,3 +203,12 @@ def test_prefiere_mariadb_aunque_mysql_este_en_el_path(tmp_path, monkeypatch):
     (maria / "mariadb-dump.exe").unlink()
     assert backup.find_tool(names).parent == mysql                 # si no hay otra cosa, lo que haya
     assert backup.find_tool(names, mysql).parent == mysql          # la carpeta configurada manda
+
+
+def test_lo_que_falta_para_estar_a_salvo(svc):
+    assert svc.pending_care(0) == ("sin_copia", "sin_automatica", "sin_cifrar")
+    svc.folder.mkdir()
+    write_backup(svc.folder, svc.clock[0], "manual")
+    assert svc.pending_care(24) == ("sin_cifrar",)
+    svc._key = lambda: "clave"
+    assert svc.pending_care(24) == ()

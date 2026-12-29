@@ -28,7 +28,7 @@ from ..services.parties import PartiesService
 from ..services.sales import SalesService
 from .estimate_dialog import EstimateDialog, PieceTypesDialog
 from .furniture_view import create_furniture
-from .widgets import (NextStep, VatCombo, allow_actions, button, chip, guarded, layout_columns, more_button, primary,
+from .widgets import (EmptyTable, NextStep, VatCombo, allow_actions, button, chip, guarded, layout_columns, more_button, primary,
                       save_loop, select_row)
 
 
@@ -484,6 +484,9 @@ class SalesView(QWidget):
         self.info = QLabel()
         lay.addWidget(self.info)
         lay.addWidget(self.table)
+        self.empty = EmptyTable(self.table, "Aquí saldrán sus presupuestos, pedidos y facturas. Antes del primero, cree "
+                                "su cliente en «Clientes».",
+                                *(("Nuevo presupuesto", lambda: self.new("presupuesto")) if can_edit else ()))
         QShortcut(QKeySequence("Ctrl+F"), self, activated=self.search.setFocus)
         QShortcut(QKeySequence("F5"), self, activated=self.refresh)
         self.refresh()
@@ -535,6 +538,8 @@ class SalesView(QWidget):
             for j, v in enumerate(vals):
                 self.table.setItem(i, j, QTableWidgetItem(v))
             self.table.setItem(i, len(vals), chip(STATUS_LABELS[d.status], self.CHIPS[d.status]))
+        self.empty.explain(bool(self.search.text() or self.type.currentData() or self.status.currentData()),
+                           "Ningún presupuesto espera respuesta." if waiting else "")
         self._select(chosen)
         self.table.blockSignals(False)
         self._show_step()

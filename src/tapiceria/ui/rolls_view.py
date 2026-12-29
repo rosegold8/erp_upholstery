@@ -14,7 +14,7 @@ from ..domain.product import Product
 from ..domain.rolls import KIND_LABELS, Cut, Lot, cut_lot, metres
 from ..services.inventory import InventoryService
 from . import theme
-from .widgets import button, buttons, cm, dec, fill, guarded, note, row_of, spin, table
+from .widgets import EmptyTable, button, buttons, cm, dec, fill, guarded, note, row_of, spin, table
 
 
 def run_confirming(parent: QWidget, title: str, action) -> bool:
@@ -179,14 +179,14 @@ class RollsTab(QWidget):
         self.empty.toggled.connect(self.refresh)
         can = permissions.can(actor.role, "stock.editar")
         self.table = table(self.COLS)
-        self.info = note("")
         lay = QVBoxLayout(self)
         lay.addLayout(row_of(self.search, self.kind, self.empty))
         self.search.setMinimumWidth(320)
         lay.addLayout(row_of(button("Cortar…", self.cut, can), button("Dividir…", self.split, can),
                              button("Recontar…", self.count, can), button("Editar datos…", self.edit, can)))
-        lay.addWidget(self.info)
         lay.addWidget(self.table)
+        self.hint = EmptyTable(self.table, "Para usar los rollos, abra cada tela en «Productos» y marque «Se guarda "
+                               "por rollos». Lo que ya tenga pasará a un primer rollo.")
 
     @guarded("Rollos y retales")
     def refresh(self) -> None:
@@ -195,9 +195,7 @@ class RollsTab(QWidget):
         fill(self.table, [(x.code, x.product_name, KIND_LABELS[x.kind], x.supplier_lot, f"{x.width_cm:.0f} cm",
                            metres(x.length_m), metres(x.quantity), x.location,
                            f"{x.created_at:%d/%m/%Y}" if x.created_at else "") for x in self._lots])
-        self.info.setText("" if self._lots else "Para usar los rollos, abra cada tela en «Productos» y marque «Se guarda "
-                          "por rollos». Lo que ya tenga pasará a un primer rollo.")
-        self.info.setVisible(not self._lots)
+        self.hint.explain(bool(self.search.text() or self.kind.currentData()))
 
     def _selected(self) -> Lot | None:
         r = self.table.currentRow()
@@ -256,6 +254,7 @@ class ReservationsTab(QWidget):
         lay.addWidget(note("Material de los pedidos emitidos y sin facturar. Se libera al facturar o anular el pedido. En "
                            "naranja, lo que no alcanza para todos los pedidos."))
         lay.addWidget(self.table)
+        self.hint = EmptyTable(self.table, "Ningún pedido tiene material reservado. Se reserva solo al emitir un pedido.")
 
     @guarded("Material reservado")
     def refresh(self) -> None:
@@ -264,6 +263,7 @@ class ReservationsTab(QWidget):
         fill(self.table, [(r.order_number, r.product_name, q(r.quantity, r), q(r.stock, r), q(r.reserved, r),
                            q(r.missing, r) if r.missing else "", "Al facturar" if r.on_invoice else "En el taller")
                           for r in rows])
+        self.hint.explain()
         for i, r in enumerate(rows):
             for j in range(len(self.COLS) if r.missing else 0):
                 theme.mark(self.table.item(i, j), "alert")

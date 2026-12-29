@@ -19,7 +19,7 @@ from ..domain.furniture import STAGES, Furniture
 from ..domain.reports import money
 from ..domain.sales import LABELS, STATUS_LABELS
 from ..services.furniture import FurnitureService
-from .widgets import (attempt, button, buttons, fill, follow_state, guarded, layout_columns, note, primary, row_of,
+from .widgets import (EmptyTable, attempt, button, buttons, fill, follow_state, guarded, layout_columns, note, primary, row_of,
                       save_loop, table)
 
 TITLE = "Muebles"
@@ -209,6 +209,8 @@ class FurnitureView(QWidget):
         lay.addLayout(row_of(primary(button("Nuevo mueble (Ctrl+N)", self.new, can)), button("Abrir ficha (Ctrl+E)", self.open),
                              toggle))
         lay.addWidget(self.table)
+        self.empty = EmptyTable(self.table, "Aquí saldrán los muebles de sus clientes, con sus fotos y sus trabajos.",
+                                *(("Nuevo mueble", self.new) if can else ()))
         for key, slot in (("Ctrl+F", self.search.setFocus), ("F5", self.refresh), ("Ctrl+E", self.open)):
             QShortcut(QKeySequence(key), self, activated=slot)
         if can:
@@ -220,6 +222,7 @@ class FurnitureView(QWidget):
         self._items = self._svc.search(self._actor, self.search.text(), None, self.inactive.isChecked())
         fill(self.table, [(f.code, f.customer_name, f.name, f"{f.last_job:%d/%m/%Y}" if f.last_job else "",
                            str(f.photos or ""), "Activo" if f.active else "Baja") for f in self._items])
+        self.empty.explain(bool(self.search.text()))
 
     def _selected(self) -> Furniture | None:
         r = self.table.currentRow()

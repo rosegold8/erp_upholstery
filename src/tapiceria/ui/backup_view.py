@@ -16,7 +16,7 @@ from ..core.branding import APP_NAME
 from ..core.errors import AppError
 from ..core.models import User
 from ..services.backup import BackupInfo, BackupService
-from .widgets import guarded, layout_columns, primary
+from .widgets import EmptyTable, Notice, guarded, layout_columns, primary
 
 CHECK_EVERY_MS = 15 * 60 * 1000
 RETRY_AFTER_FAILURE_S = 60 * 60
@@ -194,9 +194,21 @@ class BackupsView(QWidget):
             row.addWidget(b)
         row.addStretch()
         lay = QVBoxLayout(self)
+        self.notices = {
+            "sin_copia": Notice("Todavía no hay ninguna copia de seguridad. Si este equipo se estropea, perderá todos "
+                                "sus datos.", "alert", "Crear la primera copia", self.create),
+            "sin_automatica": Notice("Las copias automáticas están apagadas en este equipo. Si es el único o el "
+                                     "servidor, escriba «auto_hours = 24» en el apartado [backup] del fichero "
+                                     "config\\app.ini y vuelva a abrir el programa."),
+            "sin_cifrar": Notice("Las copias se guardan sin cifrar: quien consiga una puede leer sus datos.",
+                                 "notice", "Activar cifrado…", self.encryption),
+        }
+        for n in self.notices.values():
+            lay.addWidget(n)
         lay.addWidget(self.info)
         lay.addLayout(row)
         lay.addWidget(self.table)
+        self.empty = EmptyTable(self.table, "Aquí saldrán las copias de seguridad de la carpeta.")
         QShortcut(QKeySequence("F5"), self, activated=self.refresh)
         self.refresh()
 
@@ -204,22 +216,23 @@ class BackupsView(QWidget):
     @guarded("Copias de seguridad")
     def refresh(self) -> None:
         self._backups = self._svc.list_backups(self._actor)
-        encrypted = self._svc.encryption_enabled()
+        care = self._svc.pending_care(self._hours)
+        for name, n in self.notices.items():
+            n.setVisible(name in care)
         self.table.setRowCount(len(self._backups))
         for i, b in enumerate(self._backups):
             for j, v in enumerate((f"{b.created:%d/%m/%Y %H:%M:%S}", b.kind_label, fmt_size(b.size),
                                    "Sí" if b.encrypted else "No", b.name)):
                 self.table.setItem(i, j, QTableWidgetItem(v))
+        self.empty.explain()
         last = self._svc.last_backup()
-        auto = (f"automática cada {self._hours} h" if self._hours > 0
-                else "automática desactivada en este equipo")
+        auto = (f"automáticas cada {self._hours} h" if self._hours > 0
+                else "automáticas apagadas en este equipo")
         self.info.setText(
             f"Carpeta: {self._svc.folder}\nÚltima copia: "
             + (f"{last.created:%d/%m/%Y %H:%M} ({last.kind_label.lower()})" if last else "ninguna")
             + f"   ·   Copias {auto}   ·   Se conservan las últimas {self._svc.keep}\n"
-            + ("Cifrado: activado" if encrypted else
-               "Cifrado: DESACTIVADO. Quien consiga una copia puede leer sus datos. "
-               "Actívelo con el botón «Cifrado…»."))
+            + ("Cifrado: desactivado" if "sin_cifrar" in care else "Cifrado: activado"))
 
     # ---------- tareas largas ----------
     def _run_async(self, text: str, fn: Callable, on_done: Callable) -> None:

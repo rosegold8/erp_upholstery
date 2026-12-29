@@ -105,6 +105,12 @@ QTabBar::tab:selected {{ color: {text}; border-bottom-color: {accent}; font-weig
 QTabBar::tab:hover, QTabBar::tab:focus {{ color: {text}; background: {raised}; }}
 QLabel[role="notice"] {{ background: {notice}; color: {on_notice}; border: 1px solid {border}; border-radius: 8px;
     padding: 8px 10px; }}
+QFrame[role="notice"], QFrame[role="alert"] {{ border: 1px solid {border}; border-radius: 10px; }}
+QFrame[role="notice"] {{ background: {notice}; }}
+QFrame[role="alert"] {{ background: {alert}; }}
+QFrame[role="notice"] QLabel {{ color: {on_notice}; }}
+QFrame[role="alert"] QLabel {{ color: {on_alert}; }}
+QLabel[role="empty"] {{ color: {muted}; }}
 QFrame#nextStep {{ background: {strip}; border-radius: 12px; }}
 QFrame#nextStep QLabel {{ color: {on_strip}; }}
 QFrame#nextStep QPushButton:focus {{ border-color: {on_strip}; }}

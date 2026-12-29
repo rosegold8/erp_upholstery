@@ -28,7 +28,7 @@ def test_importar_conciliar_y_prever(app, year, messages, monkeypatch, tmp_path)
     view._svc = TreasuryService(year.f, lambda: year.day)
     win.menu.setCurrentRow([win.menu.item(i).text() for i in range(win.menu.count())].index("Tesorería"))
     win.show()
-    assert "Cuentas bancarias" in view.info.text()
+    assert "Cuentas bancarias" in view.info.text() and not view.no_account.isHidden()
     view.import_file()
     assert "Cree antes su cuenta" in messages[-1][1]
     view.tabs.setCurrentIndex(3)

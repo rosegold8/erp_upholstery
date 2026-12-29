@@ -16,7 +16,7 @@ from ..domain.reports import qty
 from ..services.inventory import InventoryService
 from . import theme
 from .rolls_view import LotFields, ReservationsTab, RollsTab, run_confirming
-from .widgets import guarded, layout_columns, table
+from .widgets import EmptyTable, guarded, layout_columns, table
 
 TITLES = {"entrada": "Entrada de mercancía", "salida": "Salida de mercancía",
           "ajuste": "Ajuste de inventario"}
@@ -105,6 +105,8 @@ class InventoryView(QWidget):
             row.addStretch()
             lay.addLayout(row)
         lay.addWidget(self.stock_table)
+        self.stock_empty = EmptyTable(self.stock_table, "Aquí saldrán las existencias. Cree antes sus telas y "
+                                      "materiales en «Productos».")
 
         # ----- pestaña movimientos -----
         self.mov_type = QComboBox()
@@ -130,6 +132,7 @@ class InventoryView(QWidget):
         f.addStretch()
         ml.addLayout(f)
         ml.addWidget(self.mov_table)
+        self.mov_empty = EmptyTable(self.mov_table, "No hay movimientos de almacén entre esas fechas.")
 
         self.tabs = QTabWidget()
         self.tabs.addTab(stock_tab, "Existencias")
@@ -170,6 +173,8 @@ class InventoryView(QWidget):
                 if p.is_low_stock:
                     theme.mark(item, "alert")
                 self.stock_table.setItem(i, j, item)
+        self.stock_empty.explain(bool(self.search.text()), "Ningún producto tiene el stock bajo."
+                                 if self.low_only.isChecked() and not self.search.text() else "")
 
     @guarded("Inventario")
     def refresh_movements(self) -> None:
@@ -185,6 +190,7 @@ class InventoryView(QWidget):
                     m.reason or "", f"n.º {m.lot_id}" if m.lot_id else "", m.user_name)
             for j, v in enumerate(vals):
                 self.mov_table.setItem(i, j, QTableWidgetItem(v))
+        self.mov_empty.explain(self.mov_type.currentData() is not None)
 
     def move(self, kind: str) -> None:
         r = self.stock_table.currentRow()

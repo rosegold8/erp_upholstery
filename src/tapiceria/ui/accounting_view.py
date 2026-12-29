@@ -17,7 +17,7 @@ from ..domain.accounting import METHOD_LABELS, METHODS
 from ..domain.reports import money
 from ..services.accounting import AccountingService
 from . import theme
-from .widgets import attempt, fill, guarded, layout_columns, primary, table
+from .widgets import EmptyTable, attempt, fill, guarded, layout_columns, primary, table
 
 
 class PaymentDialog(QDialog):
@@ -143,6 +143,9 @@ class PartyTab(QWidget):
                              + ("cobrar" if cust else "pagar") + "):"))
         lay.addWidget(self.item_table, 1)
         lay.addWidget(self.summary)
+        self.bal_empty = EmptyTable(self.bal_table, f"Ningún {kind} tiene saldo pendiente.")
+        self.item_empty = EmptyTable(self.item_table, "No hay facturas pendientes de cobro." if cust
+                                     else "No hay facturas ni pedidos pendientes de pago.")
         self.item_table.doubleClicked.connect(lambda: self.register(from_item=True))
         self.refresh()
 
@@ -165,6 +168,8 @@ class PartyTab(QWidget):
                                 f"{i.due_date:%d/%m/%Y}" if i.due_date else "", money(i.amount),
                                 money(i.pending), i.days_overdue(today) or "") for i in self._items],
              colors=[theme.color("danger") if i.days_overdue(today) else None for i in self._items], resize=False)
+        self.bal_empty.explain(bool(text))
+        self.item_empty.explain(bool(text), "Nada ha vencido." if self.only_overdue.isChecked() and not text else "")
         total = sum((i.pending for i in self._items), Decimal("0"))
         self.summary.setText(("Total pendiente de cobro: " if self._cust else "Total pendiente de pago: ")
                              + money(total))
@@ -251,6 +256,7 @@ class MovementsTab(QWidget):
         lay = QVBoxLayout(self)
         lay.addLayout(top)
         lay.addWidget(self.table)
+        self.empty = EmptyTable(self.table, "Aquí saldrán los cobros y los pagos que registre en las otras dos pestañas.")
         self.refresh()
 
     @guarded("Cobros y pagos")
@@ -262,6 +268,7 @@ class MovementsTab(QWidget):
                            METHOD_LABELS[p.method], money(p.amount), p.notes or "", p.user_name or "",
                            "ANULADO: " + (p.void_reason or "") if p.voided else "") for p in self._rows],
              colors=[theme.color("muted") if p.voided else None for p in self._rows], resize=False)
+        self.empty.explain(self.type.currentData() is not None)
 
     def void(self) -> None:
         r = self.table.currentRow()
