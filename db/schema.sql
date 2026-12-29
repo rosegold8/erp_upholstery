@@ -165,7 +165,9 @@ CREATE TABLE sales_documents (
   FOREIGN KEY (customer_id) REFERENCES customers(id),
   FOREIGN KEY (parent_id) REFERENCES sales_documents(id),
   FOREIGN KEY (created_by) REFERENCES users(id),
-  INDEX (customer_id, issue_date)
+  INDEX (customer_id, issue_date),
+  CONSTRAINT ck_doc_numbered CHECK (status IN ('borrador','anulado') OR number IS NOT NULL),
+  INDEX ix_doc_series_date (series, year, issue_date)
 ) ENGINE=InnoDB;
 
 CREATE TABLE furniture_items (
@@ -304,7 +306,8 @@ CREATE TABLE work_order_materials (
   FOREIGN KEY (work_order_id) REFERENCES work_orders(id),
   FOREIGN KEY (product_id) REFERENCES products(id),
   FOREIGN KEY (lot_id) REFERENCES stock_lots(id),
-  FOREIGN KEY (user_id) REFERENCES users(id)
+  FOREIGN KEY (user_id) REFERENCES users(id),
+  CONSTRAINT ck_wom_split CHECK (from_shop + from_line <= quantity)
 ) ENGINE=InnoDB;
 
 CREATE TABLE invoice_parties (
@@ -379,7 +382,8 @@ CREATE TABLE purchase_order_lines (
   unit_cost DECIMAL(12,2) NOT NULL,
   vat_rate DECIMAL(4,2) NOT NULL,
   FOREIGN KEY (order_id) REFERENCES purchase_orders(id) ON DELETE CASCADE,
-  FOREIGN KEY (product_id) REFERENCES products(id)
+  FOREIGN KEY (product_id) REFERENCES products(id),
+  CONSTRAINT ck_po_received CHECK (received_qty BETWEEN 0 AND quantity)
 ) ENGINE=InnoDB;
 
 CREATE TABLE goods_receipts (
@@ -589,7 +593,8 @@ CREATE TABLE bank_transactions (
   INDEX ix_bank_tx_date (booked_on),
   CONSTRAINT fk_bank_tx_account FOREIGN KEY (bank_account_id) REFERENCES bank_accounts(id),
   CONSTRAINT fk_bank_tx_entry FOREIGN KEY (entry_id) REFERENCES journal_entries(id),
-  CONSTRAINT fk_bank_tx_user FOREIGN KEY (imported_by) REFERENCES users(id)
+  CONSTRAINT fk_bank_tx_user FOREIGN KEY (imported_by) REFERENCES users(id),
+  CONSTRAINT ck_bank_status CHECK (status IN ('pendiente','conciliado','anotado','descartado'))
 ) ENGINE=InnoDB;
 
 -- Un movimiento del banco puede reunir varios cobros o pagos.

@@ -86,11 +86,6 @@ def foam_weight(length: Decimal, width: Decimal, thickness: Decimal, density: De
     return length * width * thickness / Decimal(1_000_000) * density
 
 
-def foam_cost(length: Decimal, width: Decimal, thickness: Decimal, density: Decimal,
-              price_per_kg: Decimal) -> Decimal:
-    return round2(foam_weight(length, width, thickness, density) * price_per_kg)
-
-
 def per_sheet(length: Decimal, width: Decimal, sheet_length: Decimal, sheet_width: Decimal) -> int:
     """Piezas iguales que salen de una plancha, todas en el mismo sentido (el mejor de los dos)."""
     return int(max((sheet_length // length) * (sheet_width // width),

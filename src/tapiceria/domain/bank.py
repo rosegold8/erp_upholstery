@@ -12,8 +12,8 @@ from decimal import Decimal, InvalidOperation
 
 from ..core.errors import ValidationError
 from .accounting import OpenItem, Payment
+from .tax import ZERO
 
-ZERO = Decimal("0.00")
 PENDING, MATCHED, POSTED, DISCARDED = "pendiente", "conciliado", "anotado", "descartado"
 STATUS_LABELS = {PENDING: "Pendiente", MATCHED: "Conciliado", POSTED: "Anotado en cuenta", DISCARDED: "Descartado"}
 NEAR_DAYS = 7                # diferencia de fechas con la que un cobro o pago del mismo importe se propone
@@ -78,8 +78,13 @@ def parse_text(text: str) -> Statement:
     first = next((ln for ln in text.splitlines() if ln.strip()), "")
     if re.match(r"11\d{18}\d{12}[12]\d{14}\d{3}", first):
         return parse_norma43(text)
-    delimiter = max(";\t,", key=text.count)
-    return parse_rows([row for row in csv.reader(io.StringIO(text), delimiter=delimiter)])
+    failed = None
+    for delimiter in sorted(";\t,", key=text.count, reverse=True):    # los conceptos pueden traer muchas comas
+        try:
+            return parse_rows(list(csv.reader(io.StringIO(text), delimiter=delimiter)))
+        except ValidationError as exc:
+            failed = failed or exc
+    raise failed
 
 
 def _cents(text: str) -> Decimal:

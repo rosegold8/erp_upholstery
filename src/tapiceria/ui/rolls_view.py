@@ -4,17 +4,17 @@ from __future__ import annotations
 from decimal import Decimal
 
 from PySide6.QtCore import Signal
-from PySide6.QtWidgets import (QCheckBox, QComboBox, QDialog, QDoubleSpinBox, QFormLayout, QGroupBox, QLabel, QLineEdit, QMessageBox,
-                               QVBoxLayout, QWidget)
+from PySide6.QtWidgets import (QCheckBox, QComboBox, QDialog, QDoubleSpinBox, QFormLayout, QGroupBox, QLabel, QLineEdit,
+                               QMessageBox, QVBoxLayout, QWidget)
 
 from ..core import permissions
 from ..core.errors import AppError, ReservedStockError
 from ..core.models import User
 from ..domain.product import Product
-from ..domain.rolls import KIND_LABELS, Cut, Lot, Reservation, cut_lot, metres
+from ..domain.rolls import KIND_LABELS, Cut, Lot, cut_lot, metres
 from ..services.inventory import InventoryService
 from . import theme
-from .widgets import buttons, button, cm, dec, fill, note, row_of, spin, table
+from .widgets import button, buttons, cm, dec, fill, guarded, note, row_of, spin, table
 
 
 def run_confirming(parent: QWidget, title: str, action) -> bool:
@@ -188,13 +188,10 @@ class RollsTab(QWidget):
         lay.addWidget(self.info)
         lay.addWidget(self.table)
 
+    @guarded("Rollos y retales")
     def refresh(self) -> None:
-        try:
-            self._lots = self._svc.lots(self._actor, self.search.text(), self.kind.currentData(),
-                                        self.empty.isChecked())
-        except AppError as exc:
-            QMessageBox.warning(self, "Rollos y retales", str(exc))
-            return
+        self._lots = self._svc.lots(self._actor, self.search.text(), self.kind.currentData(),
+                                    self.empty.isChecked())
         fill(self.table, [(x.code, x.product_name, KIND_LABELS[x.kind], x.supplier_lot, f"{x.width_cm:.0f} cm",
                            metres(x.length_m), metres(x.quantity), x.location,
                            f"{x.created_at:%d/%m/%Y}" if x.created_at else "") for x in self._lots])
@@ -260,12 +257,9 @@ class ReservationsTab(QWidget):
                            "naranja, lo que no alcanza para todos los pedidos."))
         lay.addWidget(self.table)
 
+    @guarded("Material reservado")
     def refresh(self) -> None:
-        try:
-            rows = self._svc.reservations(self._actor)
-        except AppError as exc:
-            QMessageBox.warning(self, "Material reservado", str(exc))
-            return
+        rows = self._svc.reservations(self._actor)
         q = lambda v, r: metres(v)[:-1] + r.unit  # noqa: E731
         fill(self.table, [(r.order_number, r.product_name, q(r.quantity, r), q(r.stock, r), q(r.reserved, r),
                            q(r.missing, r) if r.missing else "", "Al facturar" if r.on_invoice else "En el taller")

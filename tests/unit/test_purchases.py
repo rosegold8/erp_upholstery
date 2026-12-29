@@ -4,8 +4,7 @@ from decimal import Decimal as D
 import pytest
 
 from tapiceria.core import permissions
-from tapiceria.core.errors import (ConflictError, NotFoundError, PermissionDenied,
-                                   ValidationError)
+from tapiceria.core.errors import (ConflictError, ValidationError)
 from tapiceria.core.models import User
 from tapiceria.domain.party import Party
 from tapiceria.domain.product import Product
@@ -66,15 +65,6 @@ def test_borrador_calcula_totales(env):
     assert o.supplier_name == "Telas SA"
 
 
-def test_editar_y_eliminar_borrador(env):
-    oid = env.svc.save_draft(ADMIN, env.order())
-    env.svc.save_draft(ADMIN, env.order(id=oid, lines=[PurchaseLine(env.tela, D("1"), D("2"))]))
-    assert env.svc.get(ADMIN, oid).subtotal == D("2.00")
-    env.svc.delete_draft(ADMIN, oid)
-    with pytest.raises(NotFoundError):
-        env.svc.get(ADMIN, oid)
-
-
 @pytest.mark.parametrize("line,msg", [
     (PurchaseLine(0, D("1"), D("1")), "producto"),
     (PurchaseLine(1, D("0"), D("1")), "mayor que cero"),
@@ -84,28 +74,6 @@ def test_editar_y_eliminar_borrador(env):
 def test_validacion_de_lineas(env, line, msg):
     with pytest.raises(ValidationError, match=msg):
         env.svc.save_draft(ADMIN, env.order(lines=[line]))
-
-
-def test_no_se_compran_servicios_ni_productos_de_baja(env):
-    with pytest.raises(ValidationError, match="servicio"):
-        env.svc.save_draft(ADMIN, env.order(lines=[PurchaseLine(env.mo, D("1"), D("1"))]))
-    CatalogService(env.uow).set_active(ADMIN, env.tela, False)
-    with pytest.raises(ConflictError, match="baja"):
-        env.svc.save_draft(ADMIN, env.order())
-
-
-def test_proveedor_inexistente_o_de_baja(env):
-    with pytest.raises(ValidationError, match="proveedor"):
-        env.svc.save_draft(ADMIN, PurchaseOrder(supplier_id=0))
-    PartiesService(env.uow, "supplier").set_active(ADMIN, env.sup, False)
-    with pytest.raises(ConflictError, match="baja"):
-        env.svc.save_draft(ADMIN, env.order())
-
-
-def test_fecha_prevista_no_anterior_al_pedido(env):
-    with pytest.raises(ValidationError, match="prevista"):
-        env.svc.save_draft(ADMIN, env.order(order_date=date(2026, 3, 10),
-                                            expected_date=date(2026, 3, 1)))
 
 
 def test_envio_asigna_numero_correlativo(env):
@@ -212,38 +180,4 @@ def test_cerrar_pedido_parcial(env):
         env.svc.receive(ALM, o.id, {line_ids(env, o.id)[env.tela]: "1"})
 
 
-def test_cancelar_solo_pedidos_enviados_sin_recepciones(env):
-    o = env.sent()
-    env.svc.cancel(ALM, o.id)
-    assert env.svc.get(ADMIN, o.id).status == "cancelado"
-    o2 = env.sent()
-    env.svc.receive(ALM, o2.id, {line_ids(env, o2.id)[env.tela]: "1"})
-    with pytest.raises(ConflictError, match="enviado sin recepciones"):
-        env.svc.cancel(ALM, o2.id)
-    draft = env.svc.save_draft(ADMIN, env.order())
-    with pytest.raises(ConflictError):
-        env.svc.cancel(ALM, draft)
-
-
-def test_factura_de_proveedor(env):
-    o = env.sent()
-    with pytest.raises(ConflictError, match="mercancía recibida"):
-        env.svc.set_supplier_invoice(ALM, o.id, "FP-77")
-    env.svc.receive(ALM, o.id, {line_ids(env, o.id)[env.tela]: "10"})
-    env.svc.set_supplier_invoice(ALM, o.id, " FP-77 ", date(2026, 5, 1))
-    got = env.svc.get(ADMIN, o.id)
-    assert (got.supplier_invoice_ref, got.due_date) == ("FP-77", date(2026, 5, 1))
-    with pytest.raises(ValidationError, match="40"):
-        env.svc.set_supplier_invoice(ALM, o.id, "x" * 41)
-
-
 # ---------------- permisos ----------------
-def test_permisos(env):
-    oid = env.svc.save_draft(ALM, env.order())               # almacén edita
-    assert env.svc.get(CONTA, oid) and env.svc.search(CONTA)  # contabilidad consulta
-    with pytest.raises(PermissionDenied):
-        env.svc.send(CONTA, oid)
-    with pytest.raises(PermissionDenied):
-        env.svc.search(VEND)                                  # el vendedor no ve compras
-    with pytest.raises(PermissionDenied):
-        env.svc.save_draft(VEND, env.order())

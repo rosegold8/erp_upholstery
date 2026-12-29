@@ -9,9 +9,8 @@
 from __future__ import annotations
 
 from dataclasses import replace
-from datetime import date
+from datetime import date, timedelta
 from decimal import Decimal
-from typing import Callable
 
 from ..core import permissions
 from ..core.errors import ConflictError, NotFoundError, ValidationError
@@ -19,13 +18,12 @@ from ..core.models import User
 from ..domain.accounting import Payment, clean_payment
 from ..domain.attachments import Attachment
 from ..domain.changes import diff
-from ..domain.expenses import (ExpenseCategory, ExpenseLine, SupplierInvoice, clean_category,
-                               clean_expense, number_key)
+from ..domain.expenses import ExpenseCategory, ExpenseLine, SupplierInvoice, clean_category, clean_expense, number_key
 from ..domain.ledger import Account
 from ..domain.purchases import PurchaseOrder
-from ..domain.tax import HUNDRED, compute_totals, line_amounts, round2
-from ..repositories.sales import add_days
+from ..domain.tax import compute_totals, line_amounts
 from . import attachments
+from .base import Service
 from .ledger import ensure_open
 
 ENTITY = "supplier_invoice"
@@ -33,46 +31,26 @@ _AUDITED = ("kind", "number", "invoice_date", "posted_on", "due_date", "subtotal
             "total", "withholding_total", "order_ids", "notes")
 
 
-def vat_deductible(uow, date_from: date, date_to: date) -> list[tuple[Decimal, Decimal, Decimal]]:
-    """[(tipo, base, cuota deducible)] de lo registrado en el periodo, para la liquidación del IVA."""
-    acc: dict[Decimal, list[Decimal]] = {}
-    for inv, _, lines in uow.expenses.with_lines(date_from, date_to):
-        for ln in lines:
-            if inv.kind == "factura" and ln.vat_rate and ln.vat_pct:
-                a = acc.setdefault(ln.vat_rate, [Decimal("0.00"), Decimal("0.00")])
-                a[0] += round2(ln.base * ln.vat_pct / HUNDRED)
-                a[1] += ln.deductible_vat
-    return [(rate, *acc[rate]) for rate in sorted(acc)]
-
-
-class ExpensesService:
-    def __init__(self, uow_factory: Callable, today: Callable[[], date] = date.today):
-        self._uow = uow_factory
-        self._today = today
-
+class ExpensesService(Service):
     # ---------- consultas ----------
     def search(self, actor: User, text: str = "", category_id: int | None = None,
                date_from: date | None = None, date_to: date | None = None,
                include_voided: bool = False) -> list[SupplierInvoice]:
-        permissions.require(actor.role, "gastos.ver")
-        with self._uow() as uow:
+        with self._tx(actor, "gastos.ver") as uow:
             return uow.expenses.search(text, category_id, date_from, date_to, include_voided)
 
     def get(self, actor: User, invoice_id: int) -> SupplierInvoice:
-        permissions.require(actor.role, "gastos.ver")
-        with self._uow() as uow:
+        with self._tx(actor, "gastos.ver") as uow:
             return self._must_get(uow, invoice_id)
 
     def linkable_orders(self, actor: User, supplier_id: int) -> list[PurchaseOrder]:
         """Pedidos de ese proveedor que se pueden vincular a una factura."""
-        permissions.require(actor.role, "gastos.ver")
-        with self._uow() as uow:
+        with self._tx(actor, "gastos.ver") as uow:
             return uow.purchases.search(("enviado", "parcial", "recibido"), supplier_id)
 
     def from_order(self, actor: User, order_id: int) -> SupplierInvoice:
         """Propuesta de factura a partir de lo recibido en un pedido (o de lo pedido, si no hay nada)."""
-        permissions.require(actor.role, "gastos.editar")
-        with self._uow() as uow:
+        with self._tx(actor, "gastos.editar") as uow:
             order = uow.purchases.get(order_id)
             if order is None or order.status not in ("enviado", "parcial", "recibido"):
                 raise ConflictError("Solo se registra la factura de un pedido ya enviado.")
@@ -97,6 +75,7 @@ class ExpensesService:
         if paid_with:
             permissions.require(actor.role, "contabilidad.editar")
         clean = clean_expense(inv, self._today())
+        prepared = [attachments.prepare(name, data) for name, data in documents]
         with self._uow() as uow:
             ensure_open(uow, clean.posted_on, clean.invoice_date if paid_with else None)
             supplier = uow.suppliers.get(clean.supplier_id, for_update=True)
@@ -120,7 +99,7 @@ class ExpensesService:
             clean = self._check_categories(uow, clean)
             self._check_orders(uow, clean)
             if clean.due_date is None and supplier.payment_terms_days:
-                clean = replace(clean, due_date=add_days(clean.invoice_date, supplier.payment_terms_days))
+                clean = replace(clean, due_date=clean.invoice_date + timedelta(days=supplier.payment_terms_days))
             if current is None:
                 invoice_id = uow.expenses.insert(replace(clean, created_by=actor.id))
                 uow.audit.log(actor.id, "gasto_alta", "supplier_invoices", invoice_id,
@@ -146,8 +125,8 @@ class ExpensesService:
                                             user_id=actor.id), self._today())
                 pid = uow.payments.insert(pay)
                 uow.audit.log(actor.id, "pago", "payments", pid, f"{pay.amount} factura={clean.number}")
-            for name, data in documents:
-                attachments.attach(uow, actor.id, ENTITY, invoice_id, name, data)
+            for document in prepared:
+                attachments.attach(uow, actor.id, ENTITY, invoice_id, document)
             return invoice_id
 
     def void(self, actor: User, invoice_id: int, reason: str) -> None:
@@ -170,32 +149,22 @@ class ExpensesService:
 
     # ---------- adjuntos ----------
     def documents(self, actor: User, invoice_id: int) -> list[Attachment]:
-        permissions.require(actor.role, "gastos.ver")
-        with self._uow() as uow:
+        with self._tx(actor, "gastos.ver") as uow:
             return uow.attachments.list(ENTITY, invoice_id)
 
     def document(self, actor: User, attachment_id: int) -> Attachment:
-        permissions.require(actor.role, "gastos.ver")
-        with self._uow() as uow:
+        with self._tx(actor, "gastos.ver") as uow:
             return attachments.must_get(uow, ENTITY, attachment_id)
 
-    def add_document(self, actor: User, invoice_id: int, filename: str, data: bytes) -> int:
-        permissions.require(actor.role, "gastos.editar")
-        with self._uow() as uow:
-            self._must_get(uow, invoice_id)
-            return attachments.attach(uow, actor.id, ENTITY, invoice_id, filename, data)
-
     def delete_document(self, actor: User, attachment_id: int) -> None:
-        permissions.require(actor.role, "gastos.editar")
-        with self._uow() as uow:
+        with self._tx(actor, "gastos.editar") as uow:
             a = attachments.must_get(uow, ENTITY, attachment_id)
             uow.attachments.delete(attachment_id)
             uow.audit.log(actor.id, "adjunto_baja", ENTITY, a.entity_id, a.filename)
 
     # ---------- categorías ----------
     def categories(self, actor: User, include_inactive: bool = False) -> list[ExpenseCategory]:
-        permissions.require(actor.role, "gastos.ver")
-        with self._uow() as uow:
+        with self._tx(actor, "gastos.ver") as uow:
             return uow.expenses.categories(include_inactive)
 
     @staticmethod
@@ -204,8 +173,7 @@ class ExpensesService:
 
     def expense_accounts(self, actor: User) -> list[Account]:
         """Cuentas contables que se pueden asignar a una categoría."""
-        permissions.require(actor.role, "gastos.ver")
-        with self._uow() as uow:
+        with self._tx(actor, "gastos.ver") as uow:
             return self._expense_accounts(uow)
 
     def save_category(self, actor: User, category: ExpenseCategory) -> int:

@@ -1,7 +1,7 @@
 # Estado del proyecto
 
 Versión publicada: **1.0.0**. Fase actual: **4, operativa de tapicería**; de la 3 quedan los impuestos.
-La **1.1.0** (fase 1), la **1.2.0** (facturación), la **1.3.0** (gastos), la **1.4.0** (diseño de factura), la **1.5.0** (contabilidad), la **1.6.0** (tesorería), la **1.7.0** (presupuestos de tapicería), la **1.8.0** (rollos y reservas), la **1.9.0** (muebles), la **1.10.0** (órdenes de trabajo) la **1.11.0** (rentabilidad) y la **1.13.0** (aspecto nuevo, etapa 1) están programadas. El instalador se genera y se prueba en GitHub; falta usarlo en el taller y publicar.
+La **1.1.0** (fase 1), la **1.2.0** (facturación), la **1.3.0** (gastos), la **1.4.0** (diseño de factura), la **1.5.0** (contabilidad), la **1.6.0** (tesorería), la **1.7.0** (presupuestos de tapicería), la **1.8.0** (rollos y reservas), la **1.9.0** (muebles), la **1.10.0** (órdenes de trabajo), la **1.11.0** (rentabilidad), la **1.12.0** (revisión del código y reglas de datos), la **1.13.0** (aspecto nuevo, etapa 1) y la **1.14.0** (la 1.12.0 unida al aspecto nuevo) están programadas. El instalador se genera y se prueba en GitHub; falta usarlo en el taller y publicar.
 Se actualiza en el mismo PR que cierra o empieza una tarea.
 
 ## Avisos
@@ -21,6 +21,21 @@ Se actualiza en el mismo PR que cierra o empieza una tarea.
 - **El material de un trabajo sale del almacén al anotarlo en su orden**, no al facturar. Lo que no se anote no se descuenta.
 - El margen propuesto del 40 % es el del ejemplo C, no un dato del taller: hay que ajustarlo.
 - El registro de cambios (SEG-04) se guarda en la base, pero todavía no hay una pantalla para consultarlo.
+
+## Revisión del código (1.12.0)
+Repositorios y servicios comparten una base común, se ha quitado el código muerto y los tests se han reducido a lo
+delicado. La migración `0012` hace que la base rechace recepciones, repartos de trabajo, documentos y estados del banco
+incoherentes. Las cifras están en [docs/revision/OPTIMIZACION.md](../revision/OPTIMIZACION.md).
+
+Fallos conocidos y sin corregir, pendientes de decisión:
+- Tras rectificar entera la factura final de un pedido con adelanto, el pedido sigue «facturado» y no se puede volver a
+  facturar; una factura suelta no descuenta el adelanto.
+- Cobros y pagos > Movimientos enseña solo 500 y no tiene filtro de fechas ni buscador.
+- Dos equipos que editan la misma ficha a la vez: gana el último que guarda, sin avisar.
+- El bloqueo al restaurar una copia no alcanza a los demás equipos.
+- Una migración cortada a medias no se recupera sola.
+- El límite de la factura simplificada y los tipos de IVA no tienen fecha de vigencia.
+- Una factura directa puede gastar material reservado.
 
 ## Fases
 Una fase se cierra cuando pasan todas las pruebas, no quedan fallos graves y se cumple su criterio.
@@ -78,7 +93,7 @@ Ninguna etapa cambia el esquema ni los cálculos. Cada una se revisa en Windows 
 
 | N.º | Etapa | Requisitos | Estado |
 |---|---|---|---|
-| 1 | Base visual y textos: colores, letras, menú por grupos, tablas y nombres | INT-02 | Programada; falta verla en Windows |
+| 1 | Base visual y textos: colores, letras, menú por grupos, tablas y nombres | INT-02 | Integrada; falta verla en Windows |
 | 2 | Ventas y Compras: paso siguiente y acciones según el documento | | Por empezar |
 | 3 | Avisos de copias de seguridad y listas vacías | | Por empezar |
 | 4 | Pantalla de inicio | | Por empezar |

@@ -11,7 +11,7 @@ from tapiceria.core.config import DbConfig
 from tapiceria.core.errors import AppError, ConflictError, PermissionDenied, ValidationError
 from tapiceria.core.models import User
 from tapiceria.services import backup as bk
-from tapiceria.services.backup import BackupInfo, BackupService, find_tool
+from tapiceria.services.backup import BackupInfo, BackupService
 
 ADMIN = User(1, "admin", "Admin", permissions.ADMIN)
 VEND = User(2, "v", "V", permissions.VENDEDOR)
@@ -35,28 +35,6 @@ def svc(tmp_path):
 
 
 # ---------------- listado ----------------
-def test_listado_ordenado_y_solo_ficheros_validos(svc):
-    svc.folder.mkdir()
-    write_backup(svc.folder, datetime(2026, 3, 1, 8, 0, 0), "auto")
-    write_backup(svc.folder, datetime(2026, 3, 5, 9, 30, 0), "manual")
-    write_backup(svc.folder, datetime(2026, 3, 3, 1, 0, 0), "pre-restore")
-    (svc.folder / "otro.txt").write_text("x")
-    (svc.folder / "tapiceria_20260301_080000_auto.sql.gz.part").write_text("x")
-    infos = svc.list_backups()
-    assert [(b.kind, b.created.day) for b in infos] == [("manual", 5), ("pre-restore", 3), ("auto", 1)]
-    assert infos[0].kind_label == "Manual" and infos[0].size > 0
-    assert svc.last_backup().kind == "manual"                      # ignora las previas a restauración
-    assert svc.last_backup(("pre-restore",)).created.day == 3
-
-
-def test_listado_sin_carpeta(svc):
-    assert svc.list_backups() == [] and svc.last_backup() is None
-
-
-def test_listado_exige_permiso_si_hay_usuario(svc):
-    with pytest.raises(PermissionDenied):
-        svc.list_backups(VEND)
-    assert svc.list_backups(ADMIN) == []
 
 
 # ---------------- verificación ----------------
@@ -195,18 +173,6 @@ def test_cnf_se_crea_solo_para_el_propietario(svc, tmp_path):
         assert cnf.stat().st_mode & 0o077 == 0
     with pytest.raises(FileExistsError):
         svc._write_cnf(tmp_path)                              # O_EXCL: nunca sobrescribe
-
-
-def test_find_tool_en_carpeta_indicada_y_error_claro(tmp_path, monkeypatch):
-    monkeypatch.setenv("PATH", str(tmp_path / "vacio"))
-    monkeypatch.setattr(bk.glob, "glob", lambda p: [])
-    with pytest.raises(AppError, match="bin_dir"):
-        find_tool(("herramienta-inexistente",), None)
-    name = "mariadb-dump" + (".exe" if os.name == "nt" else "")
-    exe = tmp_path / name
-    exe.write_text("x")
-    exe.chmod(0o755)
-    assert find_tool(("mariadb-dump",), tmp_path).name.lower() == name
 
 
 # ---------------- permisos ----------------

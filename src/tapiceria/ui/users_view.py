@@ -1,17 +1,16 @@
 """Gestión de usuarios y roles (solo administrador)."""
 from __future__ import annotations
 
-from PySide6.QtCore import Qt
-from PySide6.QtGui import QAction, QKeySequence, QShortcut
-from PySide6.QtWidgets import (QComboBox, QDialog, QDialogButtonBox, QFormLayout, QHBoxLayout,
-                               QLineEdit, QMessageBox, QPushButton, QTableWidget,
-                               QTableWidgetItem, QVBoxLayout, QWidget, QAbstractItemView)
+from PySide6.QtGui import QKeySequence, QShortcut
+from PySide6.QtWidgets import (QAbstractItemView, QComboBox, QDialog, QDialogButtonBox, QFormLayout, QHBoxLayout,
+                               QLineEdit, QMessageBox, QPushButton, QTableWidget, QTableWidgetItem, QVBoxLayout,
+                               QWidget)
 
 from ..core import permissions
 from ..core.errors import AppError
 from ..core.models import User
 from ..services.auth import AuthService
-from .widgets import follow_state, layout_columns, primary
+from .widgets import follow_state, guarded, layout_columns, primary
 
 
 class UserDialog(QDialog):
@@ -79,12 +78,9 @@ class UsersView(QWidget):
         layout.addWidget(self.table)
         self.refresh()
 
+    @guarded("Usuarios")
     def refresh(self) -> None:
-        try:
-            self._users = self._auth.list_users(self._actor)
-        except AppError as exc:
-            QMessageBox.warning(self, "Usuarios", str(exc))
-            return
+        self._users = self._auth.list_users(self._actor)
         self.table.setRowCount(len(self._users))
         for i, u in enumerate(self._users):
             last = u.last_login.strftime("%d/%m/%Y %H:%M") if u.last_login else "—"

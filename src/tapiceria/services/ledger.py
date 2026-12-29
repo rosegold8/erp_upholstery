@@ -8,8 +8,6 @@
 from __future__ import annotations
 
 from datetime import date, timedelta
-from decimal import Decimal
-from typing import Callable
 
 from ..core import permissions
 from ..core.errors import ConflictError, NotFoundError, ValidationError
@@ -18,12 +16,12 @@ from ..domain.books import BOOKS, assets_book, expenses_book, sales_book
 from ..domain.changes import diff
 from ..domain.expenses import FixedAsset
 from ..domain.ledger import (MANUAL, Account, JournalEntry, clean_account, clean_manual, closing_entry,
-                             depreciation_entry, expense_entry, in_order, is_month_end, is_result,
-                             next_closing_limit, payment_entry, trial_balance)
+                             depreciation_entry, expense_entry, in_order, is_month_end, is_result, next_closing_limit,
+                             payment_entry, trial_balance)
 from ..domain.reports import Column, Report
-from .company import get_company
+from ..domain.tax import ZERO
+from .base import Service
 
-ZERO = Decimal("0.00")
 _START = date(1900, 1, 1)
 
 
@@ -47,10 +45,8 @@ def insert_manual(uow, actor: User, entry: JournalEntry, today: date) -> int:
     return eid
 
 
-class LedgerService:
-    def __init__(self, uow_factory: Callable, today: Callable[[], date] = date.today):
-        self._uow = uow_factory
-        self._today = today
+class LedgerService(Service):
+    REPORT_PERMISSION = "contabilidad.ver"
 
     # ---------- diario ----------
     def _entries(self, uow, until: date) -> list[JournalEntry]:
@@ -76,26 +72,22 @@ class LedgerService:
         return in_order(out)
 
     def entries(self, actor: User, start: date, end: date) -> list[JournalEntry]:
-        permissions.require(actor.role, "contabilidad.ver")
-        with self._uow() as uow:
+        with self._tx(actor, "contabilidad.ver") as uow:
             return [e for e in self._entries(uow, end) if e.entry_date >= start]
 
     # ---------- asientos manuales ----------
     def manual_entries(self, actor: User) -> list[JournalEntry]:
-        permissions.require(actor.role, "contabilidad.ver")
-        with self._uow() as uow:
+        with self._tx(actor, "contabilidad.ver") as uow:
             return sorted((e for e in uow.ledger.stored() if e.source == MANUAL),
                           key=lambda e: (e.entry_date, e.id), reverse=True)
 
     def add_manual(self, actor: User, entry: JournalEntry) -> int:
         """Para lo que no nace de un documento: aportaciones, retiradas, impuestos pagados o saldos iniciales."""
-        permissions.require(actor.role, "asientos.editar")
-        with self._uow() as uow:
+        with self._tx(actor, "asientos.editar") as uow:
             return insert_manual(uow, actor, entry, self._today())
 
     def delete_manual(self, actor: User, entry_id: int) -> None:
-        permissions.require(actor.role, "asientos.editar")
-        with self._uow() as uow:
+        with self._tx(actor, "asientos.editar") as uow:
             found = uow.ledger.stored(entry_id)
             if not found or found[0].source != MANUAL:
                 raise NotFoundError("Ese asiento manual no existe. Actualice la lista.")
@@ -110,8 +102,7 @@ class LedgerService:
 
     # ---------- plan de cuentas ----------
     def accounts(self, actor: User) -> list[Account]:
-        permissions.require(actor.role, "contabilidad.ver")
-        with self._uow() as uow:
+        with self._tx(actor, "contabilidad.ver") as uow:
             return uow.ledger.accounts()
 
     def save_account(self, actor: User, account: Account) -> None:
@@ -125,8 +116,7 @@ class LedgerService:
 
     # ---------- cierre ----------
     def closed_until(self, actor: User) -> date | None:
-        permissions.require(actor.role, "contabilidad.ver")
-        with self._uow() as uow:
+        with self._tx(actor, "contabilidad.ver") as uow:
             return uow.ledger.closed_until()
 
     def close(self, actor: User, until: date) -> int:
@@ -173,11 +163,6 @@ class LedgerService:
             uow.audit.log(actor.id, "cierre_deshecho", "fiscal_periods", None, f"{closed}: {reason}")
 
     # ---------- informes ----------
-    def company_info(self, actor: User) -> dict:
-        permissions.require(actor.role, "contabilidad.ver")
-        with self._uow() as uow:
-            return get_company(uow).as_header()
-
     def _load(self, actor: User, start: date, end: date) -> tuple[list[JournalEntry], dict[str, str]]:
         permissions.require(actor.role, "contabilidad.ver")
         _check(start, end)

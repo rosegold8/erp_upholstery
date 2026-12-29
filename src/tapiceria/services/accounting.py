@@ -9,20 +9,15 @@ from __future__ import annotations
 
 from dataclasses import replace
 from datetime import date
-from decimal import Decimal
-from typing import Callable
 
 from ..core import permissions
 from ..core.errors import ConflictError, NotFoundError, ValidationError
 from ..core.models import User
-from ..domain.accounting import (BalanceRow, OpenItem, Payment, StatementLine, build_statement,
-                                 clean_payment)
+from ..domain.accounting import BalanceRow, OpenItem, Payment, StatementLine, build_statement, clean_payment
+from ..domain.reports import money
 from ..domain.tax import compute_totals
+from .base import Service
 from .ledger import ensure_open
-
-
-def _eur(d: Decimal) -> str:
-    return f"{d:,.2f}".replace(",", "X").replace(".", ",").replace("X", ".") + " €"
 
 
 def collect(uow, actor: User, p: Payment, today: date) -> int:
@@ -45,11 +40,11 @@ def collect(uow, actor: User, p: Payment, today: date) -> int:
         pending = doc.total - credited - uow.payments.paid_for_document(doc.id)
         if p.amount > pending:
             raise ConflictError(
-                f"El cobro ({_eur(p.amount)}) supera el pendiente de la factura "
-                f"{doc.full_number} ({_eur(pending)}).")
+                f"El cobro ({money(p.amount)}) supera el pendiente de la factura "
+                f"{doc.full_number} ({money(pending)}).")
     pid = uow.payments.insert(p)
     uow.audit.log(actor.id, "cobro", "payments", pid,
-                  f"{_eur(p.amount)} cliente={p.customer_id} factura={p.sales_document_id}")
+                  f"{money(p.amount)} cliente={p.customer_id} factura={p.sales_document_id}")
     return pid
 
 
@@ -69,8 +64,8 @@ def pay(uow, actor: User, p: Payment, today: date) -> int:
         if inv.voided:
             raise ConflictError("La factura está anulada: no se puede pagar.")
         if p.amount > inv.pending:
-            raise ConflictError(f"El pago ({_eur(p.amount)}) supera lo pendiente de la factura "
-                                f"{inv.display_number} ({_eur(inv.pending)}).")
+            raise ConflictError(f"El pago ({money(p.amount)}) supera lo pendiente de la factura "
+                                f"{inv.display_number} ({money(inv.pending)}).")
     if p.purchase_order_id is not None:
         order = uow.purchases.get(p.purchase_order_id, for_update=True)
         if order is None or order.supplier_id != p.supplier_id:
@@ -85,20 +80,16 @@ def pay(uow, actor: User, p: Payment, today: date) -> int:
         pending = order.received_total - uow.payments.paid_for_order(order.id)
         if p.amount > pending:
             raise ConflictError(
-                f"El pago ({_eur(p.amount)}) supera lo pendiente del pedido "
-                f"{order.number} ({_eur(pending)}).")
+                f"El pago ({money(p.amount)}) supera lo pendiente del pedido "
+                f"{order.number} ({money(pending)}).")
     pid = uow.payments.insert(p)
     uow.audit.log(actor.id, "pago", "payments", pid,
-                  f"{_eur(p.amount)} proveedor={p.supplier_id} pedido={p.purchase_order_id}"
+                  f"{money(p.amount)} proveedor={p.supplier_id} pedido={p.purchase_order_id}"
                   f" factura={p.supplier_invoice_id}")
     return pid
 
 
-class AccountingService:
-    def __init__(self, uow_factory: Callable, today: Callable[[], date] = date.today):
-        self._uow = uow_factory
-        self._today = today
-
+class AccountingService(Service):
     # ---------- registro ----------
     def register_collection(self, actor: User, customer_id: int, amount, method: str,
                             paid_on: date | None = None, sales_document_id: int | None = None,
@@ -145,44 +136,37 @@ class AccountingService:
 
     # ---------- consultas ----------
     def customer_balances(self, actor: User, include_zero: bool = False) -> list[BalanceRow]:
-        permissions.require(actor.role, "contabilidad.ver")
-        with self._uow() as uow:
+        with self._tx(actor, "contabilidad.ver") as uow:
             rows = uow.payments.customer_balances()
         return rows if include_zero else [r for r in rows if r.balance != 0]
 
     def supplier_balances(self, actor: User, include_zero: bool = False) -> list[BalanceRow]:
-        permissions.require(actor.role, "contabilidad.ver")
-        with self._uow() as uow:
+        with self._tx(actor, "contabilidad.ver") as uow:
             rows = uow.payments.supplier_balances()
         return rows if include_zero else [r for r in rows if r.balance != 0]
 
     def open_invoices(self, actor: User, customer_id: int | None = None,
                       overdue_only: bool = False) -> list[OpenItem]:
-        permissions.require(actor.role, "contabilidad.ver")
-        with self._uow() as uow:
+        with self._tx(actor, "contabilidad.ver") as uow:
             items = uow.payments.open_invoices(customer_id)
         return [i for i in items if not overdue_only or i.days_overdue(self._today()) > 0]
 
     def open_purchases(self, actor: User, supplier_id: int | None = None,
                        overdue_only: bool = False) -> list[OpenItem]:
-        permissions.require(actor.role, "contabilidad.ver")
-        with self._uow() as uow:
+        with self._tx(actor, "contabilidad.ver") as uow:
             items = uow.payments.open_purchases(supplier_id)
         return [i for i in items if not overdue_only or i.days_overdue(self._today()) > 0]
 
     def payments(self, actor: User, direction: str | None = None, party_id: int | None = None,
                  date_from: date | None = None, date_to: date | None = None,
                  include_voided: bool = False) -> list[Payment]:
-        permissions.require(actor.role, "contabilidad.ver")
-        with self._uow() as uow:
+        with self._tx(actor, "contabilidad.ver") as uow:
             return uow.payments.list(direction, party_id, date_from, date_to, include_voided)
 
     def customer_statement(self, actor: User, customer_id: int) -> list[StatementLine]:
-        permissions.require(actor.role, "contabilidad.ver")
-        with self._uow() as uow:
+        with self._tx(actor, "contabilidad.ver") as uow:
             return build_statement(uow.payments.customer_statement_lines(customer_id))
 
     def supplier_statement(self, actor: User, supplier_id: int) -> list[StatementLine]:
-        permissions.require(actor.role, "contabilidad.ver")
-        with self._uow() as uow:
+        with self._tx(actor, "contabilidad.ver") as uow:
             return build_statement(uow.payments.supplier_statement_lines(supplier_id))

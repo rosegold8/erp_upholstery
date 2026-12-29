@@ -14,12 +14,10 @@ from ..core.errors import AppError
 from ..core.models import User
 from ..domain.accounting import METHOD_LABELS, METHODS
 from ..domain.bank import PENDING, STATUS_LABELS, BankAccount, BankTransaction, Candidate
-from ..domain.reports import Report
-from ..reports.document_pdf import money
+from ..domain.reports import Report, money
 from ..services.treasury import TreasuryService
-from .accounting_view import fill, make_table
 from . import theme
-from .widgets import button, export_report, layout_columns, note, primary, row_of, show_report
+from .widgets import button, export_report, fill, layout_columns, note, primary, row_of, show_report, table
 
 TITLE = "Tesorería"
 
@@ -95,9 +93,9 @@ class TreasuryView(QWidget):
         self.account.setMinimumWidth(220)
         self.pending_only = QCheckBox("Solo pendientes")
         self.pending_only.setChecked(True)
-        self.table = make_table(("Fecha", "Concepto", "Importe", "Saldo", "Estado"))
+        self.table = table(("Fecha", "Concepto", "Importe", "Saldo", "Estado"))
         layout_columns(self.table, 1, (2, 3))
-        self.options = make_table(("", "Puede ser", "Importe"))
+        self.options = table(("", "Puede ser", "Importe"))
         layout_columns(self.options, 1, (2,))
         self.options.setSelectionMode(QAbstractItemView.SelectionMode.MultiSelection)
         self.method = QComboBox()
@@ -138,7 +136,7 @@ class TreasuryView(QWidget):
                 self.account.addItem(a.name + (f" (…{a.last4})" if a.last4 else ""), a.id)
         self.account.setCurrentIndex(max(self.account.findData(old), 0))
         self.account.blockSignals(False)
-        fill(self.acc_table, [(a.name, a.last4, "Sí" if a.active else "No") for a in self._accounts])
+        fill(self.acc_table, [(a.name, a.last4, "Sí" if a.active else "No") for a in self._accounts], resize=False)
 
     def _load_transactions(self) -> None:
         current, position = self._selected(), self.table.currentRow()
@@ -147,15 +145,15 @@ class TreasuryView(QWidget):
         self.table.blockSignals(True)
         fill(self.table, [(f"{t.booked_on:%d/%m/%Y}", t.concept, money(t.amount),
                            "" if t.balance is None else money(t.balance), STATUS_LABELS[t.status]) for t in self._rows],
-             [None if t.status == PENDING else theme.color("muted") for t in self._rows])
+             colors=[None if t.status == PENDING else theme.color("muted") for t in self._rows], resize=False)
         self.table.resizeColumnsToContents()
         self.table.setColumnWidth(1, 420)
         self.table.clearSelection()
-        self.table.blockSignals(False)
         if self._rows:
             # el mismo movimiento o, si ya no está en la lista, el que ocupa su lugar
             same = next((i for i, t in enumerate(self._rows) if current and t.id == current.id), None)
             self.table.selectRow(same if same is not None else min(max(position, 0), len(self._rows) - 1))
+        self.table.blockSignals(False)                  # así las propuestas se buscan una sola vez
         self._load_options()
 
     def _selected(self) -> BankTransaction | None:
@@ -171,7 +169,7 @@ class TreasuryView(QWidget):
         except AppError as exc:
             self._candidates, detail = [], str(exc)
         fill(self.options, [("Coincide" if c.suggested else "", c.text, money(c.amount)) for c in self._candidates],
-             [theme.color("success") if c.suggested else None for c in self._candidates])
+             colors=[theme.color("success") if c.suggested else None for c in self._candidates], resize=False)
         self.options.resizeColumnsToContents()
         self.options.setColumnWidth(1, 520)
         self.options.clearSelection()
@@ -249,7 +247,7 @@ class TreasuryView(QWidget):
         self.opening.setSuffix(" €")
         self.opening.setKeyboardTracking(False)
         self.opening.setEnabled(False)
-        self.forecast, self.forecast_note = make_table(()), note("")
+        self.forecast, self.forecast_note = table(()), note("")
         self.forecast_note.setMinimumHeight(60)
         page = QWidget()
         lay = QVBoxLayout(page)
@@ -269,7 +267,7 @@ class TreasuryView(QWidget):
         self.forecast_note.setText("\n".join(f"{a}." for a, _ in self._report.summary))
 
     def _missing_tab(self) -> QWidget:
-        self.missing = make_table(())
+        self.missing = table(())
         page = QWidget()
         lay = QVBoxLayout(page)
         lay.addWidget(note("Cobros y pagos registrados que no han aparecido en el banco. Si alguno es antiguo, compruebe que "
@@ -289,7 +287,7 @@ class TreasuryView(QWidget):
 
     # ---------- cuentas ----------
     def _accounts_tab(self) -> QWidget:
-        self.acc_table = make_table(("Cuenta", "Acaba en", "En uso"))
+        self.acc_table = table(("Cuenta", "Acaba en", "En uso"))
         self.acc_table.currentCellChanged.connect(self._select_account)
         self.acc_name, self.acc_last4, self.acc_active = QLineEdit(), QLineEdit(), QCheckBox("En uso")
         self.acc_last4.setMaxLength(4)

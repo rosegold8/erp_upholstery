@@ -6,83 +6,26 @@ from dataclasses import replace
 from decimal import Decimal
 from pathlib import Path
 
-from PySide6.QtCore import QDate, Qt, QUrl
+from PySide6.QtCore import Qt, QUrl
 from PySide6.QtGui import QDesktopServices, QKeySequence, QShortcut
-from PySide6.QtWidgets import (QAbstractItemView, QCheckBox, QComboBox, QDateEdit, QDialog, QDialogButtonBox,
-                               QDoubleSpinBox, QFileDialog, QFormLayout, QHBoxLayout, QInputDialog, QLabel,
-                               QLineEdit, QListWidget, QListWidgetItem, QMessageBox, QPushButton, QTableWidget,
-                               QTableWidgetItem, QVBoxLayout, QWidget)
+from PySide6.QtWidgets import (QCheckBox, QComboBox, QDialog, QFileDialog, QFormLayout, QHBoxLayout, QInputDialog,
+                               QLabel, QLineEdit, QListWidget, QListWidgetItem, QMessageBox, QPushButton, QVBoxLayout,
+                               QWidget)
 
 from ..core import permissions
 from ..core.errors import AppError
 from ..core.models import User
 from ..domain.accounting import METHOD_LABELS, METHODS
 from ..domain.expenses import KIND_LABELS, ExpenseCategory, ExpenseLine, SupplierInvoice, clean_expense_line
-from ..domain.tax import HUNDRED, compute_totals, round2
-from ..reports.document_pdf import money
+from ..domain.reports import money
+from ..domain.tax import compute_totals, percent
 from ..services.expenses import ExpensesService
 from ..services.parties import PartiesService
 from . import theme
-from .widgets import VatCombo, layout_columns, primary
+from .widgets import (VatCombo, attempt, date_edit, dec, dialog_buttons, fill, guarded, layout_columns, primary, save_loop,
+                      spin, table)
 
 TITLE = "Gastos"
-
-
-def _spin(maximum: float, value=0, suffix: str = " €", minimum: float = 0) -> QDoubleSpinBox:
-    s = QDoubleSpinBox()
-    s.setDecimals(2)
-    s.setRange(minimum, maximum)
-    s.setSuffix(suffix)
-    s.setValue(float(value))
-    return s
-
-
-def _dec(spin: QDoubleSpinBox) -> Decimal:
-    return Decimal(f"{spin.value():.2f}")
-
-
-def _date(value=None) -> QDateEdit:
-    d = QDateEdit(QDate(value) if value else QDate.currentDate())
-    d.setCalendarPopup(True)
-    d.setDisplayFormat("dd/MM/yyyy")
-    return d
-
-
-def _table(columns) -> QTableWidget:
-    t = QTableWidget(0, len(columns))
-    t.setHorizontalHeaderLabels(columns)
-    t.setSelectionBehavior(QAbstractItemView.SelectionBehavior.SelectRows)
-    t.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
-    t.horizontalHeader().setStretchLastSection(True)
-    return t
-
-
-def _fill(table: QTableWidget, rows, numeric=(), grey=()) -> None:
-    table.setRowCount(len(rows))
-    for i, row in enumerate(rows):
-        for j, v in enumerate(row):
-            item = QTableWidgetItem(str(v))
-            if j in numeric:
-                item.setTextAlignment(Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)
-            if i in grey:
-                item.setForeground(theme.color("muted"))
-            table.setItem(i, j, item)
-    if table.horizontalHeader().stretchLastSection():
-        table.resizeColumnsToContents()
-
-
-def _buttons(dialog: QDialog, save: bool = True) -> QDialogButtonBox:
-    std = QDialogButtonBox.StandardButton
-    bb = QDialogButtonBox(std.Save | std.Cancel if save else std.Close)
-    bb.accepted.connect(dialog.accept)
-    bb.rejected.connect(dialog.reject)
-    if save:
-        bb.button(std.Save).setText("Guardar")
-        bb.button(std.Cancel).setText("Cancelar")
-        QShortcut(QKeySequence("Ctrl+S"), dialog, activated=dialog.accept)
-    else:
-        bb.button(std.Close).setText("Cerrar")
-    return bb
 
 
 class ExpenseLineDialog(QDialog):
@@ -99,14 +42,14 @@ class ExpenseLineDialog(QDialog):
             self.category.addItem(line.category_name, line.category_id)
         self.description = QLineEdit(line.description if line else "")
         self.description.setPlaceholderText("Opcional: si se deja vacío, el nombre de la categoría")
-        self.base = _spin(9999999.99, line.base if line else 0, minimum=-9999999.99)
+        self.base = spin(line.base if line else 0, maximum=9999999.99, minimum=-9999999.99)
         self.rate = VatCombo(line.vat_rate if line else Decimal("21"))
-        self.vat = _spin(9999999.99, line.line_vat if line else 0, minimum=-9999999.99)
-        self.vat_pct = _spin(100, line.vat_pct if line else 100, " %")
-        self.expense_pct = _spin(100, line.expense_pct if line else 100, " %")
+        self.vat = spin(line.line_vat if line else 0, maximum=9999999.99, minimum=-9999999.99)
+        self.vat_pct = spin(line.vat_pct if line else 100, maximum=100, suffix=" %")
+        self.expense_pct = spin(line.expense_pct if line else 100, maximum=100, suffix=" %")
         self.asset = QCheckBox("Es un bien de inversión (máquina, furgoneta, mobiliario…)")
-        self.asset_start = _date(line.asset_start if line else None)
-        self.asset_pct = _spin(100, (line.asset_pct or 0) if line else 0, " % al año")
+        self.asset_start = date_edit(line.asset_start if line else None)
+        self.asset_pct = spin((line.asset_pct or 0) if line else 0, maximum=100, suffix=" % al año")
         self.asset.setChecked(bool(line and line.is_asset))
         self.asset.toggled.connect(self._toggle_asset)
         form = QFormLayout()
@@ -125,7 +68,7 @@ class ExpenseLineDialog(QDialog):
         lay = QVBoxLayout(self)
         lay.addLayout(form)
         lay.addWidget(hint)
-        lay.addWidget(_buttons(self))
+        lay.addWidget(dialog_buttons(self))
         if line:
             self.category.setCurrentIndex(self.category.findData(line.category_id))
         else:
@@ -146,14 +89,14 @@ class ExpenseLineDialog(QDialog):
             self.expense_pct.setValue(float(c.expense_pct))
 
     def _suggest_vat(self) -> None:
-        self.vat.setValue(float(round2(_dec(self.base) * self.rate.currentData() / HUNDRED)))
+        self.vat.setValue(float(percent(dec(self.base), self.rate.currentData())))
 
     def value(self) -> ExpenseLine:
         asset = self.asset.isChecked()
         return ExpenseLine(
-            self.category.currentData() or 0, _dec(self.base), self.rate.currentData(), _dec(self.vat),
-            self.description.text(), _dec(self.vat_pct), _dec(self.expense_pct),
-            self.asset_start.date().toPython() if asset else None, _dec(self.asset_pct) if asset else None,
+            self.category.currentData() or 0, dec(self.base), self.rate.currentData(), dec(self.vat),
+            self.description.text(), dec(self.vat_pct), dec(self.expense_pct),
+            self.asset_start.date().toPython() if asset else None, dec(self.asset_pct) if asset else None,
             self.category.currentText())
 
     def accept(self) -> None:
@@ -194,14 +137,14 @@ class ExpenseDialog(QDialog):
         self.kind.setCurrentIndex(self.kind.findData(inv.kind))
         self.kind.setToolTip("Sin factura no se puede deducir el IVA")
         self.number = QLineEdit(inv.number or "")
-        self.invoice_date, self.posted_on = _date(inv.invoice_date), _date(inv.posted_on)
+        self.invoice_date, self.posted_on = date_edit(inv.invoice_date), date_edit(inv.posted_on)
         self.posted_on.setToolTip("Decide en qué trimestre se deduce")
         self.has_due = QCheckBox("Vence el:")
         self.has_due.setChecked(inv.due_date is not None)
-        self.due = _date(inv.due_date)
+        self.due = date_edit(inv.due_date)
         self.due.setEnabled(self.has_due.isChecked())
         self.has_due.toggled.connect(self.due.setEnabled)
-        self.withholding = _spin(100, inv.withholding_pct, " %")
+        self.withholding = spin(inv.withholding_pct, maximum=100, suffix=" %")
         self.withholding.setToolTip("Solo si la factura la lleva, por ejemplo en alquileres")
         self.withholding.valueChanged.connect(self._refresh_lines)
         self.notes = QLineEdit(inv.notes or "")
@@ -209,7 +152,7 @@ class ExpenseDialog(QDialog):
         self.paid_with.addItem("Pendiente de pago", None)
         for m in METHODS:
             self.paid_with.addItem("Pagada: " + METHOD_LABELS[m].lower(), m)
-        self.table = _table(self.COLS)
+        self.table = table(self.COLS)
         self.totals = QLabel()
         self.totals.setStyleSheet("font-weight:bold; padding:4px;")
         self.orders, self.documents = QListWidget(), QListWidget()
@@ -255,7 +198,7 @@ class ExpenseDialog(QDialog):
         lay.addLayout(low, 2)
         if inv.voided:
             lay.addWidget(QLabel(f"Motivo de la anulación: {inv.void_reason}"))
-        lay.addWidget(_buttons(self, not self._readonly))
+        lay.addWidget(dialog_buttons(self, not self._readonly))
         if self._readonly:
             for w in (self.supplier, self.kind, self.number, self.invoice_date, self.posted_on, self.has_due,
                       self.due, self.withholding, self.notes, self.orders):
@@ -283,12 +226,12 @@ class ExpenseDialog(QDialog):
 
     # ---------- líneas ----------
     def _refresh_lines(self) -> None:
-        _fill(self.table, [
+        fill(self.table, [
             (ln.category_name, ln.description, money(ln.base), f"{ln.vat_rate:.0f} %", money(ln.line_vat),
              f"{ln.vat_pct:.0f} % / {ln.expense_pct:.0f} %",
-             f"{ln.asset_pct:.2f} % al año".replace(".", ",") if ln.is_asset else "") for ln in self.lines], (2, 3, 4))
+             f"{ln.asset_pct:.2f} % al año".replace(".", ",") if ln.is_asset else "") for ln in self.lines], numeric=(2, 3, 4))
         t = compute_totals(self.lines)
-        held = round2(t.subtotal * _dec(self.withholding) / HUNDRED)
+        held = percent(t.subtotal, dec(self.withholding))
         self.totals.setText(f"Base {money(t.subtotal)}   IVA {money(t.vat_total)}   TOTAL {money(t.total)}"
                             + (f"   Retención {money(held)}   A PAGAR {money(t.total - held)}" if held else ""))
 
@@ -402,7 +345,7 @@ class ExpenseDialog(QDialog):
             kind=self.kind.currentData(), number=self.number.text(),
             invoice_date=self.invoice_date.date().toPython(), posted_on=self.posted_on.date().toPython(),
             due_date=self.due.date().toPython() if self.has_due.isChecked() else None,
-            withholding_pct=_dec(self.withholding), notes=self.notes.text(), order_ids=self.order_ids())
+            withholding_pct=dec(self.withholding), notes=self.notes.text(), order_ids=self.order_ids())
 
 
 class CategoriesDialog(QDialog):
@@ -413,10 +356,10 @@ class CategoriesDialog(QDialog):
         self._svc, self._actor = svc, actor
         self.setWindowTitle("Categorías de gasto")
         self.resize(680, 460)
-        self.table = _table(("Categoría", "IVA que se deduce", "Gasto que se deduce", "Cuenta", "En uso"))
+        self.table = table(("Categoría", "IVA que se deduce", "Gasto que se deduce", "Cuenta", "En uso"))
         self.table.currentCellChanged.connect(self._load)
         self.name = QLineEdit()
-        self.vat_pct, self.expense_pct = _spin(100, 100, " %"), _spin(100, 100, " %")
+        self.vat_pct, self.expense_pct = spin(100, maximum=100, suffix=" %"), spin(100, maximum=100, suffix=" %")
         self.account = QComboBox()
         for a in svc.expense_accounts(actor):
             self.account.addItem(f"{a.code} {a.name}", a.code)
@@ -440,16 +383,16 @@ class CategoriesDialog(QDialog):
         lay.addWidget(QLabel("Los porcentajes se aplican a los gastos nuevos, no a los ya registrados. La cuenta "
                              "contable cambia en todos los periodos sin cerrar."))
         lay.addLayout(row)
-        lay.addWidget(_buttons(self, False))
+        lay.addWidget(dialog_buttons(self, False))
         self._id = None
         self.refresh()
         self.new()
 
     def refresh(self) -> None:
         self._rows = self._svc.categories(self._actor, include_inactive=True)
-        _fill(self.table, [(c.name, f"{c.vat_pct:.0f} %", f"{c.expense_pct:.0f} %", c.account,
+        fill(self.table, [(c.name, f"{c.vat_pct:.0f} %", f"{c.expense_pct:.0f} %", c.account,
                             "Sí" if c.active else "No")
-                           for c in self._rows], (1, 2))
+                           for c in self._rows], numeric=(1, 2))
 
     def _load(self, row: int, *_) -> None:
         if 0 <= row < len(self._rows):
@@ -470,14 +413,11 @@ class CategoriesDialog(QDialog):
         self.account.setCurrentIndex(self.account.findData("629"))
         self.active.setChecked(True)
 
+    @guarded(TITLE)
     def save(self) -> None:
-        try:
-            self._svc.save_category(self._actor, ExpenseCategory(
-                self.name.text(), _dec(self.vat_pct), _dec(self.expense_pct), self.active.isChecked(), self._id,
-                self.account.currentData()))
-        except AppError as exc:
-            QMessageBox.warning(self, TITLE, str(exc))
-            return
+        self._svc.save_category(self._actor, ExpenseCategory(
+            self.name.text(), dec(self.vat_pct), dec(self.expense_pct), self.active.isChecked(), self._id,
+            self.account.currentData()))
         self.refresh()
         self.new()
 
@@ -499,7 +439,7 @@ class ExpensesView(QWidget):
         self.category.currentIndexChanged.connect(self.refresh)
         self.show_void = QCheckBox("Mostrar anulados")
         self.show_void.toggled.connect(self.refresh)
-        self.table = _table(self.COLUMNS)
+        self.table = table(self.COLUMNS)
         layout_columns(self.table, 4, (5, 6, 8))
         self.table.doubleClicked.connect(self.open)
         top = QHBoxLayout()
@@ -538,19 +478,16 @@ class ExpensesView(QWidget):
         self.category.setCurrentIndex(max(0, self.category.findData(current)))
         self.category.blockSignals(False)
 
+    @guarded(TITLE)
     def refresh(self) -> None:
-        try:
-            self._rows = self._svc.search(self._actor, self.search.text(), self.category.currentData(),
-                                          include_voided=self.show_void.isChecked())
-        except AppError as exc:
-            QMessageBox.warning(self, TITLE, str(exc))
-            return
-        _fill(self.table, [
+        self._rows = self._svc.search(self._actor, self.search.text(), self.category.currentData(),
+                                      include_voided=self.show_void.isChecked())
+        fill(self.table, [
             (f"{i.posted_on:%d/%m/%Y}", f"{i.invoice_date:%d/%m/%Y}", i.supplier_name, i.display_number,
              i.concept, money(i.total), "" if i.voided else money(i.pending),
              f"{i.due_date:%d/%m/%Y}" if i.due_date else "", i.attachments or "",
              "Anulado" if i.voided else "Pagado" if i.pending <= 0 else "Pendiente") for i in self._rows],
-            (5, 6, 8), [n for n, i in enumerate(self._rows) if i.voided])
+             colors=[theme.color("muted") if i.voided else None for i in self._rows])
 
     def _selected(self) -> SupplierInvoice | None:
         r = self.table.currentRow()
@@ -559,19 +496,10 @@ class ExpensesView(QWidget):
             return None
         return self._rows[r]
 
+    @guarded(TITLE)
     def _edit(self, inv: SupplierInvoice, documents=()) -> None:
-        try:
-            dlg = ExpenseDialog(self._svc, self._actor, inv, self._suppliers.search(self._actor), documents, self)
-        except AppError as exc:
-            QMessageBox.warning(self, TITLE, str(exc))
-            return
-        while dlg.exec() == QDialog.DialogCode.Accepted:
-            try:
-                self._svc.save(self._actor, dlg.value(), dlg.paid_with.currentData(), dlg.new_documents)
-            except AppError as exc:
-                QMessageBox.warning(self, TITLE, str(exc))
-                continue
-            break
+        dlg = ExpenseDialog(self._svc, self._actor, inv, self._suppliers.search(self._actor), documents, self)
+        save_loop(self, dlg, TITLE, lambda: self._svc.save(self._actor, dlg.value(), dlg.paid_with.currentData(), dlg.new_documents))
         self.refresh()
 
     def new(self) -> None:
@@ -594,10 +522,7 @@ class ExpensesView(QWidget):
         reason, ok = QInputDialog.getText(self, "Anular gasto", f"Se anulará {sel.display_number} de "
                                           f"{sel.supplier_name}. Seguirá en la lista de anulados.\nMotivo:")
         if ok:
-            try:
-                self._svc.void(self._actor, sel.id, reason)
-            except AppError as exc:
-                QMessageBox.warning(self, TITLE, str(exc))
+            attempt(self, TITLE, lambda: self._svc.void(self._actor, sel.id, reason))
             self.refresh()
 
     def edit_categories(self) -> None:

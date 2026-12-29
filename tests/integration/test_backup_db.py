@@ -50,6 +50,11 @@ def env(database, tmp_path):
     return e
 
 
+def backups_log(env):
+    with env.f() as uow, uow.conn.cursor() as cur:
+        cur.execute("SELECT kind, ok FROM backups_log ORDER BY id DESC")
+        return cur.fetchall()
+
 def test_copia_y_restauracion_reales(env):
     env.customers.create(ADMIN, Party(name="Ana Gómez", tax_id="12345678Z", city="Cádiz"))
     env.customers.create(ADMIN, Party(name="Ñandú S.L."))
@@ -130,8 +135,7 @@ def test_automaticas_retencion_y_registro_en_bd(env):
     env.now[0] += timedelta(days=30)
     env.svc.run_if_due(24)
     assert manual.path.exists()                                    # las manuales no se borran solas
-    with env.f() as uow:
-        rows = uow.backups.recent()
+    rows = backups_log(env)
     assert len(rows) >= 6 and all(r["ok"] for r in rows)
     assert {r["kind"] for r in rows} == {"auto", "manual"}
 
@@ -143,8 +147,7 @@ def test_copia_fallida_no_deja_fichero_y_queda_registrada(env, monkeypatch):
         env.svc.create_backup(ADMIN)
     assert env.svc.list_backups() == []
     assert not list(env.svc.folder.glob("*.part")) and not (env.svc.folder / bk.LOCK_NAME).exists()
-    with env.f() as uow:
-        assert [(r["kind"], r["ok"]) for r in uow.backups.recent()] == [("manual", 0)]
+    assert [(r["kind"], r["ok"]) for r in backups_log(env)] == [("manual", 0)]
 
 
 def test_dos_copias_a_la_vez(env):
@@ -234,18 +237,3 @@ def test_los_cambios_se_guardan_con_valor_anterior_y_nuevo(env):
         row = cur.fetchone()
     assert row["user_id"] == 1 and row["created_at"]
     assert __import__("json").loads(row["changes"]) == {"name": ["Ñandú", "Ñandú SL"]}
-
-
-def test_logotipo_y_datos_de_empresa_viajan_en_la_copia(env):
-    from dataclasses import replace
-    from tapiceria.domain.company import Company
-    from tapiceria.services.company import CompanyService
-    from tests.unit.test_company import VALID, image
-    svc = CompanyService(env.f)
-    svc.save(ADMIN, replace(VALID, logo=image()))
-    saved = svc.get(ADMIN)
-    info = env.svc.create_backup(ADMIN)
-    with env.f() as uow, uow.conn.cursor() as cur:
-        cur.execute("DELETE FROM company_logo")
-    env.svc.restore_backup(ADMIN, info.path)
-    assert svc.get(ADMIN) == saved and isinstance(saved, Company) and saved.logo

@@ -10,9 +10,8 @@ from dataclasses import dataclass
 from datetime import date
 from decimal import Decimal
 
-from .tax import round2
+from .tax import ZERO, round2
 
-ZERO = Decimal("0.00")
 OTHER = "Otros trabajos"
 
 

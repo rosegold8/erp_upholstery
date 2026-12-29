@@ -24,7 +24,9 @@ def _selftest(app: QApplication) -> int:
     import tempfile
     from decimal import Decimal
     from pathlib import Path
+
     from PySide6.QtCore import QTimer
+
     from .domain.sales import DocLine, SalesDocument, clean_document
     from .reports.document_pdf import build_document_pdf
     try:                                 # sin consola, un error sin capturar dejaría una ventana esperando
@@ -33,8 +35,8 @@ def _selftest(app: QApplication) -> int:
             build_document_pdf(doc, {}, Path(folder) / "prueba.pdf")
     except Exception:                    # noqa: BLE001
         return 1
-    from .core.db import Database
     from .core.config import DbConfig
+    from .core.db import Database
     dlg = LoginDialog(AuthService(lambda: UnitOfWork(Database(DbConfig()))))
     dlg.show()
     QTimer.singleShot(400, app.quit)
@@ -79,11 +81,18 @@ def _update_database(db: Database, backups: BackupService, user) -> bool:
     return True
 
 
+def _show_unexpected(kind, exc, traceback) -> None:
+    sys.__excepthook__(kind, exc, traceback)
+    text = str(exc) if isinstance(exc, AppError) else f"Ha ocurrido un error inesperado: {exc}"
+    QMessageBox.critical(None, APP_NAME, text)
+
+
 def main() -> int:
     app = QApplication(sys.argv)
     app.setApplicationName(APP_NAME)
     theme.translate(app)
     theme.apply(app)
+    sys.excepthook = _show_unexpected
     if "--selftest" in sys.argv:
         return _selftest(app)
     try:

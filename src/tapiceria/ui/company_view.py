@@ -5,14 +5,13 @@ from pathlib import Path
 
 from PySide6.QtCore import Qt
 from PySide6.QtGui import QKeySequence, QPixmap, QShortcut
-from PySide6.QtWidgets import (QFileDialog, QFormLayout, QHBoxLayout, QLabel, QLineEdit,
-                               QMessageBox, QPushButton, QVBoxLayout, QWidget)
+from PySide6.QtWidgets import (QFileDialog, QFormLayout, QHBoxLayout, QLabel, QLineEdit, QMessageBox, QPushButton,
+                               QVBoxLayout, QWidget)
 
-from ..core.errors import AppError
 from ..core.models import User
 from ..domain.company import FIELDS, Company
 from ..services.company import CompanyService
-from .widgets import primary
+from .widgets import guarded, primary
 
 _LABELS = {"name": "&Nombre fiscal *:", "tax_id": "N&IF *:", "address": "&Dirección *:",
            "postal_code": "&Código postal *:", "city": "&Población *:", "province": "P&rovincia:",
@@ -62,12 +61,9 @@ class CompanyView(QWidget):
         lay.addStretch()
         self.load()
 
+    @guarded("Datos de la empresa")
     def load(self) -> None:
-        try:
-            company = self._svc.get(self._actor)
-        except AppError as exc:
-            QMessageBox.warning(self, "Datos de la empresa", str(exc))
-            return
+        company = self._svc.get(self._actor)
         self._show(company)
 
     def _show(self, company: Company) -> None:
@@ -101,11 +97,8 @@ class CompanyView(QWidget):
         except OSError as exc:
             QMessageBox.warning(self, "Datos de la empresa", f"No se puede leer el archivo:\n{exc}")
 
+    @guarded("Datos de la empresa")
     def save(self) -> None:
         data = Company(**{f: w.text() for f, w in self.inputs.items()}, logo=self._logo)
-        try:
-            self._show(self._svc.save(self._actor, data))
-        except AppError as exc:
-            QMessageBox.warning(self, "Datos de la empresa", str(exc))
-            return
+        self._show(self._svc.save(self._actor, data))
         QMessageBox.information(self, "Datos de la empresa", "Datos guardados.")

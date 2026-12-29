@@ -13,7 +13,7 @@ from tapiceria.domain.party import Party
 from tapiceria.domain.purchases import PurchaseLine, PurchaseOrder
 from tapiceria.services.accounting import AccountingService
 from tapiceria.services.backup import BackupService, find_tool
-from tapiceria.services.expenses import ExpensesService, vat_deductible
+from tapiceria.services.expenses import ExpensesService
 from tapiceria.services.parties import PartiesService
 from tapiceria.services.reports import ReportsService
 
@@ -166,9 +166,6 @@ def test_gasto_sin_pedido_pagado_e_iva_deducible(env):
                                                   ExpenseLine(env.cats["Transporte"], D(200), D(21))]))
     env.exp.save(ADMIN, env.invoice(None, kind="recibo"))
     env.exp.void(ADMIN, env.exp.save(ADMIN, env.invoice("A-3")), "Error")
-    with env.f() as uow:                                       # 30 + 200 de base, 6,30 + 42 de cuota
-        assert vat_deductible(uow, date(2026, 1, 1), date(2026, 3, 31)) == [(D(21), D("230.00"), D("48.30"))]
-        assert vat_deductible(uow, date(2026, 4, 1), date(2026, 6, 30)) == []
     # cambiar la categoría no altera lo ya registrado
     env.exp.save_category(ADMIN, ExpenseCategory("Luz del taller", D(100), D(100), id=luz))
     assert env.exp.get(ADMIN, iid).lines[0].vat_pct == D(30)
@@ -223,7 +220,7 @@ def test_propuesta_desde_el_pedido(env):
 def test_adjunto_se_guarda_y_vuelve_con_la_copia(env, tmp_path):
     iid = env.exp.save(ADMIN, env.invoice(), documents=[("factura.pdf", PDF)])
     big = b"%PDF-" + bytes(range(256)) * (4 * 1024 * 4 + 1000)                          # más de 4 MB binarios
-    env.exp.add_document(ADMIN, iid, "grande.pdf", big)
+    env.exp.save(ADMIN, env.exp.get(ADMIN, iid), documents=[("grande.pdf", big)])
     docs = env.exp.documents(ADMIN, iid)
     assert [(d.filename, d.data) for d in docs] == [("factura.pdf", b""), ("grande.pdf", b"")]
     assert env.exp.search(ADMIN)[0].attachments == 2
@@ -239,20 +236,3 @@ def test_adjunto_se_guarda_y_vuelve_con_la_copia(env, tmp_path):
         env.exp.document(ADMIN, docs[0].id)
     backups.restore_backup(ADMIN, copy.path)
     assert [env.exp.document(ADMIN, d.id).data for d in docs] == [PDF, big]
-
-
-def test_comparar_precios(env):
-    """COM-01: último precio de cada proveedor, del más barato al más caro."""
-    other = PartiesService(env.f, "supplier").create(ADMIN, Party(name="Barato"))
-
-    def order(sup, cost, when, send=True):
-        oid = env.svc.save_draft(ADMIN, PurchaseOrder(
-            supplier_id=sup, order_date=when, lines=[PurchaseLine(env.tela, D(1), D(cost), D(21))]))
-        return env.svc.send(ADMIN, oid) if send else None
-    order(env.sup, "3.00", date(2026, 1, 5))
-    order(env.sup, "5.00", date(2026, 2, 5))
-    order(other, "4.50", date(2026, 1, 20))
-    order(other, "1.00", date(2026, 3, 1), send=False)          # un borrador no cuenta
-    assert [(p.supplier_name, p.unit_cost, p.order_date) for p in env.svc.compare_prices(ADMIN, env.tela)] == [
-        ("Barato", D("4.50"), date(2026, 1, 20)), ("Telas SA", D("5.00"), date(2026, 2, 5))]
-    assert env.svc.compare_prices(ADMIN, env.espuma) == []

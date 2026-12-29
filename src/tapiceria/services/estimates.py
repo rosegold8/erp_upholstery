@@ -7,7 +7,6 @@ from __future__ import annotations
 
 from dataclasses import dataclass, replace
 from decimal import Decimal
-from typing import Callable
 
 from ..core import permissions
 from ..core.errors import ConflictError, NotFoundError, ValidationError
@@ -15,6 +14,7 @@ from ..core.models import User
 from ..domain.changes import diff
 from ..domain.estimates import Estimate, PieceType, clean_estimate, clean_margin, clean_piece_type, whole
 from ..domain.sales import DocLine
+from .base import Service
 
 MARGIN, FOLLOWUP = "estimate_margin_pct", "quote_followup_days"
 
@@ -66,21 +66,16 @@ def estimate_ids(lines: list[DocLine]) -> set[int]:
     return {ln.estimate_id for ln in lines if ln.estimate_id}
 
 
-class EstimatesService:
-    def __init__(self, uow_factory: Callable):
-        self._uow = uow_factory
-
+class EstimatesService(Service):
     def get(self, actor: User, estimate_id: int) -> Estimate:
-        permissions.require(actor.role, "presupuestos.ver_margen")
-        with self._uow() as uow:
+        with self._tx(actor, "presupuestos.ver_margen") as uow:
             e = uow.estimates.get(estimate_id)
         if e is None:
             raise NotFoundError("El cálculo ya no existe. Cierre el documento y vuelva a abrirlo.")
         return e
 
     def defaults(self, actor: User) -> EstimateDefaults:
-        permissions.require(actor.role, "ventas.ver")
-        with self._uow() as uow:
+        with self._tx(actor, "ventas.ver") as uow:
             return get_defaults(uow)
 
     def set_defaults(self, actor: User, d: EstimateDefaults) -> None:
@@ -95,8 +90,7 @@ class EstimatesService:
                 uow.audit.log(actor.id, "presupuestos_ajustes", "settings", None, None, changes=changes)
 
     def piece_types(self, actor: User, include_inactive: bool = False) -> list[PieceType]:
-        permissions.require(actor.role, "presupuestos.ver_margen")
-        with self._uow() as uow:
+        with self._tx(actor, "presupuestos.ver_margen") as uow:
             return uow.estimates.types(include_inactive)
 
     def save_piece_type(self, actor: User, data: PieceType) -> int:

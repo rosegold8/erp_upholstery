@@ -3,9 +3,11 @@ from __future__ import annotations
 
 from datetime import date
 from decimal import Decimal
+from functools import wraps
 from typing import Callable
 
 from PySide6.QtCore import QDate, QSize, Qt
+from PySide6.QtGui import QKeySequence, QShortcut
 from PySide6.QtWidgets import (QAbstractItemView, QComboBox, QDateEdit, QDialog, QDialogButtonBox, QDoubleSpinBox,
                                QFileDialog, QHBoxLayout, QLabel, QMenu, QMessageBox, QPushButton, QStyle,
                                QStyledItemDelegate, QStyleOptionViewItem, QTableWidget,
@@ -33,8 +35,8 @@ class VatCombo(QComboBox):
         self.setCurrentIndex(VAT_RATES.index(rate))
 
 
-def date_edit(value: date) -> QDateEdit:
-    d = QDateEdit(QDate(value))
+def date_edit(value: date | None = None) -> QDateEdit:
+    d = QDateEdit(QDate(value) if value else QDate.currentDate())
     d.setCalendarPopup(True)
     d.setDisplayFormat("dd/MM/yyyy")
     return d
@@ -175,10 +177,11 @@ def export_report(parent: QWidget, rep: Report, company: Callable[[], dict], fmt
     QMessageBox.information(parent, "Informes", f"Informe guardado en:\n{path}")
 
 
-def spin(value=0, decimals: int = 2, maximum: float = 9999999.99, suffix: str = " €") -> QDoubleSpinBox:
+def spin(value=0, decimals: int = 2, maximum: float = 9999999.99, suffix: str = " €",
+         minimum: float = 0) -> QDoubleSpinBox:
     s = QDoubleSpinBox()
     s.setDecimals(decimals)
-    s.setRange(0, maximum)
+    s.setRange(minimum, maximum)
     s.setSuffix(suffix)
     s.setValue(float(value or 0))
     return s
@@ -201,12 +204,35 @@ def table(headers: tuple[str, ...]) -> QTableWidget:
     return t
 
 
-def fill(t: QTableWidget, rows: list[tuple]) -> None:
+def fill(t: QTableWidget, rows: list[tuple], *, numeric: tuple = (), colors: list | None = None,
+         resize: bool = True) -> None:
+    """`numeric`: columnas alineadas a la derecha. `colors`: color del texto de cada fila, o None."""
     t.setRowCount(len(rows))
     for i, row in enumerate(rows):
         for j, v in enumerate(row):
-            t.setItem(i, j, QTableWidgetItem(v))
-    t.resizeColumnsToContents()
+            item = QTableWidgetItem(str(v))
+            if j in numeric:
+                item.setTextAlignment(Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)
+            if colors and colors[i]:
+                item.setForeground(colors[i])
+            t.setItem(i, j, item)
+    if resize and t.horizontalHeader().stretchLastSection():       # con `layout_columns` ya se ajustan solas
+        t.resizeColumnsToContents()
+
+
+def dialog_buttons(dlg: QDialog, save: bool = True) -> QDialogButtonBox:
+    """Pie «Guardar / Cancelar» (con Ctrl+S) o, sin `save`, solo «Cerrar»."""
+    std = QDialogButtonBox.StandardButton
+    bb = QDialogButtonBox(std.Save | std.Cancel if save else std.Close)
+    bb.accepted.connect(dlg.accept)
+    bb.rejected.connect(dlg.reject)
+    if save:
+        bb.button(std.Save).setText("Guardar")
+        bb.button(std.Cancel).setText("Cancelar")
+        QShortcut(QKeySequence("Ctrl+S"), dlg, activated=dlg.accept)
+    else:
+        bb.button(std.Close).setText("Cerrar")
+    return bb
 
 
 def buttons(dlg: QDialog, accept: str, slot) -> QDialogButtonBox:
@@ -215,3 +241,41 @@ def buttons(dlg: QDialog, accept: str, slot) -> QDialogButtonBox:
     bb.accepted.connect(slot)
     bb.rejected.connect(dlg.reject)
     return bb
+
+
+# ---------- errores de los casos de uso ----------
+def guarded(title):
+    """Para un método de una vista: si el servicio no deja hacerlo, se explica y el método no sigue.
+    `title` es el título del aviso, o una función que lo saca de la vista."""
+    def decorate(method):
+        takes = method.__code__.co_argcount - 1             # Qt manda argumentos de más (p. ej. `checked`)
+
+        @wraps(method)
+        def run(self, *args, **kwargs):
+            try:
+                return method(self, *args[:takes], **kwargs)
+            except AppError as exc:
+                QMessageBox.warning(self, title(self) if callable(title) else title, str(exc))
+                return None
+        return run
+    return decorate
+
+
+def attempt(parent: QWidget, title: str, action: Callable[[], object], done: str = "") -> bool:
+    """Ejecuta una acción; avisa si falla y, con `done`, también si sale bien."""
+    try:
+        action()
+    except AppError as exc:
+        QMessageBox.warning(parent, title, str(exc))
+        return False
+    if done:
+        QMessageBox.information(parent, title, done)
+    return True
+
+
+def save_loop(parent: QWidget, dlg: QDialog, title: str, action: Callable[[], object], done: str = "") -> bool:
+    """Reabre el formulario, con lo que se había escrito, hasta que se guarda o se cancela."""
+    while dlg.exec() == QDialog.DialogCode.Accepted:
+        if attempt(parent, title, action, done):
+            return True
+    return False

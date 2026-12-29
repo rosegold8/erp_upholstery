@@ -3,9 +3,9 @@ from __future__ import annotations
 
 from PySide6.QtCore import QDate
 from PySide6.QtGui import QFont, QKeySequence, QShortcut
-from PySide6.QtWidgets import (QAbstractItemView, QCheckBox, QComboBox, QDateEdit, QFormLayout,
-                               QGroupBox, QHBoxLayout, QLabel, QListWidget, QMessageBox,
-                               QPushButton, QSpinBox, QTableWidget, QVBoxLayout, QWidget)
+from PySide6.QtWidgets import (QAbstractItemView, QCheckBox, QComboBox, QDateEdit, QFormLayout, QGroupBox, QHBoxLayout,
+                               QLabel, QListWidget, QMessageBox, QPushButton, QSpinBox, QTableWidget, QVBoxLayout,
+                               QWidget)
 
 from ..core.errors import AppError
 from ..core.models import User

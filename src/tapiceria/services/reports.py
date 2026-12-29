@@ -7,14 +7,13 @@ from __future__ import annotations
 from collections import defaultdict
 from datetime import date
 from decimal import ROUND_HALF_UP, Decimal
-from typing import Callable
 
 from ..core import permissions
 from ..core.errors import ValidationError
 from ..core.models import User
-from ..domain.reports import (AGING_BUCKETS, Column, Report, aging_bucket, fmt_money, month_label)
 from ..domain.profit import add_up, by_kind, warnings
-from .company import get_company
+from ..domain.reports import AGING_BUCKETS, Column, Report, aging_bucket, fmt_money, month_label
+from .base import Service
 
 PROFIT_GROUP_BY = ("trabajo", "tipo")
 EXPENSES_GROUP_BY = ("documento", "categoria")
@@ -28,20 +27,12 @@ def _money(d: Decimal) -> Decimal:
     return Decimal(d).quantize(CENT, rounding=ROUND_HALF_UP)
 
 
-class ReportsService:
-    def __init__(self, uow_factory: Callable, today: Callable[[], date] = date.today):
-        self._uow = uow_factory
-        self._today = today
-
-    def company_info(self, actor: User) -> dict:
-        permissions.require(actor.role, "informes.ver")
-        with self._uow() as uow:
-            return get_company(uow).as_header()
+class ReportsService(Service):
+    REPORT_PERMISSION = "informes.ver"
 
     def categories(self, actor: User):
         """Categorías activas, para el filtro del informe de stock."""
-        permissions.require(actor.role, "informes.ver")
-        with self._uow() as uow:
+        with self._tx(actor, "informes.ver") as uow:
             return uow.categories.list()
 
     # ------------------------------------------------------------------ ventas
@@ -209,8 +200,7 @@ class ReportsService:
     def stock_report(self, actor: User, category_id: int | None = None,
                      include_zero: bool = False, include_inactive: bool = False) -> Report:
         """Existencias actuales valoradas a precio de coste (último coste de compra)."""
-        permissions.require(actor.role, "informes.ver")
-        with self._uow() as uow:
+        with self._tx(actor, "informes.ver") as uow:
             products = uow.products.search("", category_id, include_inactive, False, _ALL)
             cat_name = None
             if category_id is not None:

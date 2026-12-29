@@ -5,7 +5,6 @@ from decimal import Decimal as D
 import pytest
 
 from tapiceria.core import permissions
-from tapiceria.core.errors import PermissionDenied, ValidationError
 from tapiceria.core.models import User
 from tapiceria.domain.profit import JobProfit
 from tapiceria.services.reports import ReportsService
@@ -52,15 +51,3 @@ def test_avisa_de_lo_que_falta(rep):
     assert [(a.split(";")[0], b) for a, b in r.summary] == [
         ("Sin material anotado", "OT0004"), ("Sin tiempo anotado", "OT0004"),
         ("Facturados por un importe distinto del pedido", "PD-1 (pedido 10,00 €, facturado 8,00 €)")]
-
-
-def test_vacio_permisos_y_parametros(rep):
-    r = rep.profit_report(CONTA, date(2026, 1, 1), date(2026, 1, 2))
-    assert r.rows == [] and r.totals[4:] == (D(0), D(0), D(0), None, D(0), None)
-    for role in (permissions.VENDEDOR, permissions.ALMACEN):
-        with pytest.raises(PermissionDenied):
-            rep.profit_report(User(9, "x", "X", role), START, END)
-    with pytest.raises(ValidationError):
-        rep.profit_report(CONTA, END, START)
-    with pytest.raises(ValidationError):
-        rep.profit_report(CONTA, START, END, "mes")

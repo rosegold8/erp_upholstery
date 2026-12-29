@@ -8,9 +8,7 @@ from __future__ import annotations
 
 import io
 import zipfile
-from datetime import date
 from decimal import Decimal
-from typing import Callable
 
 from openpyxl import load_workbook
 from openpyxl.utils.exceptions import InvalidFileException
@@ -24,12 +22,12 @@ from ..domain.bank import (DISCARDED, NOT_READ, PENDING, POSTED, BankAccount, Ba
 from ..domain.changes import diff
 from ..domain.ledger import BANK, Account, JournalEntry, JournalLine
 from ..domain.reports import Column, Report
+from ..domain.tax import ZERO
 from .accounting import collect, pay
-from .company import get_company
+from .base import Service
 from .ledger import ensure_open, insert_manual
 
 MAX_FILE = 10 * 1024 * 1024
-ZERO = Decimal("0.00")
 
 
 def read_statement(data: bytes) -> Statement:
@@ -48,15 +46,12 @@ def read_statement(data: bytes) -> Statement:
     return parse_text(decode(data))
 
 
-class TreasuryService:
-    def __init__(self, uow_factory: Callable, today: Callable[[], date] = date.today):
-        self._uow = uow_factory
-        self._today = today
+class TreasuryService(Service):
+    REPORT_PERMISSION = "contabilidad.ver"
 
     # ---------- cuentas ----------
     def accounts(self, actor: User) -> list[BankAccount]:
-        permissions.require(actor.role, "contabilidad.ver")
-        with self._uow() as uow:
+        with self._tx(actor, "contabilidad.ver") as uow:
             return uow.bank.accounts()
 
     def save_account(self, actor: User, account: BankAccount) -> int:
@@ -92,8 +87,7 @@ class TreasuryService:
             return new, len(statement.transactions) - new
 
     def transactions(self, actor: User, account_id: int, pending_only: bool = False) -> list[BankTransaction]:
-        permissions.require(actor.role, "contabilidad.ver")
-        with self._uow() as uow:
+        with self._tx(actor, "contabilidad.ver") as uow:
             return uow.bank.transactions(account_id, pending_only)
 
     # ---------- conciliación ----------
@@ -103,8 +97,7 @@ class TreasuryService:
 
     def proposals(self, actor: User, tx_id: int) -> list[Candidate]:
         """Cobros, pagos y documentos que pueden corresponder a ese movimiento, los que coinciden primero."""
-        permissions.require(actor.role, "contabilidad.ver")
-        with self._uow() as uow:
+        with self._tx(actor, "contabilidad.ver") as uow:
             t = self._must_get(uow, tx_id)
             return self._candidates(uow, t) if t.status == PENDING else []
 
@@ -141,8 +134,7 @@ class TreasuryService:
             uow.audit.log(actor.id, "conciliacion", "bank_transactions", tx_id, f"{t.amount} movimientos={ids}"[:250])
 
     def posting_accounts(self, actor: User) -> list[Account]:
-        permissions.require(actor.role, "contabilidad.ver")
-        with self._uow() as uow:
+        with self._tx(actor, "contabilidad.ver") as uow:
             return [a for a in uow.ledger.accounts() if a.active and a.code != BANK]
 
     def post_to_account(self, actor: User, tx_id: int, account: str, concept: str) -> None:
@@ -172,8 +164,7 @@ class TreasuryService:
 
     def undo(self, actor: User, tx_id: int) -> None:
         """Vuelve a dejarlo pendiente. Los cobros y pagos registrados se conservan; el asiento propio se borra."""
-        permissions.require(actor.role, "tesoreria.editar")
-        with self._uow() as uow:
+        with self._tx(actor, "tesoreria.editar") as uow:
             t = self._must_get(uow, tx_id, for_update=True)
             if t.status == PENDING:
                 raise ConflictError("Este movimiento ya está pendiente.")
@@ -186,23 +177,16 @@ class TreasuryService:
 
     def detail(self, actor: User, tx_id: int) -> str:
         """Con qué se concilió, para mostrarlo."""
-        permissions.require(actor.role, "contabilidad.ver")
-        with self._uow() as uow:
+        with self._tx(actor, "contabilidad.ver") as uow:
             t = self._must_get(uow, tx_id)
             linked = [f"{p.direction} {p.document_number or 'a cuenta'}, {p.party_name}"
                       for p in uow.bank.matched_payments(tx_id)]
             return "; ".join(linked) or t.note or ""
 
     # ---------- informes ----------
-    def company_info(self, actor: User) -> dict:
-        permissions.require(actor.role, "contabilidad.ver")
-        with self._uow() as uow:
-            return get_company(uow).as_header()
-
     def not_in_bank(self, actor: User) -> Report:
         """Cobros y pagos registrados, no en efectivo, que no se han encontrado en ningún extracto."""
-        permissions.require(actor.role, "contabilidad.ver")
-        with self._uow() as uow:
+        with self._tx(actor, "contabilidad.ver") as uow:
             rows = [(p.paid_on, p.direction.capitalize(), p.party_name, p.document_number or "a cuenta",
                      p.amount if p.direction == "cobro" else -p.amount) for p in uow.bank.unmatched_payments()]
         return Report("Cobros y pagos sin conciliar", f"A {self._today():%d/%m/%Y}", [
@@ -212,8 +196,7 @@ class TreasuryService:
 
     def forecast_report(self, actor: User, opening: Decimal | None = None) -> Report:
         """Previsión a 30, 60 y 90 días. `opening`: saldo de partida; si falta, el último saldo de los extractos."""
-        permissions.require(actor.role, "contabilidad.ver")
-        with self._uow() as uow:
+        with self._tx(actor, "contabilidad.ver") as uow:
             incoming, outgoing = self._open(uow, "cobro"), self._open(uow, "pago")
             balances = uow.bank.balances()
         if opening is None:

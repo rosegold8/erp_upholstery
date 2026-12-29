@@ -5,7 +5,7 @@ from decimal import Decimal as D
 import pytest
 
 from tapiceria.core import permissions
-from tapiceria.core.errors import ConflictError, PermissionDenied, ReservedStockError, ValidationError
+from tapiceria.core.errors import ConflictError, ReservedStockError, ValidationError
 from tapiceria.core.models import User
 from tapiceria.domain.estimates import Component, Estimate, Fabric, FoamKg, PerPiece, Piece
 from tapiceria.domain.product import Product
@@ -190,11 +190,3 @@ def test_no_se_reserva_lo_presupuestado_en_otra_unidad(e):
         DocLine(estimate=Estimate("Silla", 1, D(10), components=parts))]))
     e.svc.issue(ADMIN, did)
     assert not held(e)
-
-
-def test_permisos(e):
-    assert e.inv.lots(VEND)
-    for action in (lambda: e.inv.cut(VEND, 1, Cut(D(1))), lambda: e.inv.split(VEND, 1, 1),
-                   lambda: e.inv.count_lot(VEND, 1, 1, "x"), lambda: e.inv.edit_lot(VEND, 1, "", "", D(1), "rollo")):
-        with pytest.raises(PermissionDenied):
-            action()

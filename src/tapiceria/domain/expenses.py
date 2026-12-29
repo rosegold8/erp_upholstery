@@ -13,12 +13,11 @@ from decimal import Decimal
 from ..core.errors import ValidationError
 from .product import MAX_PRICE, VAT_RATES
 from .sales import _dec
-from .tax import HUNDRED, compute_totals, round2
+from .tax import HUNDRED, ZERO, compute_totals, percent, round2
 
 KIND_LABELS = {"factura": "Factura", "recibo": "Recibo sin factura"}
 # Diferencia admitida entre la cuota impresa y base × tipo: cada proveedor redondea a su manera
 VAT_TOLERANCE = Decimal("0.10")
-ZERO = Decimal("0.00")
 
 
 @dataclass
@@ -60,7 +59,7 @@ class ExpenseLine:
 
     @property
     def deductible_vat(self) -> Decimal:
-        return round2(self.line_vat * self.vat_pct / HUNDRED)
+        return percent(self.line_vat, self.vat_pct)
 
     @property
     def cost(self) -> Decimal:
@@ -70,7 +69,7 @@ class ExpenseLine:
     @property
     def deductible_expense(self) -> Decimal:
         """Gasto deducible directo. Un bien de inversión se deduce por su amortización."""
-        return ZERO if self.is_asset else round2(self.cost * self.expense_pct / HUNDRED)
+        return ZERO if self.is_asset else percent(self.cost, self.expense_pct)
 
 
 @dataclass
@@ -145,7 +144,7 @@ def clean_expense_line(ln: ExpenseLine, position: int) -> ExpenseLine:
     rate = _dec(ln.vat_rate, where + "el IVA", "0.01", HUNDRED)
     if rate not in VAT_RATES:
         raise ValidationError(where + "el IVA debe ser 0 %, 4 %, 10 % o 21 %.")
-    expected = round2(base * rate / HUNDRED)
+    expected = percent(base, rate)
     vat = expected if ln.vat is None else _dec(ln.vat, where + "la cuota de IVA", "0.01", MAX_PRICE)
     if abs(vat - expected) > (VAT_TOLERANCE if rate else 0):
         raise ValidationError(where + f"la cuota de IVA ({vat}) no corresponde al {rate:.0f} % de la "
@@ -191,7 +190,7 @@ def clean_expense(inv: SupplierInvoice, today: date) -> SupplierInvoice:
     pct = _pct(inv.withholding_pct, "La retención")
     return replace(inv, number=number, posted_on=posted, lines=lines, subtotal=t.subtotal,
                    vat_total=t.vat_total, total=t.total, withholding_pct=pct,
-                   withholding_total=round2(t.subtotal * pct / HUNDRED),
+                   withholding_total=percent(t.subtotal, pct),
                    notes=(inv.notes or "").strip() or None,
                    order_ids=tuple(sorted(set(inv.order_ids))))
 

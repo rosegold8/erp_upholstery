@@ -4,7 +4,7 @@ from __future__ import annotations
 import io
 
 from ..core.errors import NotFoundError, ValidationError
-from ..domain.attachments import (MAX_BYTES, MAX_IMAGE_INPUT, Attachment, detect_mime, safe_filename)
+from ..domain.attachments import MAX_BYTES, MAX_IMAGE_INPUT, Attachment, detect_mime, safe_filename
 
 IMAGE_MAX_PX = 1600
 
@@ -29,9 +29,10 @@ def prepare(filename: str, data: bytes) -> tuple[str, str, bytes]:
     return safe_filename(filename, mime), mime, data
 
 
-def attach(uow, user_id: int, entity: str, entity_id: int, filename: str, data: bytes,
+def attach(uow, user_id: int, entity: str, entity_id: int, prepared: tuple[str, str, bytes],
            label: str = "") -> int:
-    name, mime, content = prepare(filename, data)
+    """`prepared`: el resultado de `prepare`, hecho antes de abrir la transacción para no alargar los bloqueos."""
+    name, mime, content = prepared
     new_id = uow.attachments.add(Attachment(entity, entity_id, name, mime, content, label=label), user_id)
     uow.audit.log(user_id, "adjunto_alta", entity, entity_id, name)
     return new_id

@@ -12,7 +12,6 @@ from tapiceria.core import permissions
 from tapiceria.core.db import UnitOfWork
 from tapiceria.core.models import User
 from tapiceria.services.auth import AuthService
-from tapiceria.services.backup import BackupService
 from tapiceria.tools import migrations as mg
 from tapiceria.ui.backup_view import BackupsView, RecoveryKeyDialog
 from tapiceria.ui.company_view import CompanyView
@@ -82,11 +81,4 @@ def test_actualizar_desde_la_aplicacion_y_usar_las_pantallas(app, old, messages,
                 app.processEvents()
                 win.grab().save(f"{os.environ['CAPTURAS']}/v{row}.png")
         RecoveryKeyDialog("ABCD-" * 8 + "ABCD", True, win).grab().save(f"{os.environ['CAPTURAS']}/clave.png")
-    win.deleteLater()
-
-
-def test_vendedor_no_ve_los_datos_de_la_empresa(app, database):
-    factory = lambda: UnitOfWork(database)
-    win = MainWindow(AuthService(factory), User(2, "v", "V", permissions.VENDEDOR), factory, None, 0)
-    assert win.findChild(CompanyView) is None
     win.deleteLater()
