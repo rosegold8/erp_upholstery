@@ -239,6 +239,7 @@ class MovementsTab(QWidget):
         self.type.currentIndexChanged.connect(self.refresh)
         self.show_void.toggled.connect(self.refresh)
         self.table = table(self.COLS)
+        layout_columns(self.table, 2, (5,))
         top = QHBoxLayout()
         top.addWidget(self.type)
         top.addWidget(self.show_void)
@@ -254,8 +255,8 @@ class MovementsTab(QWidget):
 
     @guarded("Cobros y pagos")
     def refresh(self) -> None:
-        self.table = table(self.COLS)
-        layout_columns(self.table, 2, (5,))
+        self._rows = self._svc.payments(self._actor, self.type.currentData(), None, None, None,
+                                        self.show_void.isChecked())
         fill(self.table, [(f"{p.paid_on:%d/%m/%Y}", "Cobro" if p.direction == "cobro" else "Pago",
                            p.party_name or "", p.document_number or "(a cuenta)",
                            METHOD_LABELS[p.method], money(p.amount), p.notes or "", p.user_name or "",

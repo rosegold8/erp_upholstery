@@ -1,15 +1,19 @@
 """Pantalla de ventas de la fase 2 sobre una base real (sin ventana visible)."""
 import os
+import sys
 from decimal import Decimal as D
 
 import pytest
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 pytest.importorskip("PySide6.QtWidgets")
-from PySide6.QtWidgets import QDialog, QFileDialog  # noqa: E402
+from PySide6.QtWidgets import QDialog, QFileDialog, QInputDialog, QTableWidget  # noqa: E402
 
+from tapiceria.core.config import DbConfig
 from tapiceria.domain.sales import DocLine, SalesDocument
 from tapiceria.services.auth import AuthService
+from tapiceria.services.backup import BackupService
+from tapiceria.ui.accounting_view import MovementsTab
 from tapiceria.ui.main_window import MainWindow
 from tapiceria.ui.sales_view import AdvanceDialog, DocumentDialog, RectifyDialog, SalesView
 
@@ -129,3 +133,35 @@ def test_la_franja_lleva_el_encargo_de_presupuesto_a_factura(app, env, messages,
     enabled = {a.text() for a in view.more.menu().actions() if a.data() and a.isEnabled()}
     assert enabled == {"Rectificar factura…"}
     assert win.header.summary.text() == "4 documentos, 242,00 € pendientes de cobro"      # 605 menos el adelanto del 60 %, ya cobrado
+
+
+def test_los_movimientos_salen_en_la_lista_y_se_anulan(app, env, messages, monkeypatch):  # noqa: F811
+    """Cobros y pagos > Movimientos enseña lo registrado, y lo anulado sale de la lista."""
+    did = env.svc.save_draft(ADMIN, SalesDocument("pedido", env.cust, [DocLine("Tapizar silla", D(4), D(125))]))
+    env.svc.issue(ADMIN, did)
+    env.svc.issue_advance(ADMIN, did, D(60), "efectivo")
+    win = MainWindow(AuthService(env.f), ADMIN, env.f, None, 0)
+    tab = win.findChild(MovementsTab)
+    shown = tab.findChild(QTableWidget)
+    assert shown is tab.table and shown.rowCount() == 1 and shown.item(0, 5).text() == "363,00 €"
+    shown.setCurrentCell(0, 0)
+    monkeypatch.setattr(QInputDialog, "getText", lambda *a: ("Error", True))
+    tab.void()
+    assert tab.findChild(QTableWidget).rowCount() == 0
+    tab.show_void.setChecked(True)
+    assert "ANULADO: Error" in tab.table.item(0, 8).text()
+
+
+def test_todas_las_secciones_se_abren_sin_errores(app, env, messages, monkeypatch, tmp_path):  # noqa: F811
+    errors = []
+    monkeypatch.setattr(sys, "excepthook", lambda kind, exc, tb: errors.append(exc))
+    backups = BackupService(DbConfig(), tmp_path / "copias", uow_factory=env.f)
+    win = MainWindow(AuthService(env.f), ADMIN, env.f, backups, 0)
+    win.show()
+    titles = [win.menu.item(i).text() for i in range(win.menu.count()) if win.menu.item(i).data(256) is not None]
+    for title in titles:
+        win.open_section(title)
+        app.processEvents()
+        assert errors == [], title
+        assert win.title.text() == title
+    assert len(titles) == 16 and not messages
