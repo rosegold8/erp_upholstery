@@ -16,7 +16,8 @@ UI = Path(theme.__file__).parent
 PAIRS = [(fg, bg) for fg in ("text", "muted", "danger", "success") for bg in ("window", "surface")]
 PAIRS += [("text", "raised"), ("text", "selection"), ("on_accent", "accent"), ("on_alert", "alert"),
           ("on_notice", "notice"), ("text", "sidebar"), ("muted", "sidebar"), ("text", "selected"),
-          ("text", "header")]
+          ("text", "header"), ("on_strip", "strip"), ("text", "sky_top"), ("text", "sky")]
+PAIRS += [(fg, bg) for bg, fg in theme.CHIPS.values()]
 
 
 def luminance(color: str) -> float:
@@ -138,3 +139,29 @@ def test_los_botones_de_qt_salen_en_espanol():
     box = QDialogButtonBox(b.Save | b.Cancel | b.Yes)
     texts = [box.button(x).text().replace("&", "") for x in (b.Save, b.Cancel, b.Yes)]
     assert texts == ["Guardar", "Cancelar", "Sí"]
+
+
+def test_la_franja_ofrece_el_paso_y_las_etiquetas_se_ven(app):
+    from PySide6.QtWidgets import QTableWidget
+    from tapiceria.ui.widgets import NextStep, allow_actions, chip, layout_columns, more_button
+    theme.apply(app)
+    done, strip = [], NextStep("Elija uno.")
+    assert strip.text.text() == "Elija uno." and strip.button.isHidden()
+    strip.show_step("PR-1, Ana", "Enviado.", "Aceptar", lambda: done.append(1))
+    strip.button.click()
+    assert done == [1] and not strip.button.isHidden()
+    strip.show_step()
+    assert strip.button.isHidden() and strip.title.isHidden()
+    more = more_button([[("Anular", lambda: None, "anular"), ("Emitir", lambda: None, "emitir")], [("Otra", lambda: None)]])
+    allow_actions(more, {"anular"})
+    assert [a.isEnabled() for a in more.menu().actions() if a.text()] == [True, False, True]
+    table = QTableWidget(1, 2)
+    table.setHorizontalHeaderLabels(["Nombre", "Estado"])
+    layout_columns(table, 0, chips=1)
+    table.setItem(0, 0, QTableWidgetItem("Ana"))
+    table.setItem(0, 1, chip("Anulado", "void"))
+    table.resize(400, 200)
+    table.show()
+    r = table.visualItemRect(table.item(0, 1))
+    seen = table.viewport().grab().toImage().pixelColor(r.left() + 9, r.center().y()).name()
+    assert seen == theme.TOKENS["alert"]

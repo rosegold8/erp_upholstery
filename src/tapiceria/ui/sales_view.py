@@ -3,8 +3,9 @@ from __future__ import annotations
 
 from dataclasses import replace
 from decimal import Decimal
+from typing import Callable
 
-from PySide6.QtCore import QDate
+from PySide6.QtCore import QDate, Signal
 from PySide6.QtGui import QAction, QKeySequence, QShortcut
 from PySide6.QtWidgets import (QAbstractItemView, QCheckBox, QComboBox, QDateEdit, QDialog, QDialogButtonBox,
                                QDoubleSpinBox, QFileDialog, QFormLayout, QHBoxLayout, QInputDialog, QLabel, QLineEdit,
@@ -26,9 +27,9 @@ from ..services.furniture import FurnitureService
 from ..services.parties import PartiesService
 from ..services.sales import SalesService
 from .estimate_dialog import EstimateDialog, PieceTypesDialog
-from . import theme
 from .furniture_view import create_furniture
-from .widgets import VatCombo, guarded, layout_columns, more_button, primary, save_loop
+from .widgets import (NextStep, VatCombo, allow_actions, button, chip, guarded, layout_columns, more_button, primary,
+                      save_loop, select_row)
 
 
 class LineDialog(QDialog):
@@ -407,11 +408,16 @@ class RectifyDialog(QDialog):
 class SalesView(QWidget):
     COLUMNS = ("Número", "Tipo", "Fecha", "Cliente", "Base", "IVA", "Total", "Estado")
     UNANSWERED = "sin_respuesta"
+    CHIPS = {"borrador": "draft", "emitido": "open", "aceptado": "done", "facturado": "done", "anulado": "void"}
+    summary_changed = Signal(str)
 
     def __init__(self, sales: SalesService, customers: PartiesService, catalog: CatalogService,
                  billing: BillingService, estimates: EstimatesService, furniture: FurnitureService,
-                 actor: User, parent=None):
+                 actor: User, pending: Callable[[], Decimal] | None = None, parent=None):
+        """`pending`: lo que falta por cobrar, para quien pueda verlo."""
         super().__init__(parent)
+        self._pending, self.summary = pending, ""
+        self._allowed: frozenset[str] = frozenset()
         self._estimates, self._furniture = estimates, furniture
         self._billing = billing
         self._sales, self._customers, self._catalog, self._actor = sales, customers, catalog, actor
@@ -439,7 +445,8 @@ class SalesView(QWidget):
         self.table.setHorizontalHeaderLabels(self.COLUMNS)
         self.table.setSelectionBehavior(QAbstractItemView.SelectionBehavior.SelectRows)
         self.table.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
-        layout_columns(self.table, 3, (4, 5, 6))
+        layout_columns(self.table, 3, (4, 5, 6), chips=7)
+        self.table.itemSelectionChanged.connect(self._show_step)
         self.table.doubleClicked.connect(self.open)
 
         top = QHBoxLayout()
@@ -462,21 +469,18 @@ class SalesView(QWidget):
             new.clicked.connect(lambda: self.new("factura"))
             row.addWidget(primary(new))
             QShortcut(QKeySequence("Ctrl+N"), self, activated=lambda: self.new("factura"))
-            for text, slot, key in (
-                ("Abrir / editar (Ctrl+E)", self.open, "Ctrl+E"),
-                ("Emitir (Ctrl+Enter)", self.issue, "Ctrl+Return"),
-            ):
-                b = QPushButton(text)
-                b.clicked.connect(slot)
-                QShortcut(QKeySequence(key), self, activated=slot)
-                row.addWidget(b)
-        pdf = QPushButton("PDF (Ctrl+P)")
-        pdf.clicked.connect(self.export_pdf)
+            QShortcut(QKeySequence("Ctrl+Return"), self, activated=self.issue)
+        QShortcut(QKeySequence("Ctrl+E"), self, activated=self.open)
         QShortcut(QKeySequence("Ctrl+P"), self, activated=self.export_pdf)
-        row.addWidget(pdf)
+        self.on_document = [button("Abrir (Ctrl+E)", self.open), button("Guardar PDF (Ctrl+P)", self.export_pdf)]
+        for b in self.on_document:
+            row.addWidget(b)
         row.addStretch()
-        row.addWidget(self._more_button(can_edit, can_rect))
+        self.more = self._more_button(can_edit, can_rect)
+        row.addWidget(self.more)
         lay.addLayout(row)
+        self.next = NextStep("Elija un documento de la lista para ver el paso siguiente.")
+        lay.addWidget(self.next)
         self.info = QLabel()
         lay.addWidget(self.info)
         lay.addWidget(self.table)
@@ -488,13 +492,15 @@ class SalesView(QWidget):
         """Acciones menos frecuentes, agrupadas por el documento al que se aplican."""
         groups = []
         if can_edit:
-            groups += [[("Aceptar presupuesto", self.accept_quote), ("Convertir en pedido o factura", self.convert),
-                        ("Facturar adelanto…", self.advance)]]
+            groups += [[("Aceptar presupuesto", self.accept_quote, "aceptar"),
+                        ("Convertir en pedido o factura", self.convert, "convertir"),
+                        ("Facturar adelanto…", self.advance, "adelanto")]]
         if can_rect:
-            groups.append([("Rectificar factura…", self.rectify)])
+            groups.append([("Rectificar factura…", self.rectify, "rectificar")])
         if can_edit:
             QShortcut(QKeySequence("Del"), self, activated=self.delete_draft)
-            groups.append([("Anular…", self.cancel), ("Eliminar borrador… (Supr)", self.delete_draft)])
+            groups.append([("Anular…", self.cancel, "anular"),
+                           ("Eliminar borrador… (Supr)", self.delete_draft, "eliminar")])
         tools = [("Comprobar registro de facturas", self.check_records)]
         if permissions.can(self._actor.role, "presupuestos.ver_margen"):
             tools.append(("Tipos de pieza y mano de obra…",
@@ -505,6 +511,8 @@ class SalesView(QWidget):
     # ---------- utilidades ----------
     @guarded("Ventas")
     def refresh(self) -> None:
+        """Vuelve a leer la lista. Sigue elegido el mismo documento."""
+        chosen = self._current_id()
         waiting = self.status.currentData() == self.UNANSWERED
         self.type.setEnabled(not waiting)
         self.search.setEnabled(not waiting)
@@ -516,20 +524,79 @@ class SalesView(QWidget):
         else:
             self._docs = self._sales.search(self._actor, self.type.currentData(),
                                             self.status.currentData(), None, self.search.text())
+        self.table.blockSignals(True)
         self.table.setRowCount(len(self._docs))
         for i, d in enumerate(self._docs):
             sign = -1 if d.doc_type == "rectificativa" else 1
             when = d.issue_date or (d.created_at.date() if d.created_at else None)
             vals = (d.display_number, "Factura de adelanto" if d.is_advance else d.label, f"{when:%d/%m/%Y}" if when else "",
                     d.customer_name or "", money(sign * d.subtotal), money(sign * d.vat_total),
-                    money(sign * d.total), STATUS_LABELS[d.status])
+                    money(sign * d.total))
             for j, v in enumerate(vals):
-                item = QTableWidgetItem(v)
-                if d.status == "borrador":
-                    item.setForeground(theme.color("muted"))
-                elif d.status == "anulado":
-                    item.setForeground(theme.color("danger"))
-                self.table.setItem(i, j, item)
+                self.table.setItem(i, j, QTableWidgetItem(v))
+            self.table.setItem(i, len(vals), chip(STATUS_LABELS[d.status], self.CHIPS[d.status]))
+        self._select(chosen)
+        self.table.blockSignals(False)
+        self._show_step()
+        self._summarize()
+
+    def showEvent(self, event) -> None:
+        super().showEvent(event)
+        if not event.spontaneous():
+            self._summarize()                 # puede haberse cobrado algo en otra pantalla
+
+    @guarded("Ventas")
+    def _summarize(self) -> None:
+        n = len(self._docs)
+        self.summary = "1 documento" if n == 1 else f"{n} documentos"
+        if self._pending:
+            self.summary += f", {money(self._pending())} pendientes de cobro"
+        self.summary_changed.emit(self.summary)
+
+    def _select(self, doc_id: int | None) -> None:
+        select_row(self.table, next((i for i, d in enumerate(self._docs) if d.id == doc_id), None))
+
+    def _current_id(self) -> int | None:
+        r = self.table.currentRow()
+        return self._docs[r].id if 0 <= r < len(self._docs) else None
+
+    @guarded("Ventas")
+    def _show_step(self) -> None:
+        """Ajusta la franja y las acciones al documento elegido."""
+        doc_id = self._current_id()
+        self._allowed, step = self._sales.options(self._actor, doc_id) if doc_id else (frozenset(), None)
+        for b in self.on_document:
+            b.setEnabled(doc_id is not None)
+        allow_actions(self.more, self._allowed)
+        if doc_id is None:
+            self.next.show_step()
+            return
+        d = self._docs[self.table.currentRow()]
+        self.next.show_step(f"{d.display_number}, {d.customer_name or ''}", *self._step_text(d, step))
+
+    def _step_text(self, d: SalesDocument, step: str | None) -> tuple:
+        if step == "convertir":
+            step = f"convertir {d.doc_type}"
+        steps = {
+            "emitir": ("Borrador. Al emitirlo recibe su número y ya no se puede modificar.",
+                       "Emitir (Ctrl+Enter)", self.issue),
+            "aceptar": ("Presupuesto enviado. Si el cliente dice que sí, acéptelo.",
+                        "Aceptar presupuesto", self.accept_quote),
+            "convertir presupuesto": ("Presupuesto aceptado. La orden de trabajo se crea al emitir el pedido.",
+                                      "Convertir en pedido", self.convert),
+            "adelanto": ("Pedido emitido, sin adelanto facturado.", "Facturar adelanto…", self.advance),
+            "convertir pedido": ("Pedido con adelanto facturado. Al entregar el trabajo, haga la factura final.",
+                                 "Convertir en factura", self.convert),
+            "pdf": ("Emitida. Guarde el PDF para enviárselo al cliente.", "Guardar PDF (Ctrl+P)", self.export_pdf),
+        }
+        if step:
+            return steps[step]
+        if permissions.can(self._actor.role, "ventas.editar"):
+            if d.status == "aceptado":
+                return ("Presupuesto aceptado y convertido en pedido. Siga desde el pedido.",)
+            if d.doc_type == "pedido" and d.status == "emitido":
+                return ("Ya tiene un borrador de factura. Elíjalo en la lista para emitirlo.",)
+        return (f"{STATUS_LABELS[d.status]}. No tiene más pasos pendientes para usted.",)
 
     def _selected(self) -> SalesDocument | None:
         r = self.table.currentRow()
@@ -594,10 +661,10 @@ class SalesView(QWidget):
             self._run(lambda: self._sales.accept_quote(self._actor, d.id))
 
     def convert(self) -> None:
-        d = self._selected()
-        if d and self._run(lambda: self._sales.convert(self._actor, d.id),
+        d, new = self._selected(), []
+        if d and self._run(lambda: new.append(self._sales.convert(self._actor, d.id)),
                            "Se ha creado el borrador del documento siguiente."):
-            pass
+            self._select(new[0])
 
     def delete_draft(self) -> None:
         d = self._selected()

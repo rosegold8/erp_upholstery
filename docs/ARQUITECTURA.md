@@ -158,6 +158,7 @@ freeze_parties(uow, document_id, issuer, customer)       # al emitir: copia emis
 append_billing_record(uow, doc, issuer, kind, now) -> str    # kind: alta | anulacion; devuelve la huella
 rectify(actor, invoice_id, reason, quantities, restock) -> int   # quantities: {id de línea: cantidad}; None = todo
 issue_advance(actor, order_id, pct, method, remember) -> SalesDocument   # method: registra el cobro; remember: fija el %
+options(actor, doc_id) -> (acciones, paso siguiente)      # lo que admite el documento y permite el rol
 for_pdf(actor, doc_id) -> (SalesDocument, cabecera)      # lo emitido, con sus datos fijos
 
 # Contabilidad

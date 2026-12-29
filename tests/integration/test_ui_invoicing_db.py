@@ -106,3 +106,26 @@ def test_la_fecha_de_entrega_y_los_datos_de_pago_se_guardan(app, env, messages):
     closed = DocumentDialog(doc, [], [], readonly=True)
     assert closed.delivered.isChecked() and not closed.delivery.isEnabled()
     assert DocumentDialog(SalesDocument("pedido"), [], []).value().operation_date is None
+
+
+def test_la_franja_lleva_el_encargo_de_presupuesto_a_factura(app, env, messages, monkeypatch, tmp_path):  # noqa: F811
+    """La franja de Ventas basta para llegar del presupuesto a la factura, y sigue al documento."""
+    did = env.svc.save_draft(ADMIN, SalesDocument("presupuesto", env.cust, [DocLine("Tapizar silla", D(4), D(125))]))
+    win = MainWindow(AuthService(env.f), ADMIN, env.f, None, 0)
+    win.open_section("Ventas y facturación")
+    view = win.findChild(SalesView)
+    assert view.next.button.isHidden() and not any(b.isEnabled() for b in view.on_document)
+    monkeypatch.setattr(AdvanceDialog, "exec", lambda dlg: QDialog.DialogCode.Accepted)
+    monkeypatch.setattr(QFileDialog, "getSaveFileName", lambda *a: (str(tmp_path / "f.pdf"), ""))
+    view._select(did)
+    seen = []
+    for _ in range(7):
+        seen.append(view.next.button.text())
+        view.next.button.click()
+    assert seen == ["Emitir (Ctrl+Enter)", "Aceptar presupuesto", "Convertir en pedido", "Emitir (Ctrl+Enter)",
+                    "Facturar adelanto…", "Convertir en factura", "Emitir (Ctrl+Enter)"]
+    assert view.next.button.text() == "Guardar PDF (Ctrl+P)" and view.next.title.text().startswith("F-2026-0002")
+    assert not any(kind in ("warning", "critical") for kind, _ in messages)
+    enabled = {a.text() for a in view.more.menu().actions() if a.data() and a.isEnabled()}
+    assert enabled == {"Rectificar factura…"}
+    assert win.header.summary.text() == "4 documentos, 242,00 € pendientes de cobro"      # 605 menos el adelanto del 60 %, ya cobrado

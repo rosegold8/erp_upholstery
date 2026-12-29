@@ -20,7 +20,13 @@ TOKENS = {
     "selection": "#fff0bd", "selected": "#ffd469", "header": "#ffe29a",
     "danger": "#8f3a10", "success": "#1b6e3c",
     "alert": "#fbdcb0", "on_alert": "#7f320c", "notice": "#fff3cd", "on_notice": "#5c4300",
+    "neutral": "#e8e4d9", "done": "#dcecd8", "strip": "#35312a", "on_strip": "#fff6dc",
+    "sky_top": "#e6e4dd", "sky": "#fbdf8f", "sun": "#fff0b8", "hill_far": "#e2934f", "hill": "#d67a3b",
+    "hill_near": "#cc6432",
 }
+# etiquetas de estado: (fondo, texto)
+CHIPS = {"draft": ("neutral", "muted"), "open": ("header", "text"), "done": ("done", "success"),
+         "void": ("alert", "on_alert")}
 
 
 def color(name: str) -> QColor:
@@ -99,6 +105,9 @@ QTabBar::tab:selected {{ color: {text}; border-bottom-color: {accent}; font-weig
 QTabBar::tab:hover, QTabBar::tab:focus {{ color: {text}; background: {raised}; }}
 QLabel[role="notice"] {{ background: {notice}; color: {on_notice}; border: 1px solid {border}; border-radius: 8px;
     padding: 8px 10px; }}
+QFrame#nextStep {{ background: {strip}; border-radius: 12px; }}
+QFrame#nextStep QLabel {{ color: {on_strip}; }}
+QFrame#nextStep QPushButton:focus {{ border-color: {on_strip}; }}
 QLabel[role="error"] {{ color: {danger}; }}
 """
 

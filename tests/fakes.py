@@ -399,6 +399,12 @@ class FakePurchasesRepo:
         self.rows[o.id] = o
         return o.id
 
+    def set_supplier_invoice(self, order_id, ref, due_date):
+        self.rows[order_id].supplier_invoice_ref, self.rows[order_id].due_date = ref, due_date
+
+    def delete_draft(self, order_id):
+        del self.rows[order_id]
+
     def set_status(self, order_id, status):
         self.rows[order_id].status = status
 
